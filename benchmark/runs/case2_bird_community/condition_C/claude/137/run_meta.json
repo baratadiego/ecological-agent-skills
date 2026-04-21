@@ -1,0 +1,12 @@
+{
+  "run_id": "case2_bird_community__C__claude__seed137",
+  "case_id": "case2_bird_community",
+  "condition": "C",
+  "agent": "claude",
+  "model": "claude-sonnet-4-5",
+  "seed": 137,
+  "temperature": 0.3,
+  "timestamp_utc": "2026-05-01T16:44:09.291604+00:00",
+  "status": "error",
+  "error": "Error code: 401 - {'type': 'error', 'error': {'type': 'authentication_error', 'message': 'invalid x-api-key'}, 'request_id': 'req_011CacBhD7hPPvDg9GkGn8Ve'}"
+}

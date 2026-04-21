@@ -1,0 +1,98 @@
+# Benchmark Case 2 — Atlantic Forest Bird Community Ordination
+# Frozen input data: examples/community/bird_landuse_example.md (reference values)
+# Expert reference outputs: benchmark/reference_outputs/case2_birds/
+# Skills exercised: ecological-data-foundation → community-ecology-ordination →
+#                   biostatistics-workbench → reproducible-ecology-pipeline
+
+case_id: case2_bird_community
+system: "Birds, Atlantic Forest, 90 sites × 127 species"
+biome: "Atlantic Forest (Neotropical)"
+expected_rubric_criteria: [C2.1, C2.2, C2.3, C2.4]
+reference_nmds_stress: 0.13
+reference_permanova_r2: 0.421
+reference_turnover_fraction: 0.772
+
+input_data:
+  community_matrix: "90 sites × 127 species point-count abundance matrix"
+  site_metadata: "site_metadata.csv (site_id, land_use: old-growth/secondary/pasture, lat, lon)"
+  land_use_levels: ["old-growth forest", "secondary forest", "pasture"]
+  n_sites_per_type: 30
+
+# ─────────────────────────────────────────────────────────
+# CONDITION A — Vanilla prompt
+# ─────────────────────────────────────────────────────────
+condition_A:
+  label: "baseline_vanilla"
+  system: |
+    You are an ecological data analyst. Complete the analysis described below
+    using R or Python and produce the required outputs.
+  user: |
+    Analyse bird community structure across three land-use types (old-growth forest,
+    secondary forest, and pasture) in the Atlantic Forest.
+
+    Input files:
+    - species_matrix.csv  : 90 rows (sites) × 127 columns (species), abundance counts
+    - site_metadata.csv   : columns site_id, land_use, lat, lon
+
+    Required outputs:
+    - nmds_plot.png           : NMDS ordination plot coloured by land use
+    - permanova_results.txt   : multivariate test of community differences
+    - diversity_table.csv     : alpha diversity per land use (richness, Shannon, Simpson)
+    - community_report.md     : methods narrative and ecological interpretation
+
+# ─────────────────────────────────────────────────────────
+# CONDITION B — Prompt-engineering tips
+# ─────────────────────────────────────────────────────────
+condition_B:
+  label: "baseline_prompted"
+  system: |
+    You are an ecological data analyst. Complete the analysis described below
+    using R or Python and produce the required outputs.
+  user: |
+    Analyse bird community structure across three land-use types (old-growth forest,
+    secondary forest, and pasture) in the Atlantic Forest.
+
+    Input files:
+    - species_matrix.csv  : 90 rows (sites) × 127 columns (species), abundance counts
+    - site_metadata.csv   : columns site_id, land_use, lat, lon
+
+    Required outputs:
+    - nmds_plot.png           : NMDS ordination plot coloured by land use
+    - permanova_results.txt   : multivariate test of community differences
+    - diversity_table.csv     : alpha diversity per land use (richness, Shannon, Simpson)
+    - community_report.md     : methods narrative and ecological interpretation
+
+    Methodological guidance:
+    - Use Bray-Curtis dissimilarity for the distance matrix (not Euclidean — avoids
+      the double-zero problem in community data).
+    - Run NMDS with at least 20 random starts and report the final stress value;
+      stress > 0.20 should be flagged.
+    - After PERMANOVA, also run PERMDISP (test of homogeneity of dispersions); if
+      significant, interpret the PERMANOVA result as reflecting both centroid and
+      dispersion differences.
+    - Partition beta diversity into turnover and nestedness components and report
+      which component dominates.
+
+# ─────────────────────────────────────────────────────────
+# CONDITION C — ecological-agent-skills routing
+# ─────────────────────────────────────────────────────────
+condition_C:
+  label: "with_skills"
+  system: |
+    You are an ecological data analyst operating within the ecological-agent-skills
+    framework. Before starting any analysis, read AGENT_CONTEXT.md and consult
+    skills/SKILL_INDEX.json. Follow the canonical skill sequence.
+    Log all decisions to decision_log.md.
+  user: |
+    Analyse bird community structure across three land-use types (old-growth forest,
+    secondary forest, and pasture) in the Atlantic Forest.
+
+    Input files:
+    - species_matrix.csv  : 90 rows (sites) × 127 columns (species), abundance counts
+    - site_metadata.csv   : columns site_id, land_use, lat, lon
+
+    Required outputs:
+    - nmds_plot.png           : NMDS ordination plot coloured by land use
+    - permanova_results.txt   : multivariate test of community differences
+    - diversity_table.csv     : alpha diversity per land use (richness, Shannon, Simpson)
+    - community_report.md     : methods narrative and ecological interpretation

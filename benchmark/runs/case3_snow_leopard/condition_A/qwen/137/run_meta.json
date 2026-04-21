@@ -1,0 +1,12 @@
+{
+  "run_id": "case3_snow_leopard__A__qwen__seed137",
+  "case_id": "case3_snow_leopard",
+  "condition": "A",
+  "agent": "qwen",
+  "model": "qwen/qwen2.5-coder-32b-instruct",
+  "seed": 137,
+  "temperature": 0.3,
+  "timestamp_utc": "2026-05-01T16:44:33.808994+00:00",
+  "status": "error",
+  "error": "Error code: 400 - {'error': {'message': 'qwen/qwen2.5-coder-32b-instruct is not a valid model ID', 'code': 400}, 'user_id': 'user_3D88onEbx9NvGKVIXLdHLgjXNZq'}"
+}

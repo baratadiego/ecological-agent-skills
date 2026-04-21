@@ -1,0 +1,12 @@
+{
+  "run_id": "case1_jaguar_sdm__A__qwen__seed42",
+  "case_id": "case1_jaguar_sdm",
+  "condition": "A",
+  "agent": "qwen",
+  "model": "qwen/qwen2.5-coder-32b-instruct",
+  "seed": 42,
+  "temperature": 0.2,
+  "timestamp_utc": "2026-05-01T16:43:10.363435+00:00",
+  "status": "error",
+  "error": "Error code: 400 - {'error': {'message': 'qwen/qwen2.5-coder-32b-instruct is not a valid model ID', 'code': 400}, 'user_id': 'user_3D88onEbx9NvGKVIXLdHLgjXNZq'}"
+}

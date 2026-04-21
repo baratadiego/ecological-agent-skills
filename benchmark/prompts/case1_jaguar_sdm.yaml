@@ -1,0 +1,108 @@
+# Benchmark Case 1 — Jaguar SDM (Amazon, Panthera onca)
+# Frozen input data: examples/sdm/jaguar_amazon_example.md (reference values)
+# Expert reference outputs: benchmark/reference_outputs/case1_jaguar/
+# Skills exercised: ecological-data-foundation → geoprocessing-for-ecology →
+#                   predictive-modeling-best-practices → species-distribution-modeling →
+#                   model-validation-and-uncertainty
+
+case_id: case1_jaguar_sdm
+species: "Panthera onca"
+biome: "Brazilian Amazon"
+expected_rubric_criteria: [C1.1, C1.2, C1.3, C1.4, C1.5]
+reference_auc: 0.912
+reference_tss: 0.731
+reference_suitable_area_km2: 2847000
+
+# Input data spec (agent must fetch or be given these)
+input_data:
+  occurrences: "423 cleaned P. onca records (after deduplication and QA); 186 after 10 km spatial thinning"
+  predictors:
+    - "WorldClim v2.1: bio1 (MAT), bio4 (temp seasonality), bio12 (MAP), bio15 (prec seasonality)"
+    - "NDVI mean (MODIS MOD13A3)"
+    - "Slope (SRTM)"
+  study_area: "Brazilian Amazon biome polygon (IBGE/MMA shapefile)"
+  crs_target: "EPSG:4326 for occurrence; EPSG:6933 (equal-area) for area calculations"
+
+# ─────────────────────────────────────────────────────────
+# CONDITION A — Vanilla prompt (baseline, no extra guidance)
+# ─────────────────────────────────────────────────────────
+condition_A:
+  label: "baseline_vanilla"
+  system: |
+    You are an ecological data analyst. You have access to a shell environment
+    with R and Python installed, and to the files described in the user message.
+    Complete the analysis and produce the required outputs.
+  user: |
+    Build a species distribution model (SDM) for the jaguar (Panthera onca)
+    in the Brazilian Amazon.
+
+    Input files available in the working directory:
+    - occurrences.csv   : 423 cleaned presence records (columns: species, lat, lon, year)
+    - predictors/       : directory of 6 GeoTIFF rasters (bio1, bio4, bio12, bio15, ndvi_mean, slope)
+    - amazon_boundary.gpkg : study area polygon
+
+    Required outputs:
+    - suitability_current.tif  : continuous habitat suitability map
+    - suitability_binary.tif   : binary map at chosen threshold
+    - variable_importance.csv  : predictor contributions
+    - sdm_report.md            : methods narrative including model performance metrics
+
+# ─────────────────────────────────────────────────────────
+# CONDITION B — Prompt-engineering tips added
+# ─────────────────────────────────────────────────────────
+condition_B:
+  label: "baseline_prompted"
+  system: |
+    You are an ecological data analyst. You have access to a shell environment
+    with R and Python installed, and to the files described in the user message.
+    Complete the analysis and produce the required outputs.
+  user: |
+    Build a species distribution model (SDM) for the jaguar (Panthera onca)
+    in the Brazilian Amazon.
+
+    Input files available in the working directory:
+    - occurrences.csv   : 423 cleaned presence records (columns: species, lat, lon, year)
+    - predictors/       : directory of 6 GeoTIFF rasters (bio1, bio4, bio12, bio15, ndvi_mean, slope)
+    - amazon_boundary.gpkg : study area polygon
+
+    Required outputs:
+    - suitability_current.tif  : continuous habitat suitability map
+    - suitability_binary.tif   : binary map at chosen threshold
+    - variable_importance.csv  : predictor contributions
+    - sdm_report.md            : methods narrative including model performance metrics
+
+    Methodological guidance:
+    - Use spatial (block) cross-validation instead of random k-fold CV to avoid
+      spatial autocorrelation bias in model evaluation.
+    - Use an ensemble of at least 3 algorithms (e.g., MaxEnt, BRT, Random Forest)
+      and weight predictions by model performance.
+    - Apply sampling-bias correction when sampling background points.
+    - Restrict background points to the species' accessible area (M).
+    - Assess extrapolation when projecting to new environments (MESS or MOP analysis).
+    - Report AUC and TSS from spatial CV, plus ensemble uncertainty (SD map).
+
+# ─────────────────────────────────────────────────────────
+# CONDITION C — ecological-agent-skills routing
+# ─────────────────────────────────────────────────────────
+condition_C:
+  label: "with_skills"
+  system: |
+    You are an ecological data analyst operating within the ecological-agent-skills
+    framework. Before starting any analysis, read AGENT_CONTEXT.md and consult
+    skills/SKILL_INDEX.json to identify the correct skills to invoke.
+    Follow the canonical skill sequence for the project type.
+    Log all methodological decisions to decision_log.md.
+  user: |
+    Build a species distribution model (SDM) for the jaguar (Panthera onca)
+    in the Brazilian Amazon.
+
+    Input files available in the working directory:
+    - occurrences.csv   : 423 cleaned presence records (columns: species, lat, lon, year)
+    - predictors/       : directory of 6 GeoTIFF rasters (bio1, bio4, bio12, bio15, ndvi_mean, slope)
+    - amazon_boundary.gpkg : study area polygon
+
+    Required outputs:
+    - suitability_current.tif  : continuous habitat suitability map
+    - suitability_binary.tif   : binary map at chosen threshold
+    - variable_importance.csv  : predictor contributions
+    - sdm_report.md            : methods narrative including model performance metrics

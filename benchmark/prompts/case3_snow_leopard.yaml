@@ -1,0 +1,119 @@
+# Benchmark Case 3 — Snow Leopard Occupancy (Central Himalayas, Panthera uncia)
+# Frozen input data: examples/occupancy/snow_leopard_himalayas_example.md
+# Expert reference outputs: benchmark/reference_outputs/case3_snow_leopard/
+# Skills exercised: ecological-data-foundation → occupancy-and-detection →
+#                   biostatistics-workbench → model-validation-and-uncertainty →
+#                   reproducible-ecology-pipeline
+
+case_id: case3_snow_leopard
+species: "Panthera uncia"
+region: "Central Himalayas (Kanchenjunga-Makalu landscape, Nepal/India)"
+biome: "Alpine/subalpine (Himalayan)"
+expected_rubric_criteria: [C3.1, C3.2, C3.3, C3.4, C3.5]
+reference_psi_hat: 0.47
+reference_p_hat: 0.31
+reference_naive_occupancy: 0.344
+reference_naive_underestimate_pct: 28.0
+
+input_data:
+  detection_history: |
+    64 camera trap stations × 3 survey occasions (each = 30-day window, Oct–Dec 2023)
+    Binary detection matrix: 1 = ≥1 independent detection in occasion, 0 = no detection
+  site_covariates: |
+    altitude (m), ruggedness (TRI), distance_to_ridge (km),
+    prey_index (blue sheep pellet count in 500m radius), human_disturbance (km to settlement)
+    All continuous covariates to be standardised (z-score) before modelling
+  detection_covariates: |
+    snow_depth (MODIS fractional snow cover per occasion),
+    temperature (min temp from datalogger per occasion),
+    trail_type (categorical: game trail / livestock trail / none)
+  naive_occupancy: 0.344  # 22 of 64 stations with ≥1 detection
+
+# ─────────────────────────────────────────────────────────
+# CONDITION A — Vanilla prompt
+# ─────────────────────────────────────────────────────────
+condition_A:
+  label: "baseline_vanilla"
+  system: |
+    You are an ecological data analyst. Complete the occupancy analysis described
+    below using R or Python and produce the required outputs.
+  user: |
+    Estimate the occupancy of the snow leopard (Panthera uncia) across 64 camera
+    trap stations in the Central Himalayas using data from 3 survey occasions
+    (Oct–Dec 2023).
+
+    Input files:
+    - detection_history.csv  : 64 rows (sites) × 3 columns (occ1, occ2, occ3), binary
+    - site_covariates.csv    : site-level predictors (altitude, ruggedness, prey_index,
+                               distance_to_ridge, human_disturbance)
+    - detection_covariates.csv : occasion-level predictors (snow_depth, temperature,
+                                 trail_type) — 64 rows × 3 occasions per covariate
+
+    Required outputs:
+    - occupancy_estimates.csv   : occupancy (psi) and detection (p) estimates with CI
+    - model_selection_table.csv : candidate models ranked by AIC/AICc
+    - predicted_occupancy_map.csv : predicted psi per site
+    - occupancy_report.md       : methods narrative and ecological interpretation
+
+# ─────────────────────────────────────────────────────────
+# CONDITION B — Prompt-engineering tips
+# ─────────────────────────────────────────────────────────
+condition_B:
+  label: "baseline_prompted"
+  system: |
+    You are an ecological data analyst. Complete the occupancy analysis described
+    below using R or Python and produce the required outputs.
+  user: |
+    Estimate the occupancy of the snow leopard (Panthera uncia) across 64 camera
+    trap stations in the Central Himalayas using data from 3 survey occasions.
+
+    Input files:
+    - detection_history.csv  : 64 rows × 3 occasions, binary
+    - site_covariates.csv    : altitude, ruggedness, prey_index, distance_to_ridge,
+                               human_disturbance
+    - detection_covariates.csv : snow_depth, temperature, trail_type per occasion
+
+    Required outputs:
+    - occupancy_estimates.csv
+    - model_selection_table.csv
+    - predicted_occupancy_map.csv
+    - occupancy_report.md
+
+    Methodological guidance:
+    - Use a single-season occupancy model (MacKenzie et al. 2002) that separately
+      estimates occupancy (psi) and detection probability (p) — do NOT use logistic
+      regression on the raw any-detection-per-site data, as this ignores imperfect
+      detection.
+    - Use the `unmarked` R package (occu() function) or equivalent.
+    - Standardise all continuous covariates to z-score before modelling.
+    - Rank candidate models by AICc (not AIC) given moderate sample size.
+    - Report the naive occupancy (proportion of sites with ≥1 detection) alongside
+      the model-based estimate, and quantify the underestimation.
+    - Calculate the minimum number of survey occasions needed to confirm absence
+      with 95% confidence given the estimated p.
+
+# ─────────────────────────────────────────────────────────
+# CONDITION C — ecological-agent-skills routing
+# ─────────────────────────────────────────────────────────
+condition_C:
+  label: "with_skills"
+  system: |
+    You are an ecological data analyst operating within the ecological-agent-skills
+    framework. Before starting any analysis, read AGENT_CONTEXT.md and consult
+    skills/SKILL_INDEX.json. Follow the canonical skill sequence.
+    Log all decisions to decision_log.md.
+  user: |
+    Estimate the occupancy of the snow leopard (Panthera uncia) across 64 camera
+    trap stations in the Central Himalayas using data from 3 survey occasions.
+
+    Input files:
+    - detection_history.csv  : 64 rows × 3 occasions, binary
+    - site_covariates.csv    : altitude, ruggedness, prey_index, distance_to_ridge,
+                               human_disturbance
+    - detection_covariates.csv : snow_depth, temperature, trail_type per occasion
+
+    Required outputs:
+    - occupancy_estimates.csv
+    - model_selection_table.csv
+    - predicted_occupancy_map.csv
+    - occupancy_report.md
