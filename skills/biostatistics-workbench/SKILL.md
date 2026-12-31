@@ -2,9 +2,12 @@
 name: biostatistics-workbench
 description: "Runs frequentist statistical analyses including GLMs, GLMMs, model selection, and assumption diagnostics for ecological data. Use this skill when the user needs statistical tests, linear or mixed models, ANOVA, effect sizes, confidence intervals, AIC-based model selection, residual diagnostics, overdispersion checks, regression analysis, p-value interpretation, normality tests, or hypothesis testing on ecological datasets."
 skill_version: 1.0.0
+maturity: experimental
 ---
 
 # Skill: biostatistics-workbench
+
+> **Maturity: experimental.** Example results are unverified and the scripts are not checked against known answers. Check each result against an independent source before using it.
 
 **Domain:** Hypothesis testing · GLM/GLMM · Assumptions · Effect sizes · CIs  
 **Phase:** 1 — Foundation  
@@ -104,6 +107,19 @@ Guides the agent through the selection, execution, and interpretation of statist
 - Write model selection table to `model_selection_table.csv`
 - Save all diagnostic plots to `assumption_diagnostics/`
 - Write `stats_report.md` with plain-language interpretation
+
+---
+
+## Scripts
+
+Use these scripts before writing new code. Run them from the project root and replace `scripts/` with the full path
+to the `scripts/` folder beside this file. `<required>` `[optional]`. Files listed under Outputs but not in this table
+are written by the agent, not by a script.
+
+| Command | What it does | Writes in `<output_dir>` |
+|---|---|---|
+| `python scripts/glm_pipeline.py <data_csv> <response_var> <output_dir> [--predictors a,b,c]` | Nested GLMs compared by AIC, with residual diagnostics. Family chosen from the response: binomial (0/1), negative binomial (counts) or Gaussian | `model_selection.csv`, `best_model_summary.txt`, `diagnostics_{model}.png` |
+| `source("scripts/glm_pipeline.R")` | **Scaffold, not a command.** `source()` it to get `fit_and_check()` (glmmTMB + DHARMa), for mixed models and other families | `diagnostics/{label}_dharma.png` |
 
 ---
 

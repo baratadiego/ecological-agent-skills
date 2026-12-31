@@ -4,9 +4,7 @@
 """
 Compute acoustic indices for passive acoustic monitoring using librosa and soundfile.
 
-Usage:
-    python compute_acoustic_indices.py <audio_dir> <output_dir>
-        [--resolution_min 1] [--freq_min 0] [--freq_max 22050]
+Usage: python compute_acoustic_indices.py <audio_dir> <output_dir> [--resolution_min 1] [--freq_min 0] [--freq_max 22050]
 
 Implements:
     ACI  — Acoustic Complexity Index (Pieretti et al. 2011)

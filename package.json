@@ -34,8 +34,12 @@
     "docs/",
     "AGENT_CONTEXT.md",
     "CATALOG.md",
+    "KNOWN_ISSUES.md",
     "environment.yaml",
-    "renv.lock"
+    "environment-python.yaml",
+    "requirements.txt",
+    "renv.lock",
+    "!**/__pycache__/**"
   ],
   "engines": {
     "node": ">=18"

@@ -1,7 +1,7 @@
 # ecological-agent-skills / Copyright (C) 2026 Francisco Diego Barros Barata
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Usage: Rscript clean_occurrences.R <raw_occurrences.csv> <output_dir> [thin_km] [seed]
+# Usage: Rscript clean_occurrences.R <raw_occurrences_csv> <output_dir> [thin_km] [seed]
 #
 #   thin_km  minimum distance between records of a species, in km (default: no thinning)
 #   seed     random seed for thinning (default 42)
@@ -224,10 +224,15 @@ if (!is.null(thin_km)) {
 
 # ── 7. Write outputs ───────────────────────────────────────────────────────
 log_step(7, "Write output files")
+# Coordinates go back to the Darwin Core names that the next scripts read
+darwin_core <- function(d) {
+  names(d)[match(c("decimal_longitude", "decimal_latitude"), names(d))] <- c("decimalLongitude", "decimalLatitude")
+  d
+}
 tryCatch({
-  write_csv(clean,   file.path(output_dir, "data_clean.csv"))
-  write_csv(flagged, file.path(output_dir, "flagged_records.csv"))
-  if (!is.null(thinned)) write_csv(thinned, file.path(output_dir, "thinned_records.csv"))
+  write_csv(darwin_core(clean),   file.path(output_dir, "data_clean.csv"))
+  write_csv(darwin_core(flagged), file.path(output_dir, "flagged_records.csv"))
+  if (!is.null(thinned)) write_csv(darwin_core(thinned), file.path(output_dir, "thinned_records.csv"))
   log_info("Written: %s", file.path(output_dir, "data_clean.csv"))
   log_info("Written: %s", file.path(output_dir, "flagged_records.csv"))
 }, error = function(e) {

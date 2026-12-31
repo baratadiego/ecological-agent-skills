@@ -4,6 +4,7 @@
       "skill_id": "biostatistics-workbench",
       "display_name": "Biostatistics Workbench",
       "version": "1.0.0",
+      "maturity": "experimental",
       "domain": [
         "statistics",
         "GLM",
@@ -70,6 +71,7 @@
       "skill_id": "community-ecology-ordination",
       "display_name": "Community Ecology Ordination",
       "version": "1.0.0",
+      "maturity": "experimental",
       "domain": [
         "community ecology",
         "ordination",
@@ -130,6 +132,7 @@
       "skill_id": "ecological-data-foundation",
       "display_name": "Ecological Data Foundation",
       "version": "1.0.0",
+      "maturity": "core",
       "domain": [
         "data cleaning",
         "occurrence records",
@@ -214,6 +217,7 @@
       "skill_id": "ecological-impact-assessment",
       "display_name": "Ecological Impact Assessment",
       "version": "1.0.0",
+      "maturity": "experimental",
       "domain": [
         "BACI",
         "impact assessment",
@@ -274,6 +278,7 @@
       "skill_id": "ecosystem-services-assessment",
       "display_name": "Ecosystem Services Assessment",
       "version": "1.0.0",
+      "maturity": "experimental",
       "domain": [
         "ecosystem services",
         "InVEST",
@@ -334,6 +339,7 @@
       "skill_id": "environmental-time-series",
       "display_name": "Environmental Time Series Analysis",
       "version": "1.0.0",
+      "maturity": "experimental",
       "domain": [
         "time series",
         "trend detection",
@@ -397,6 +403,7 @@
       "skill_id": "geoprocessing-for-ecology",
       "display_name": "Geoprocessing for Ecology",
       "version": "1.0.0",
+      "maturity": "experimental",
       "domain": [
         "geoprocessing",
         "CRS",
@@ -482,6 +489,7 @@
       "skill_id": "model-validation-and-uncertainty",
       "display_name": "Model Validation and Uncertainty",
       "version": "1.0.0",
+      "maturity": "experimental",
       "domain": [
         "model validation",
         "AUC",
@@ -556,6 +564,7 @@
       "skill_id": "occupancy-and-detection",
       "display_name": "Occupancy and Detection Modeling",
       "version": "1.0.0",
+      "maturity": "core",
       "domain": [
         "occupancy",
         "detection probability",
@@ -620,6 +629,7 @@
       "skill_id": "predictive-modeling-best-practices",
       "display_name": "Predictive Modeling Best Practices",
       "version": "1.0.0",
+      "maturity": "experimental",
       "domain": [
         "predictive modeling",
         "collinearity",
@@ -686,6 +696,7 @@
       "skill_id": "reproducible-ecology-pipeline",
       "display_name": "Reproducible Ecology Pipeline",
       "version": "1.0.0",
+      "maturity": "experimental",
       "domain": [
         "reproducibility",
         "provenance",
@@ -756,6 +767,7 @@
       "skill_id": "species-distribution-modeling",
       "display_name": "Species Distribution Modeling",
       "version": "1.0.0",
+      "maturity": "core",
       "domain": [
         "SDM",
         "ENM",
@@ -824,6 +836,7 @@
       "skill_id": "camera-trap-processing",
       "display_name": "Camera Trap Processing",
       "version": "1.0.0",
+      "maturity": "experimental",
       "domain": [
         "camera traps",
         "wildlife monitoring",
@@ -881,6 +894,7 @@
       "skill_id": "acoustic-monitoring",
       "display_name": "Acoustic Monitoring",
       "version": "1.0.0",
+      "maturity": "experimental",
       "domain": [
         "bioacoustics",
         "PAM",
@@ -938,6 +952,7 @@
       "skill_id": "landscape-connectivity",
       "display_name": "Landscape Connectivity",
       "version": "1.0.0",
+      "maturity": "experimental",
       "domain": [
         "landscape ecology",
         "connectivity",
@@ -1000,6 +1015,7 @@
       "skill_id": "population-viability-analysis",
       "display_name": "Population Viability Analysis",
       "version": "1.0.0",
+      "maturity": "experimental",
       "domain": [
         "PVA",
         "population dynamics",
@@ -1060,6 +1076,7 @@
       "skill_id": "spatial-prioritization",
       "display_name": "Spatial Prioritization",
       "version": "1.0.0",
+      "maturity": "experimental",
       "domain": [
         "conservation planning",
         "prioritizr",

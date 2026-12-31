@@ -2,9 +2,12 @@
 name: community-ecology-ordination
 description: "Performs multivariate community ecology analyses including ordination, diversity metrics, and assemblage comparisons. Use this skill when the user mentions species composition, NMDS, PCA ordination, PERMANOVA, beta diversity, alpha diversity, species richness, Bray-Curtis dissimilarity, indicator species analysis, cluster analysis, species-by-site matrices, diversity indices, or assemblage structure comparisons."
 skill_version: 1.0.0
+maturity: experimental
 ---
 
 # Skill: community-ecology-ordination
+
+> **Maturity: experimental.** Example results are unverified and the scripts are not checked against known answers. Check each result against an independent source before using it.
 
 **Domain:** NMDS · PCA · PCoA · Diversity · Clustering · Composition  
 **Phase:** 3 — Specialist  
@@ -98,6 +101,19 @@ Guides the agent through multivariate analysis of ecological communities: ordina
 - Cophenetic correlation to assess cluster quality
 - k-means as alternative for large datasets
 - Determine optimal k using silhouette or elbow method
+
+---
+
+## Scripts
+
+Use these scripts before writing new code. Run them from the project root and replace `scripts/` with the full path
+to the `scripts/` folder beside this file. `<required>` `[optional]`. Files listed under Outputs but not in this table
+are written by the agent, not by a script.
+
+| Command | What it does | Writes in `<output_dir>` |
+|---|---|---|
+| `Rscript scripts/community_analysis.R <species_matrix_csv> <metadata_csv> <output_dir>` | Diversity, NMDS and PERMANOVA (vegan) | `diversity_metrics.csv`, `ordination_plot.png`, `permanova_results.txt` |
+| `python scripts/community_analysis.py <species_matrix_csv> <metadata_csv> <output_dir>` | Diversity, Bray-Curtis, PCoA, clustering and PERMANOVA | `diversity_metrics.csv`, `bray_curtis_matrix.csv`, `pcoa_plot.png`, `cluster_dendrogram.png`, `permanova_results.csv` |
 
 ---
 

@@ -2,9 +2,12 @@
 name: environmental-time-series
 description: "Detects trends, breakpoints, and recovery trajectories in environmental time series data from remote sensing or field measurements. Use this skill when the user mentions time series analysis, NDVI/EVI/LST trends, Mann-Kendall tests, Sen slope, BFAST breakpoints, structural change detection, seasonal decomposition (STL), anomaly detection, recovery trajectories, regime shifts, or pixel-wise trend analysis."
 skill_version: 1.0.0
+maturity: experimental
 ---
 
 # Skill: environmental-time-series
+
+> **Maturity: experimental.** Example results are unverified and the scripts are not checked against known answers. Check each result against an independent source before using it.
 
 **Domain:** Trend · Seasonality · Breakpoints · Anomalies · Recovery  
 **Phase:** 2 — Modeling  
@@ -88,6 +91,20 @@ Guides the agent through the analysis of environmental and ecological time serie
 - Fit recovery curve: linear, exponential, or logistic
 - Estimate: time to 80% recovery, time to full recovery
 - Compute Recovery Indicator (RI) = (post − min) / (pre − min)
+
+---
+
+## Scripts
+
+Use these scripts before writing new code. Run them from the project root and replace `scripts/` with the full path
+to the `scripts/` folder beside this file. `<required>` `[optional]`. Files listed under Outputs but not in this table
+are written by the agent, not by a script.
+
+| Command | What it does | Writes in `<output_dir>` |
+|---|---|---|
+| `Rscript scripts/trend_analysis.R <timeseries_csv> <output_dir> [frequency]` | Mann-Kendall trend, Sen's slope and BFAST breakpoints | `trend_results.csv`, `breakpoints.csv`, `anomaly_series.csv`, `bfast_plot.png` |
+| `python scripts/trend_analysis.py <timeseries_csv> <output_dir> [frequency]` | Mann-Kendall trend, Sen's slope and anomalies (no breakpoints) | `trend_results.csv`, `anomaly_series.csv`, `anomaly_plot.png`, `decomposition_plot.png` |
+| `Rscript scripts/recovery_trajectory.R <timeseries_csv> <disturbance_date> <output_dir>`<br>`python scripts/recovery_trajectory.py <timeseries_csv> <disturbance_date> <output_dir>` | Recovery after a disturbance | `recovery_metrics.csv`, `recovery_indicator.csv`, `recovery_trajectory.png`, `timeseries_context.png` |
 
 ---
 

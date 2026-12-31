@@ -212,7 +212,7 @@ echo ""
 # ─────────────────────────────────────────────────────────────────────────────
 echo "--- Section 7: SKILL.md content quality ---"
 
-REQUIRED_SECTIONS=("Purpose" "When to Invoke" "Inputs" "Outputs" "Steps" "Decision Points" "Notes")
+REQUIRED_SECTIONS=("Purpose" "When to Invoke" "Inputs" "Outputs" "Steps" "Scripts" "Decision Points" "Notes")
 
 for skill_dir in skills/*/; do
   [[ -d "$skill_dir" ]] || continue
@@ -245,6 +245,21 @@ for skill_dir in skills/*/; do
   else
     fail "SKILL.md $skill_name: description field missing"
   fi
+
+  # An agent only uses the scripts it is told about. tests/python/test_skill_docs.py
+  # also compares each command with the script's own usage line.
+  for script in "${skill_dir}scripts/"*.R "${skill_dir}scripts/"*.py "${skill_dir}scripts/"*.sh; do
+    [[ -f "$script" && "$script" != *_common.* ]] || continue
+    script_name=$(basename "$script")
+    if grep -qF "scripts/$script_name" "$skill_md"; then
+      pass "SKILL.md $skill_name: cites scripts/$script_name"
+    else
+      fail "SKILL.md $skill_name: does not cite scripts/$script_name"
+    fi
+  done
+  while IFS= read -r cited; do
+    [[ -f "${skill_dir}${cited}" ]] || fail "SKILL.md $skill_name: cites a missing file, $cited"
+  done < <(grep -oE '\bscripts/[A-Za-z0-9_.-]+\.(R|py|sh)\b' "$skill_md" | sort -u)
 done
 
 echo ""
@@ -505,8 +520,6 @@ echo ""
 # ─────────────────────────────────────────────────────────────────────────────
 # FINAL REPORT
 # ─────────────────────────────────────────────────────────────────────────────
-TOTAL=$((PASS + FAIL))
-
 # Count script totals
 R_SCRIPT_TOTAL=$(find skills/*/scripts/ -name "*.R" -type f 2>/dev/null | wc -l)
 # ── SKILL.md lint ─────────────────────────────────────────────────────────────
@@ -531,7 +544,7 @@ echo " === CI REPORT — ecological-agent-skills ==="
 echo " Date: $(date '+%Y-%m-%d %H:%M')"
 echo " Repository version: ${CHANGELOG_VER:-unknown}"
 echo ""
-echo " Structure checks:     ${PASS}/${TOTAL} passed"
+echo " Structure checks:     ${PASS}/$((PASS + FAIL)) passed"
 echo " Skills verified:      ${SKILL_COUNT}"
 echo " Workflows verified:   ${WORKFLOW_COUNT}"
 echo " R scripts:            ${R_SCRIPT_TOTAL}"

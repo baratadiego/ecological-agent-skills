@@ -4,9 +4,7 @@
 """
 Population Viability Analysis using stage-structured matrix models.
 
-Usage:
-    python pva_analysis.py <vital_rates_csv> <output_dir>
-        [--n_init 500] [--t_max 100] [--n_sim 1000] [--quasi_ext 50]
+Usage: python pva_analysis.py <vital_rates_csv> <output_dir> [--n_init 500] [--t_max 100] [--n_sim 1000] [--quasi_ext 50]
 
 Inputs:
     vital_rates_csv — CSV with columns: year, a_i_j (matrix elements),

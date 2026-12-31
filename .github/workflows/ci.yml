@@ -119,7 +119,7 @@ jobs:
         run: |
           Rscript -e "install.packages(c('testthat', 'dplyr', 'readr', 'vegan', 'lme4'))"
           # needed by the tests that run the real scripts; those tests skip without them
-          Rscript -e "install.packages(c('terra', 'sf', 'igraph', 'maxnet', 'gbm', 'randomForest', 'dismo', 'blockCV', 'yaml', 'ggplot2', 'tidyr', 'corrplot', 'unmarked'))"
+          Rscript -e "install.packages(c('terra', 'sf', 'igraph', 'maxnet', 'gbm', 'randomForest', 'dismo', 'blockCV', 'yaml', 'ggplot2', 'tidyr', 'corrplot', 'unmarked', 'pwr', 'janitor', 'usdm', 'CoordinateCleaner', 'ENMeval'))"
 
       - name: Run R tests
         run: Rscript tests/r/run_all_tests.R

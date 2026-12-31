@@ -110,7 +110,7 @@ Download from [Releases](https://github.com/baratadiego/ecological-agent-skills/
 
 | Flag | Install path | Notes |
 |------|-------------|-------|
-| `--claude` | `.claude/skills/ecological-agent-skills/` | Project-local. Add reference to `CLAUDE.md` |
+| `--claude` | `.claude/skills/<skill>/`, one folder per skill, and `.claude/ecological-agent-skills/` for the workflows and shared files | Project-local. Claude Code finds the skills by itself. A skill of yours with the same name is not overwritten |
 | `--gemini` | `~/.gemini/ecological-agent-skills/skills/` | Global. Auto-discovered by Gemini CLI |
 | `--cursor` | `.cursor/skills/ecological-agent-skills/` | Project-local. Add reference to `.cursor/rules/` |
 | `--copilot` | `.github/skills/ecological-agent-skills/` | Project-local. Reference in `copilot-instructions.md` |

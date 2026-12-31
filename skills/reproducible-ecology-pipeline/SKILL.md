@@ -2,9 +2,12 @@
 name: reproducible-ecology-pipeline
 description: "Ensures full reproducibility of ecological analyses through provenance tracking, decision logging, parameter manifests, and environment documentation. Use this skill when the user mentions reproducibility, audit trails, data provenance, decision logs, file manifests, session info, renv, targets, DVC, MLflow, parameter versioning, checksums, or pipeline documentation and project initialization."
 skill_version: 1.0.0
+maturity: experimental
 ---
 
 # Skill: reproducible-ecology-pipeline
+
+> **Maturity: experimental.** Example results are unverified and the scripts are not checked against known answers. Check each result against an independent source before using it.
 
 **Domain:** Provenance · Parameter logging · Decision audit · Checklist · Reporting  
 **Phase:** 1 — Foundation  
@@ -103,6 +106,20 @@ Evaluate each criterion as PASS / FAIL / N/A:
 - Re-run the full pipeline from raw data; confirm outputs match
 - Cross-check all numbers in the report against the parameter manifest and output files
 - Confirm all figures can be regenerated from code
+
+---
+
+## Scripts
+
+Use these scripts before writing new code. Run them from the project root and replace `scripts/` with the full path
+to the `scripts/` folder beside this file. `<required>` `[optional]`. Files listed under Outputs but not in this table
+are written by the agent, not by a script.
+
+| Command | What it does | Writes in `<output_dir>` |
+|---|---|---|
+| `bash scripts/init_project.sh <project_name>` | Folder structure, `params.yaml` and log files for a new project | `logs/decision_log.md`, `logs/data_provenance.md` |
+| `Rscript scripts/check_packages.R [--install]` | Checks the R packages used by the skills | (screen only) |
+| `python scripts/generate_file_manifest.py <directory> [output_file]` | SHA-256 of every file in a folder | `file_manifest.md` |
 
 ---
 

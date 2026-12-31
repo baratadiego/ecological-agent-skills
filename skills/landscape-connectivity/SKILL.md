@@ -2,9 +2,12 @@
 name: landscape-connectivity
 description: "Analyzes landscape connectivity using graph theory, resistance surfaces, and corridor identification for conservation planning. Use this skill when the user mentions habitat connectivity, wildlife corridors, Circuitscape, least-cost paths, resistance surfaces, IIC/dPC connectivity metrics, stepping stones, patch importance ranking, betweenness centrality, fragmentation analysis, landscape graphs, or pinchpoint identification."
 skill_version: 1.0.0
+maturity: experimental
 ---
 
 # Skill: landscape-connectivity
+
+> **Maturity: experimental.** Example results are unverified and the scripts are not checked against known answers. Check each result against an independent source before using it.
 
 **Domain:** Landscape connectivity · Graph theory · Circuitscape · Corridor · Resistance surface
 
@@ -94,6 +97,20 @@ Invoke this skill when:
    Check dPC values sum approximately to the global PC.
    Record dispersal distance scenario, resistance table source, and minimum patch area
    in `decision_log.md`.
+
+---
+
+## Scripts
+
+Use these scripts before writing new code. Run them from the project root and replace `scripts/` with the full path
+to the `scripts/` folder beside this file. `<required>` `[optional]`. Files listed under Outputs but not in this table
+are written by the agent, not by a script.
+
+| Command | What it does | Writes in `<output_dir>` |
+|---|---|---|
+| `Rscript scripts/resistance_surface.R <landcover_tif> <resistance_csv> <output_dir> [dem_tif] [road_shp]` | Resistance surface from land cover, slope and roads | `resistance_lc.tif`, `resistance_combined.tif`, `resistance_stats.csv`, `resistance_map.png` |
+| `Rscript scripts/connectivity_metrics.R <patches_shp> <output_dir> [dmax_m] [area_col]` | IIC, PC, dIIC, dPC and betweenness for patch polygons | `patch_metrics.csv`, `landscape_summary.csv`, `connectivity_graph.png` |
+| `python scripts/connectivity_analysis.py <patches_csv> <output_dir> [--dmax 1000] [--area_col area_ha] [--resistance_tif FILE]` | Same from a table of patch centroids, plus least-cost paths | `patch_metrics.csv`, `landscape_summary.csv`, `connectivity_graph.png`, `least_cost_paths.csv` |
 
 ---
 

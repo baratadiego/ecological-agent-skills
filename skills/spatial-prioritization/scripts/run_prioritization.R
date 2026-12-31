@@ -1,8 +1,7 @@
 # ecological-agent-skills / Copyright (C) 2026 Francisco Diego Barros Barata
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Usage: Rscript run_prioritization.R <pu_raster> <features_dir> <output_dir>
-#        [targets] [locked_in_raster] [locked_out_raster] [blm] [budget]
+# Usage: Rscript run_prioritization.R <pu_raster> <features_dir> <output_dir> [targets] [locked_in_raster] [locked_out_raster] [blm] [budget]
 #
 # Runs systematic conservation prioritization using prioritizr (minimum-set
 # or maximum-coverage ILP problem solved with HiGHS solver).

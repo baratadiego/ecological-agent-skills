@@ -2,6 +2,7 @@
 name: [REQUIRED — skill-id in kebab-case, must match directory name and SKILL_INDEX.json]
 description: "[REQUIRED — 40-80 words in English. Start with what this skill does. Include 'Use this skill when...' followed by trigger phrases and synonyms. Cover situations where the skill should activate even without explicit mention by the user.]"
 skill_version: 1.0.0
+maturity: experimental
 ---
 
 # Skill: [REQUIRED — skill-id in kebab-case, must match directory name and SKILL_INDEX.json]
@@ -115,6 +116,24 @@ Invoke this skill when:
 
 ---
 
+## Scripts
+
+<!-- [REQUIRED]
+     One row per command. Copy the command from the script's own `Usage:` line, which CI compares.
+     Every file in scripts/ must appear here, except *_common.* helpers.
+     A file that only defines functions is a scaffold: write `source("scripts/x.R")` and say so.
+-->
+
+Use these scripts before writing new code. Run them from the project root and replace `scripts/` with the full path
+to the `scripts/` folder beside this file. `<required>` `[optional]`. Files listed under Outputs but not in this table
+are written by the agent, not by a script.
+
+| Command | What it does | Writes in `<output_dir>` |
+|---|---|---|
+| `Rscript scripts/[name].R <input_csv> <output_dir>` | [one line] | `[file.csv]` |
+
+---
+
 ## Decision Points
 
 <!-- [REQUIRED]
@@ -221,7 +240,7 @@ Before submitting this skill, verify:
 - [ ] At least 3 examples in `examples/example-prompts.md`
 - [ ] Skill added to `CATALOG.md`
 - [ ] Skill added to `README.md`
-- [ ] `skill_version` field present in YAML header
+- [ ] `skill_version` and `maturity` fields present in YAML header; `core` only if a test runs the scripts on data with a known answer
 - [ ] `decision_points` in `SKILL_INDEX.json` match the Decision Points table above
 - [ ] All `[REQUIRED]` placeholders replaced
 - [ ] All HTML comments deleted

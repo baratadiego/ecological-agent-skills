@@ -3,7 +3,9 @@
 
 # Usage: Rscript project_scenarios.R <model_rds> <scenarios_dir> <output_dir> [threshold_from_csv]
 # Project a fitted SDM across multiple future climate scenario stacks.
-# scenarios_dir must contain .tif files named: <ssp>_<year>.tif (e.g. ssp245_2050.tif)
+# scenarios_dir: one .tif per scenario, named <ssp>_<year>.tif or, as prepare_future_layers.R
+# writes them, future_stack_<ssp>_<year>.tif. Add the present-day stack as current.tif: the
+# change map compares the mean of the others with it (or with the first file without it).
 
 # ── Inline logger ─────────────────────────────────────────────────────────────
 SKILL_NAME <- "species-distribution-modeling"
@@ -80,7 +82,10 @@ if (length(tif_files) == 0) {
 log_info("Found %d scenario stack(s)", length(tif_files))
 
 # Parse scenario labels from filenames (e.g. ssp245_2050.tif → ssp245_2050)
-scenario_labels <- tools::file_path_sans_ext(basename(tif_files))
+scenario_labels <- sub("^future_stack_", "", tools::file_path_sans_ext(basename(tif_files)))
+# A stack named current.tif is the reference of the change map, whatever the file order
+first <- order(!grepl("^current$", scenario_labels, ignore.case = TRUE))
+tif_files <- tif_files[first]; scenario_labels <- scenario_labels[first]
 log_decision("scenario_labels", paste(scenario_labels, collapse=", "),
              "Derived from .tif filenames in scenarios_dir")
 

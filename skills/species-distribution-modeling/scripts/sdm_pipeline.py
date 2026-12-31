@@ -124,7 +124,20 @@ def read_predictor_list(path):
     return None
 
 
-def load_from_raster(d: dict, selected):
+def sample_background(cube, transform, crs, n, seed) -> pd.DataFrame:
+    """n random raster cells with data, in proportion to their true area (as in R)."""
+    rng = np.random.default_rng(seed)
+    r, c = np.nonzero(np.isfinite(cube).all(axis=0))
+    if len(r) > n:
+        # On a longitude/latitude grid the cell area falls with the cosine of the latitude
+        w = np.cos(np.radians(transform.f + (r + 0.5) * transform.e)) if crs and crs.is_geographic else np.ones(len(r))
+        pick = rng.choice(len(r), n, replace=False, p=w / w.sum())
+        r, c = r[pick], c[pick]
+    x, y = transform * (c + 0.5, r + 0.5)
+    return pd.DataFrame({"x": x, "y": y})
+
+
+def load_from_raster(d: dict, selected, background_n, seed, output_dir):
     """Extract predictors at the points. Returns X, y, names, lon, lat, folds, raster."""
     import rasterio
     from rasterio.warp import transform as warp
@@ -137,13 +150,19 @@ def load_from_raster(d: dict, selected):
         cube = src.read([names.index(n) + 1 for n in keep], masked=True).astype("float64").filled(np.nan)
         raster = {"cube": cube, "profile": src.profile, "transform": src.transform, "crs": src.crs}
         frames = []
-        for path, pa in ((d["occurrences"], 1), (d["background"], 0)):
-            pts = read_table(path)
+        for path, pa in ((d["occurrences"], 1), (d.get("background"), 0)):
+            if path is None:
+                log_decision("background", background_n,
+                             "no background file in params.yaml: random cells of the predictor stack, by area")
+                pts = sample_background(cube, src.transform, src.crs, background_n, seed)
+                pts.to_csv(output_dir / "background.csv", index=False)
+            else:
+                pts = read_table(path)
             lon, lat = find_col(pts, LON_NAMES), find_col(pts, LAT_NAMES)
             if lon is None or lat is None:
                 fail("Coordinate columns not found in %s. Columns: %s", path, list(pts.columns))
             default = "EPSG:4326" if lon != "x" else src.crs
-            crs = d.get("points_crs") or default
+            crs = src.crs if path is None else d.get("points_crs") or default
             x, y = pts[lon].to_numpy(float), pts[lat].to_numpy(float)
             px, py = (x, y) if src.crs is None or crs is None else map(np.asarray, warp(crs, src.crs, x, y))
             glon, glat = (x, y) if crs is None else map(np.asarray, warp(crs, "EPSG:4326", x, y))
@@ -183,14 +202,18 @@ def load_from_table(path, selected, selected_path):
             dat["cv_fold"].to_numpy() if "cv_fold" in dat.columns else None, None)
 
 
-def load_data(p: dict):
+def load_data(p: dict, output_dir):
     d = p.get("data") or {}
     sel_path = d.get("selected_predictors") or "outputs/selected_predictors.txt"
     selected = read_predictor_list(sel_path)
-    raster_inputs = [d.get(k) for k in ("occurrences", "background", "predictors_stack")]
-    if all(f and Path(f).exists() for f in raster_inputs):
-        log_decision("input", "points + raster stack", "occurrences, background and predictors_stack all exist")
-        return load_from_raster(d, selected)
+    if all(d.get(k) and Path(d[k]).exists() for k in ("occurrences", "predictors_stack")):
+        if d.get("background") and not Path(d["background"]).exists():
+            fail("Background file not found: %s\n  Remove data.background from params.yaml to sample it from the raster.",
+                 d["background"])
+        log_decision("input", "points + raster stack", "occurrences and predictors_stack exist")
+        seeds = p.get("random_seeds") or {}
+        return load_from_raster(d, selected, int((p.get("modeling") or {}).get("background_n", 10000)),
+                                int(seeds.get("background_sampling", seeds.get("global", 42))), output_dir)
     table = d.get("points_with_env") or "data/processed/points_with_env.csv"
     log_decision("input", table, "raster inputs incomplete; using the table of points with predictors, so no maps")
     return load_from_table(table, selected, sel_path)
@@ -284,7 +307,7 @@ def main():
     log_decision("algorithms", algorithms, "algorithms that will be fitted")
 
     log_step(2, "Load occurrence data and predictors")
-    X, y, predictors, lon, lat, cv_fold, raster = load_data(p)
+    X, y, predictors, lon, lat, cv_fold, raster = load_data(p, output_dir)
     n_pres, n_bg = int((y == 1).sum()), int((y == 0).sum())
     logger.info("Presences: %d | Background: %d | Predictors: %s", n_pres, n_bg, predictors)
     if n_pres < 10 or n_bg < 10:
@@ -321,13 +344,14 @@ def main():
 
     # The weights used to score a fold come from the other folds, so the test data
     # never help to choose the ensemble that they evaluate.
-    rows = []
+    rows, held_out = [], []
     for i, f in enumerate(fold_ids):
         te = folds == f
         auc = tss = np.nan
         if fold_preds[i]:
             w = weights_from(np.arange(len(fold_ids)) != i)
             ens = sum(w[a] * fold_preds[i][a] for a in algorithms)
+            held_out.append(pd.DataFrame({"fold": f, "observed": y[te], "predicted": ens}))
             auc, tss = roc_auc_score(y[te], ens), max_tss(ens[y[te] == 1], ens[y[te] == 0])[0]
         row = {"fold": f, "n_train": int((~te).sum()), "n_test": int(te.sum())}
         row.update({f"auc_{a}": scores[a]["auc"][i] if a in scores else np.nan for a in ("maxent", "brt", "rf")})
@@ -336,6 +360,8 @@ def main():
     cv.to_csv(output_dir / "cv_performance.csv", index=False)
     if cv["auc_ensemble"].isna().all():
         fail("No fold could be evaluated. Check cv_folds and the number of presences.")
+    # Input for validate_sdm (skill model-validation-and-uncertainty)
+    pd.concat(held_out).to_csv(output_dir / "cv_predictions.csv", index=False)
     logger.info("CV performance:\n%s", cv.round(3).to_string(index=False))
     auc_mean, tss_mean = cv["auc_ensemble"].mean(), cv["tss_ensemble"].mean()
     if auc_mean < 0.7:

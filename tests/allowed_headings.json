@@ -6,6 +6,7 @@
     "Inputs":              ["Inputs", "Input Data", "Required Inputs"],
     "Outputs":             ["Outputs", "Output Data", "Deliverables"],
     "Steps":               ["Steps", "Procedure", "Workflow"],
+    "Scripts":             ["Scripts"],
     "Decision Points":     ["Decision Points", "Key Decisions", "Key Decisions to Document"],
     "Tools and Libraries": ["Tools and Libraries", "Tooling", "Dependencies"],
     "Resources":           ["Resources", "References", "Additional Resources"],

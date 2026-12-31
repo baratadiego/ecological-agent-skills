@@ -5,7 +5,7 @@
 """
 collinearity_check.py
 Assess and reduce predictor collinearity via pairwise correlations and VIF.
-Usage: python collinearity_check.py <predictors_csv> <output_dir> [vif_threshold]
+Usage: python collinearity_check.py <env_matrix_csv> <output_dir> [vif_threshold]
 Requires: pandas, numpy, statsmodels
 """
 import logging

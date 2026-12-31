@@ -17,8 +17,9 @@ random_seeds:
 
 data:
   # Input files read by the SDM scripts (paths relative to the project root)
-  occurrences: "data/processed/occ_thinned.csv"            # presences: decimalLongitude, decimalLatitude
-  background: "data/processed/background.csv"              # background points, same columns
+  occurrences: "data/processed/data_clean.csv"             # presences: decimalLongitude, decimalLatitude
+  # background: "data/processed/background.csv"            # your own background points, same columns;
+  #                                                        # without it, background_n raster cells are sampled
   predictors_stack: "data/processed/predictors_stack.tif"  # one layer per predictor
   selected_predictors: "outputs/selected_predictors.txt"   # one name per line; all layers if absent
   points_with_env: "data/processed/points_with_env.csv"    # sdm_pipeline.py only, when there is no raster
@@ -60,7 +61,7 @@ modeling:
   cv_folds: 5
   cv_block_size_km: 300             # should exceed the range of spatial autocorrelation
   background_n: 10000
-  background_method: "random_within_M"
+  background_method: "random_within_M"  # record only; clip the predictors to the calibration area (M) first
   collinearity_vif_threshold: 5
   collinearity_r_threshold: 0.70
   primary_metric: "TSS"

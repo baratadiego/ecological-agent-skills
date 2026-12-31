@@ -93,6 +93,15 @@ mess_raster <- function(stk, reference) {
                  na.rm = TRUE)
 }
 
+# n random raster cells with data, as x/y. Cells are drawn in proportion to their true
+# area, so a longitude/latitude grid does not get extra points at high latitudes.
+sample_background <- function(stack, n) {
+  ok <- which(stats::complete.cases(terra::values(stack)))
+  if (length(ok) <= n) return(setNames(as.data.frame(terra::xyFromCell(stack, ok)), c("x", "y")))
+  area <- terra::values(terra::cellSize(stack[[1]], unit = "km"))[ok]
+  setNames(as.data.frame(terra::xyFromCell(stack, sample(ok, n, prob = area))), c("x", "y"))
+}
+
 # Square blocks assigned to folds so that presences are spread evenly.
 # Same rule as spatial_blocks() in sdm_common.py.
 own_spatial_blocks <- function(x_km, y_km, pa, k, size_km) {

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Validates that every SKILL.md follows the canonical structure:
-#   - Frontmatter fields: name, description, skill_version
+#   - Frontmatter fields: name, description, skill_version, maturity
 #   - Required h2 sections: see tests/allowed_headings.json (each group accepts
 #     any declared synonym; the first entry is the canonical heading).
 #
@@ -16,7 +16,7 @@ REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO_ROOT"
 
 HEADINGS_JSON="tests/allowed_headings.json"
-REQUIRED_FRONTMATTER=("name" "description" "skill_version")
+REQUIRED_FRONTMATTER=("name" "description" "skill_version" "maturity")
 
 if [[ ! -f "$HEADINGS_JSON" ]]; then
   echo "ERROR: $HEADINGS_JSON not found" >&2

@@ -1,7 +1,7 @@
 # ecological-agent-skills / Copyright (C) 2026 Francisco Diego Barros Barata
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Usage: Rscript occupancy_analysis.R <detection_history.csv> <site_covariates.csv> <output_dir> [candidate_models.csv] [--obs-covs=FILE] [--nsim=1000] [--seed=42]
+# Usage: Rscript occupancy_analysis.R <detection_history_csv> <site_covariates_csv> <output_dir> [candidate_models_csv] [--obs-covs=FILE] [--nsim=1000] [--seed=42]
 #
 # Single-season occupancy models (MacKenzie et al. 2002): model selection,
 # goodness of fit, covariate effects and predictions from the best model.

@@ -1,7 +1,7 @@
 # ecological-agent-skills / Copyright (C) 2026 Francisco Diego Barros Barata
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Usage: Rscript prepare_future_layers.R <current_stack.tif> <future_layers_dir> <study_area.shp> <output_dir> [ssp_label] [year_label]
+# Usage: Rscript prepare_future_layers.R <current_stack_tif> <future_layers_dir> <study_area_shp> <output_dir> [ssp_label] [year_label]
 
 # ── Inline logger ─────────────────────────────────────────────────────────────
 SKILL_NAME <- "species-distribution-modeling"
@@ -165,11 +165,17 @@ log_info("Raw future layer names: %s", paste(names(future_raw), collapse = ", ")
 
 # ── 6. Rename future layers to match calibration ─────────────────────────────
 log_step(6, "Rename future layers to match calibration")
-# Strategy: if layer names differ but count matches, rename by position.
-# If counts differ, attempt name matching. Fail clearly if neither works.
+# Same names: reorder. Otherwise find each calibration name inside the future names as a whole
+# word (bio1 is not found in bio12; bio_1, bio01 and bio1 are the same). Position is the last resort.
+as_words <- function(x) paste0("_", gsub("[^a-z0-9]+", "_", gsub("bio[_-]?0*([0-9]+)", "_bio\\1_", tolower(x))), "_")
+find_layer <- function(name, among) {
+  i <- which(grepl(gsub("_+", "_", as_words(name)), gsub("_+", "_", as_words(among)), fixed = TRUE))
+  if (length(i) == 1) i else NA_integer_
+}
 
 ref_names    <- names(ref_stack)
 future_names <- names(future_raw)
+matched      <- vapply(ref_names, find_layer, 1L, among = future_names)
 
 if (setequal(ref_names, future_names)) {
   # Names match already — reorder to calibration order
@@ -177,11 +183,15 @@ if (setequal(ref_names, future_names)) {
   log_info("Layer names match. Reordered to match calibration.")
   log_decision("rename_strategy", "reorder", "identical names, reordered only")
 
-} else if (length(future_names) == length(ref_names) &&
-           !setequal(ref_names, future_names)) {
+} else if (!anyNA(matched) && !anyDuplicated(matched)) {
+  future_raw <- future_raw[[matched]]
+  log_decision("rename_strategy", "by_name", paste(future_names[matched], "->", ref_names, collapse = "; "))
+  names(future_raw) <- ref_names
+
+} else if (length(future_names) == length(ref_names)) {
   # Same count but different names — rename by position (common with CHELSA long names)
   log_warn(
-    "Layer names differ from calibration stack. Renaming by position (%d layers).",
+    "Layer names do not match the calibration stack. Renaming by position (%d layers): check the pairs below.",
     length(ref_names)
   )
   log_info("Old names  : %s", paste(future_names, collapse = ", "))
@@ -190,34 +200,20 @@ if (setequal(ref_names, future_names)) {
   names(future_raw) <- ref_names
 
 } else {
-  # Different count — try to find matching layers by partial name
-  log_warn("Layer count differs. Attempting partial name matching...")
-  matched <- sapply(ref_names, function(rn) {
-    idx <- which(grepl(rn, future_names, fixed = TRUE))
-    if (length(idx) == 1) idx else NA_integer_
-  })
-
-  if (any(is.na(matched))) {
-    missing_layers <- ref_names[is.na(matched)]
-    log_error(
-      "Cannot match future layers to calibration layers.\nCalibration expects: %s\nFuture layers: %s\nNo match for: %s\nAction: rename the future .tif files to exactly match the calibration layer names.\nPrevious skill: species-distribution-modeling",
-      paste(ref_names,    collapse = ", "),
-      paste(future_names, collapse = ", "),
-      paste(missing_layers, collapse = ", ")
-    )
-    stop(
-      "Cannot match future layers to calibration layers.\n",
-      "  Calibration expects: ", paste(ref_names, collapse = ", "), "\n",
-      "  Future layers found: ", paste(future_names, collapse = ", "), "\n",
-      "  Could not find match for: ", paste(missing_layers, collapse = ", "), "\n",
-      "  Action: rename future .tif files to match calibration layer names exactly."
-    )
-  }
-
-  future_raw <- future_raw[[matched]]
-  names(future_raw) <- ref_names
-  log_info("Layers matched by partial name. Reordered to match calibration.")
-  log_decision("rename_strategy", "partial_name_match", "different count; matched by substring")
+  missing_layers <- ref_names[is.na(matched)]
+  log_error(
+    "Cannot match future layers to calibration layers.\nCalibration expects: %s\nFuture layers: %s\nNo match for: %s\nAction: rename the future .tif files to exactly match the calibration layer names.\nPrevious skill: species-distribution-modeling",
+    paste(ref_names,    collapse = ", "),
+    paste(future_names, collapse = ", "),
+    paste(missing_layers, collapse = ", ")
+  )
+  stop(
+    "Cannot match future layers to calibration layers.\n",
+    "  Calibration expects: ", paste(ref_names, collapse = ", "), "\n",
+    "  Future layers found: ", paste(future_names, collapse = ", "), "\n",
+    "  Could not find match for: ", paste(missing_layers, collapse = ", "), "\n",
+    "  Action: rename future .tif files to match calibration layer names exactly."
+  )
 }
 
 # ── 7. Reproject to calibration CRS ──────────────────────────────────────────
@@ -270,14 +266,7 @@ future_resampled <- tryCatch(
 
 # ── 10. Geometry verification ────────────────────────────────────────────────
 log_step(10, "Check future stack geometry against calibration")
-geom_ok <- tryCatch(
-  compareGeom(ref_stack, future_resampled, stopOnError = FALSE,
-              res = TRUE, orig = TRUE, crs = TRUE),
-  error = function(e) {
-    log_warn("compareGeom returned error: %s. Proceeding with caution.", conditionMessage(e))
-    FALSE
-  }
-)
+geom_ok <- compareGeom(ref_stack, future_resampled, res = TRUE, crs = TRUE, stopOnError = FALSE)
 
 if (!geom_ok) {
   log_error(

@@ -2,9 +2,12 @@
 name: camera-trap-processing
 description: "Processes camera trap image records into structured detection data, activity patterns, and trap effort summaries. Use this skill when the user mentions camera traps, wildlife cameras, trap nights, detection events, diel activity patterns, camtrapR, temporal overlap indices (Dhat), RAI (relative abundance index), camera station data, detection history generation, or independence thresholds for photo events."
 skill_version: 1.0.0
+maturity: experimental
 ---
 
 # Skill: camera-trap-processing
+
+> **Maturity: experimental.** Example results are unverified and the scripts are not checked against known answers. Check each result against an independent source before using it.
 
 **Domain:** Camera traps · Detection events · Activity patterns · Occupancy · Abundance indices
 
@@ -93,6 +96,20 @@ Invoke this skill when:
    Confirm all output files are non-empty. Check that detection history dimensions match
    (n_stations × n_occasions). Verify no station has all-NA rows.
    Record decisions in `decision_log.md`.
+
+---
+
+## Scripts
+
+Use these scripts before writing new code. Run them from the project root and replace `scripts/` with the full path
+to the `scripts/` folder beside this file. `<required>` `[optional]`. Files listed under Outputs but not in this table
+are written by the agent, not by a script.
+
+| Command | What it does | Writes in `<output_dir>` |
+|---|---|---|
+| `Rscript scripts/process_camtrap_data.R <image_dir> <camera_metadata_csv> <output_dir> [indep_threshold_min]` | Record table, effort and detection histories from tagged images (camtrapR) | `record_table.csv`, `camera_operation.csv`, `trap_effort_summary.csv`, `records_per_species.csv`, `detection_history.csv` |
+| `python scripts/process_camtrap_data.py <record_table_csv> <output_dir> [species_name]` | Summaries from an existing record table | `species_summary.csv`, `station_summary.csv`, `detection_timeline.png` |
+| `Rscript scripts/estimate_activity.R <record_table_csv> <species_name> <output_dir> [group_column]` | Daily activity pattern and overlap between groups | `activity_plot.png`, `circular_stats.csv`, `activity_overlap.csv`, `activity_overlap.png` |
 
 ---
 

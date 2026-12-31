@@ -2,9 +2,12 @@
 name: geoprocessing-for-ecology
 description: "Handles spatial data operations: reprojection, raster stacking, clipping, extraction, and environmental predictor downloads for ecological analyses. Use this skill when the user needs CRS reprojection, raster masking or cropping, spatial extraction, buffer creation, raster resampling, spatial joins, GeoTIFF processing, shapefile operations, WorldClim/CHELSA/ERA5 predictor downloads, GDAL operations, or predictor stack preparation."
 skill_version: 1.0.0
+maturity: experimental
 ---
 
 # Skill: geoprocessing-for-ecology
+
+> **Maturity: experimental.** Example results are unverified and the scripts are not checked against known answers. Check each result against an independent source before using it.
 
 **Domain:** Spatial analysis · CRS · Raster · Vector · Extraction  
 **Phase:** 1 — Foundation  
@@ -87,6 +90,20 @@ Guides the agent through spatial data operations needed in quantitative ecology:
 - Write stacked predictor raster to `predictors_stack.tif`
 - Write points with environmental values to `points_with_env.csv`
 - Write spatial QA report
+
+---
+
+## Scripts
+
+Use these scripts before writing new code. Run them from the project root and replace `scripts/` with the full path
+to the `scripts/` folder beside this file. `<required>` `[optional]`. Files listed under Outputs but not in this table
+are written by the agent, not by a script.
+
+| Command | What it does | Writes in `<output_dir>` |
+|---|---|---|
+| `Rscript scripts/stack_and_extract.R <raster_dir> <points_csv> <study_area_shp> <output_dir>`<br>`python scripts/stack_and_extract.py <raster_dir> <points_csv> <study_area_shp> <output_dir>` | Clips the rasters to the study area, stacks them and extracts values at longitude/latitude points | `predictors_stack.tif`, `points_with_env.csv`, `env_matrix.csv` |
+| `Rscript scripts/download_predictors.R <output_dir> [resolution] [extent_wkt] [source]`<br>`python scripts/download_predictors.py <output_dir> [resolution] [extent_wkt] [source]` | WorldClim or CHELSA bioclimatic layers | `worldclim/*.tif`, `chelsa/*.tif`, `predictor_metadata.csv` |
+| `python scripts/gee_time_series.py <study_area_geojson> <output_dir> [--start YYYY-MM-DD] [--end YYYY-MM-DD] [--collection modis_ndvi] [--scale METRES] [--project GEE_PROJECT]` | MODIS or Landsat series from Google Earth Engine; needs an account | `gee_time_series.csv`, `gee_metadata.json` |
 
 ---
 

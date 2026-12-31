@@ -4,10 +4,7 @@
 """
 Batch species detection using BirdNET-Analyzer for passive acoustic monitoring.
 
-Usage:
-    python batch_species_detection.py <audio_dir> <output_dir>
-        [--confidence 0.7] [--lat -3.0] [--lon -60.0]
-        [--date 2024-06-01] [--overlap 0.0] [--rtype csv]
+Usage: python batch_species_detection.py <audio_dir> <output_dir> [--confidence 0.7] [--lat LAT] [--lon LON] [--date YYYY-MM-DD]
 
 Requires:
     BirdNET-Analyzer installed and available on PATH as `birdnet_analyzer`

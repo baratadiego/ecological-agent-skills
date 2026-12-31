@@ -1,9 +1,8 @@
 # ecological-agent-skills / Copyright (C) 2026 Francisco Diego Barros Barata
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Usage: Rscript stack_and_extract.R <raster_dir> <points.csv> <study_area.shp> <output_dir>
+# Usage: Rscript stack_and_extract.R <raster_dir> <points_csv> <study_area_shp> <output_dir>
 # Clip rasters to study area and extract values at points
-# Usage: Rscript stack_and_extract.R <raster_dir> <points_csv> <studyarea_shp> <output_dir>
 # Requires: terra, sf
 
 # ── Inline logger ─────────────────────────────────────────────────────────────
@@ -220,5 +219,9 @@ tryCatch({
   )
   stop(e)
 })
+
+# Predictors alone, for collinearity_check (skill predictive-modeling-best-practices)
+write.csv(extracted, file.path(output_dir, "env_matrix.csv"), row.names = FALSE)
+log_info("Written: %s", file.path(output_dir, "env_matrix.csv"))
 
 log_info("Geoprocessamento completed. Outputs in: %s", output_dir)

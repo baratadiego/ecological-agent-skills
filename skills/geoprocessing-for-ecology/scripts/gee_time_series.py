@@ -3,12 +3,7 @@
 
 """Extract MODIS/Landsat time series from Google Earth Engine without local download.
 
-Usage:
-    python gee_time_series.py <study_area_geojson> <output_dir>
-                              [--start YYYY-MM-DD] [--end YYYY-MM-DD]
-                              [--collection modis_ndvi|landsat_sr|modis_lst]
-                              [--scale 250|30|1000]
-                              [--project GEE_PROJECT_ID]
+Usage: python gee_time_series.py <study_area_geojson> <output_dir> [--start YYYY-MM-DD] [--end YYYY-MM-DD] [--collection modis_ndvi] [--scale METRES] [--project GEE_PROJECT]
 
 Arguments:
     study_area_geojson : GeoJSON file with study area polygon (EPSG:4326)

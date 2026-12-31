@@ -80,7 +80,8 @@ cv_method        <- one_of(p$modeling$cv_method %||% "spatial_block",
 log_step(2, "Load occurrence and background data")
 
 occ_path <- p$data$occurrences      %||% "data/processed/occ_thinned.csv"
-bg_path  <- p$data$background       %||% "data/processed/background.csv"
+bg_path  <- p$data$background       # absent: background points are sampled below
+if (is.null(bg_path) && file.exists("data/processed/background.csv")) bg_path <- "data/processed/background.csv"
 pred_tif <- p$data$predictors_stack %||% "data/processed/predictors_stack.tif"
 
 for (f in c(occ_path, bg_path, pred_tif)) {
@@ -94,11 +95,11 @@ for (f in c(occ_path, bg_path, pred_tif)) {
 }
 
 occ_df <- read.csv(occ_path)
-bg_df  <- read.csv(bg_path)
+bg_df  <- if (is.null(bg_path)) NULL else read.csv(bg_path)
 stack  <- terra::rast(pred_tif)
 
 log_info("Occurrences loaded : %d records | %d columns", nrow(occ_df), ncol(occ_df))
-log_info("Background loaded  : %d records | %d columns", nrow(bg_df),  ncol(bg_df))
+if (!is.null(bg_df)) log_info("Background loaded  : %d records | %d columns", nrow(bg_df),  ncol(bg_df))
 log_info("Predictor stack    : %d layers | Extent: %.2f %.2f %.2f %.2f",
          terra::nlyr(stack), terra::ext(stack)[1], terra::ext(stack)[2],
          terra::ext(stack)[3], terra::ext(stack)[4])
@@ -118,7 +119,10 @@ if (is.na(lon_col) || is.na(lat_col)) {
 }
 
 log_info("Occurrence coords: lon='%s', lat='%s'", lon_col, lat_col)
-log_info("Background coords: lon='%s', lat='%s'", bg_lon,  bg_lat)
+if (!is.null(bg_df)) {
+  if (is.na(bg_lon) || is.na(bg_lat)) stop("Cannot find coordinate columns in background CSV: ", bg_path)
+  log_info("Background coords: lon='%s', lat='%s'", bg_lon,  bg_lat)
+}
 
 # ── 3. Select predictor layers ─────────────────────────────────────────────────
 log_step(3, "Select predictor layers")
@@ -162,15 +166,21 @@ log_info("Predictors selected: %d  (%s)", length(selected_preds),
 log_step(4, "Extract environmental values at occurrence and background points")
 
 occ_pts_df <- occ_df[, c(lon_col, lat_col)]
-bg_pts_df  <- bg_df[, c(bg_lon, bg_lat)]
 names(occ_pts_df) <- c("x", "y")
-names(bg_pts_df)  <- c("x", "y")
+if (is.null(bg_df)) {
+  bg_n <- as.integer(p$modeling$background_n %||% 10000)
+  log_decision("background", bg_n, "no background file in params.yaml: random cells of the predictor stack, by area")
+  set.seed(p$random_seeds$background_sampling %||% p$random_seeds$global %||% 42)
+  bg_pts_df <- sample_background(stack_sel, bg_n)
+} else {
+  bg_pts_df <- setNames(bg_df[, c(bg_lon, bg_lat)], c("x", "y"))
+}
 if (!terra::same.crs(points_crs, terra::crs(stack_sel))) {
   log_decision("reproject_points", "yes", "points and predictor stack use different CRS")
   to_raster_crs <- function(xy) setNames(as.data.frame(
     terra::project(as.matrix(xy), from = points_crs, to = terra::crs(stack_sel))), c("x", "y"))
   occ_pts_df <- to_raster_crs(occ_pts_df)
-  bg_pts_df  <- to_raster_crs(bg_pts_df)
+  if (!is.null(bg_df)) bg_pts_df <- to_raster_crs(bg_pts_df)
 }
 
 # With a coordinate matrix terra::extract() returns no ID column, so select by name.
@@ -185,6 +195,10 @@ occ_pts_df  <- occ_pts_df[occ_ok,  , drop = FALSE]
 bg_env      <- bg_env[bg_ok,       , drop = FALSE]
 bg_pts_df   <- bg_pts_df[bg_ok,    , drop = FALSE]
 
+if (is.null(bg_df)) {
+  write.csv(bg_pts_df, file.path(output_dir, "background.csv"), row.names = FALSE)
+  log_info("Written: background.csv (coordinates in the CRS of the predictor stack)")
+}
 log_info("Occurrences after NA removal: %d", nrow(occ_env))
 log_info("Background after NA removal : %d", nrow(bg_env))
 
@@ -344,6 +358,7 @@ weights_from <- function(folds) {
 
 # The weights used to score a fold come from the other folds, so the test data
 # never help to choose the ensemble that they evaluate.
+held_out <- list()
 cv_df <- do.call(rbind, lapply(seq_len(cv_k), function(i) {
   te_pa <- train_df$pa[folds_list[[i]]$test]
   auc <- tss <- NA_real_
@@ -351,6 +366,7 @@ cv_df <- do.call(rbind, lapply(seq_len(cv_k), function(i) {
     w <- weights_from(setdiff(seq_len(cv_k), i))
     if (sum(w[colnames(fold_preds[[i]])]) == 0) w[] <- 1
     ens <- combine_predictions(fold_preds[[i]], w)
+    held_out[[i]] <<- data.frame(fold = i, observed = te_pa, predicted = ens)
     auc <- compute_auc(ens[te_pa == 1], ens[te_pa == 0])
     tss <- unname(max_tss(ens[te_pa == 1], ens[te_pa == 0])["tss"])
   }
@@ -361,6 +377,9 @@ cv_df <- do.call(rbind, lapply(seq_len(cv_k), function(i) {
 }))
 write.csv(cv_df, file.path(output_dir, "cv_performance.csv"), row.names = FALSE)
 log_info("Written: cv_performance.csv")
+# Input for validate_sdm (skill model-validation-and-uncertainty)
+write.csv(do.call(rbind, held_out), file.path(output_dir, "cv_predictions.csv"), row.names = FALSE)
+log_info("Written: cv_predictions.csv")
 
 if (all(is.na(cv_df$auc_ensemble))) {
   log_error("No algorithm could be evaluated in any fold.\nProbable cause: too few presences per fold, or all folds hold a single class.\nCheck: cv_folds in params.yaml and the warnings above.\nPrevious skill: species-distribution-modeling")
@@ -622,6 +641,7 @@ report_lines <- c(
   "| `variable_importance.csv` | Permutation importance (RF) + relative influence (BRT) |",
   "| `response_curves.png` | Partial dependence response curves |",
   "| `cv_performance.csv` | AUC and TSS per cross-validation fold |",
+  "| `cv_predictions.csv` | Ensemble predictions for the points left out of each fold |",
   "| `prediction_summary.csv` | Suitable area statistics |",
   "| `ensemble_models.rds` | Fitted model objects with weights, thresholds and training data for projection |",
   "",

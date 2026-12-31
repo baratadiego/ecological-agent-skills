@@ -6,25 +6,29 @@ A quick-reference index for all 17 skills. Each row summarises the skill's domai
 
 ## Index
 
-| # | Skill | Domain | Phase |
-|---|-------|--------|-------|
-| 1 | [ecological-data-foundation](#1-ecological-data-foundation) | Data management | 1 |
-| 2 | [geoprocessing-for-ecology](#2-geoprocessing-for-ecology) | Spatial analysis | 1 |
-| 3 | [biostatistics-workbench](#3-biostatistics-workbench) | Statistics | 1 |
-| 4 | [predictive-modeling-best-practices](#4-predictive-modeling-best-practices) | ML / modeling | 1 |
-| 5 | [model-validation-and-uncertainty](#5-model-validation-and-uncertainty) | Evaluation | 2 |
-| 6 | [species-distribution-modeling](#6-species-distribution-modeling) | SDM / ENM | 2 |
-| 7 | [occupancy-and-detection](#7-occupancy-and-detection) | Occupancy models | 3 |
-| 8 | [community-ecology-ordination](#8-community-ecology-ordination) | Community ecology | 3 |
-| 9 | [ecological-impact-assessment](#9-ecological-impact-assessment) | Impact & pressure | 2 |
-| 10 | [environmental-time-series](#10-environmental-time-series) | Time series | 2 |
-| 11 | [ecosystem-services-assessment](#11-ecosystem-services-assessment) | ES valuation | 3 |
-| 12 | [reproducible-ecology-pipeline](#12-reproducible-ecology-pipeline) | Reproducibility | 1 |
-| 13 | [camera-trap-processing](#13-camera-trap-processing) | Camera traps / wildlife monitoring | 4 |
-| 14 | [acoustic-monitoring](#14-acoustic-monitoring) | Bioacoustics / soundscape ecology | 4 |
-| 15 | [landscape-connectivity](#15-landscape-connectivity) | Landscape connectivity / corridors | 4 |
-| 16 | [population-viability-analysis](#16-population-viability-analysis) | Population viability / extinction risk | 4 |
-| 17 | [spatial-prioritization](#17-spatial-prioritization) | Conservation planning / reserve design | 4 |
+| # | Skill | Domain | Phase | Maturity |
+|---|-------|--------|-------|----------|
+| 1 | [ecological-data-foundation](#1-ecological-data-foundation) | Data management | 1 | core |
+| 2 | [geoprocessing-for-ecology](#2-geoprocessing-for-ecology) | Spatial analysis | 1 | experimental |
+| 3 | [biostatistics-workbench](#3-biostatistics-workbench) | Statistics | 1 | experimental |
+| 4 | [predictive-modeling-best-practices](#4-predictive-modeling-best-practices) | ML / modeling | 1 | experimental |
+| 5 | [model-validation-and-uncertainty](#5-model-validation-and-uncertainty) | Evaluation | 2 | experimental |
+| 6 | [species-distribution-modeling](#6-species-distribution-modeling) | SDM / ENM | 2 | core |
+| 7 | [occupancy-and-detection](#7-occupancy-and-detection) | Occupancy models | 3 | core |
+| 8 | [community-ecology-ordination](#8-community-ecology-ordination) | Community ecology | 3 | experimental |
+| 9 | [ecological-impact-assessment](#9-ecological-impact-assessment) | Impact & pressure | 2 | experimental |
+| 10 | [environmental-time-series](#10-environmental-time-series) | Time series | 2 | experimental |
+| 11 | [ecosystem-services-assessment](#11-ecosystem-services-assessment) | ES valuation | 3 | experimental |
+| 12 | [reproducible-ecology-pipeline](#12-reproducible-ecology-pipeline) | Reproducibility | 1 | experimental |
+| 13 | [camera-trap-processing](#13-camera-trap-processing) | Camera traps / wildlife monitoring | 4 | experimental |
+| 14 | [acoustic-monitoring](#14-acoustic-monitoring) | Bioacoustics / soundscape ecology | 4 | experimental |
+| 15 | [landscape-connectivity](#15-landscape-connectivity) | Landscape connectivity / corridors | 4 | experimental |
+| 16 | [population-viability-analysis](#16-population-viability-analysis) | Population viability / extinction risk | 4 | experimental |
+| 17 | [spatial-prioritization](#17-spatial-prioritization) | Conservation planning / reserve design | 4 | experimental |
+
+**Maturity.** *Core*: the scripts are tested end to end against data with a known answer. *Experimental*: the guidance is
+usable, but the scripts are not checked against known answers and the example results are unverified; check each result
+against an independent source.
 
 ---
 
@@ -211,7 +215,7 @@ A quick-reference index for all 17 skills. Each row summarises the skill's domai
 |---|---|
 | `resources/maxent-calibration-guide.md` | RM × FC grid, OR_AICc criterion, kuenm vs ENMeval comparison |
 | `resources/climate-scenario-preparation.md` | CHELSA/WorldClim sources, SSPs, mandatory preparation pipeline |
-| `scripts/tune_maxnet.R` | ENMeval calibration grid search (35 models), OR_AICc selection, best_maxnet.rds |
+| `scripts/tune_maxnet.R` | ENMeval calibration grid search (35 models), OR_AICc selection |
 | `scripts/prepare_future_layers.R` | Reproject, crop, compareGeom, layer-name verification for future stacks |
 
 ### skills/predictive-modeling-best-practices/

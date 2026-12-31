@@ -3,9 +3,7 @@
 
 """predict_distribution.py — Project a fitted SDM onto a predictor stack.
 
-Usage:
-    python predict_distribution.py <model_pkl> <predictor_tif> <output_dir>
-                                   [--threshold MaxTSS|P10|MTP] [--scenario current]
+Usage: python predict_distribution.py <model_pkl> <predictor_tif> <output_dir> [--threshold P10] [--scenario current]
 
 model_pkl is the ensemble_models.pkl written by sdm_pipeline.py. By default the
 threshold method chosen when fitting is used.
