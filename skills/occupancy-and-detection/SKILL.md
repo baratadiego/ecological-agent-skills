@@ -2,6 +2,7 @@
 name: occupancy-and-detection
 description: "Fits single-season and dynamic occupancy models that account for imperfect detection in wildlife survey data. Use this skill when the user mentions occupancy estimation, detection probability, imperfect detection, detection histories, repeated visits, MacKenzie models, psi estimation, dynamic occupancy (colonization/extinction), goodness-of-fit testing (c-hat), site occupancy, or unmarked package analyses."
 skill_version: 1.0.0
+maturity: core
 ---
 
 # Skill: occupancy-and-detection
@@ -47,7 +48,6 @@ Guides the agent through the design and analysis of occupancy studies that accou
 | `model_selection_table.csv` | AIC table for all candidate models |
 | `covariate_effects.csv` | Beta coefficients with 95% CIs |
 | `gof_report.md` | MacKenzie-Bailey χ² goodness-of-fit |
-| `occupancy_map.tif` | Predicted occupancy surface (if spatial) |
 
 ---
 
@@ -92,6 +92,19 @@ Guides the agent through the design and analysis of occupancy studies that accou
 - Report p with 95% CI; discuss implications for survey design
 - Report covariate effects as odds ratios or backtransformed probabilities
 - Compute minimum number of surveys needed to confirm absence (given estimated p)
+
+---
+
+## Scripts
+
+Use these scripts before writing new code. Run them from the project root and replace `scripts/` with the full path
+to the `scripts/` folder beside this file. `<required>` `[optional]`. Files listed under Outputs but not in this table
+are written by the agent, not by a script.
+
+| Command | What it does | Writes in `<output_dir>` |
+|---|---|---|
+| `Rscript scripts/occupancy_analysis.R <detection_history_csv> <site_covariates_csv> <output_dir> [candidate_models_csv] [--obs-covs=FILE] [--nsim=1000] [--seed=42]` | Fits and compares single-season occupancy models, with goodness of fit and covariate effects. `--obs-covs` adds covariates that change between visits | `model_selection_table.csv`, `covariate_effects.csv`, `occupancy_estimates.csv`, `detection_estimates.csv`, `gof_report.md`, `run_metadata.json` |
+| `python scripts/occupancy_analysis.py <detection_history_csv> <output_dir>` | Naive occupancy only. **Does not replace the R script** | `detection_summary.csv` |
 
 ---
 

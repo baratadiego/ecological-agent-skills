@@ -1,8 +1,7 @@
 # ecological-agent-skills / Copyright (C) 2026 Francisco Diego Barros Barata
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Usage: Rscript resistance_surface.R <landcover_tif> <resistance_csv> <output_dir>
-#        [dem_tif] [road_shp]
+# Usage: Rscript resistance_surface.R <landcover_tif> <resistance_csv> <output_dir> [dem_tif] [road_shp]
 #
 # Constructs a resistance surface from a land cover raster and resistance
 # lookup table. Optionally adds slope-based and road-proximity penalties.

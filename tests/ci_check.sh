@@ -158,6 +158,8 @@ echo ""
 # ─────────────────────────────────────────────────────────────────────────────
 echo "--- Section 5: R script quality ---"
 
+# *_common.R and *_common.py hold functions shared by the scripts of a skill. They are
+# never run directly, so the script rules (main guard, logger, error handling) skip them.
 SCRIPT_COUNT=0
 while IFS= read -r -d '' rfile; do
   SCRIPT_COUNT=$((SCRIPT_COUNT + 1))
@@ -176,7 +178,7 @@ while IFS= read -r -d '' rfile; do
   else
     fail "R script missing suppressPackageStartupMessages: $relpath"
   fi
-done < <(find skills/*/scripts/ -name "*.R" -type f -print0 2>/dev/null)
+done < <(find skills/*/scripts/ -name "*.R" ! -name "*_common.R" -type f -print0 2>/dev/null)
 
 echo ""
 
@@ -201,7 +203,7 @@ while IFS= read -r -d '' pyfile; do
   else
     fail "Python script missing 'if __name__ == \"__main__\"': $relpath"
   fi
-done < <(find skills/*/scripts/ -name "*.py" -type f -print0 2>/dev/null)
+done < <(find skills/*/scripts/ -name "*.py" ! -name "*_common.py" -type f -print0 2>/dev/null)
 
 echo ""
 
@@ -210,7 +212,7 @@ echo ""
 # ─────────────────────────────────────────────────────────────────────────────
 echo "--- Section 7: SKILL.md content quality ---"
 
-REQUIRED_SECTIONS=("Purpose" "When to Invoke" "Inputs" "Outputs" "Steps" "Decision Points" "Notes")
+REQUIRED_SECTIONS=("Purpose" "When to Invoke" "Inputs" "Outputs" "Steps" "Scripts" "Decision Points" "Notes")
 
 for skill_dir in skills/*/; do
   [[ -d "$skill_dir" ]] || continue
@@ -243,6 +245,21 @@ for skill_dir in skills/*/; do
   else
     fail "SKILL.md $skill_name: description field missing"
   fi
+
+  # An agent only uses the scripts it is told about. tests/python/test_skill_docs.py
+  # also compares each command with the script's own usage line.
+  for script in "${skill_dir}scripts/"*.R "${skill_dir}scripts/"*.py "${skill_dir}scripts/"*.sh; do
+    [[ -f "$script" && "$script" != *_common.* ]] || continue
+    script_name=$(basename "$script")
+    if grep -qF "scripts/$script_name" "$skill_md"; then
+      pass "SKILL.md $skill_name: cites scripts/$script_name"
+    else
+      fail "SKILL.md $skill_name: does not cite scripts/$script_name"
+    fi
+  done
+  while IFS= read -r cited; do
+    [[ -f "${skill_dir}${cited}" ]] || fail "SKILL.md $skill_name: cites a missing file, $cited"
+  done < <(grep -oE '\bscripts/[A-Za-z0-9_.-]+\.(R|py|sh)\b' "$skill_md" | sort -u)
 done
 
 echo ""
@@ -442,7 +459,7 @@ while IFS= read -r -d '' rfile; do
   else
     fail "R script missing log_ calls: $relpath"
   fi
-done < <(find skills/*/scripts/ -name "*.R" -type f -print0 2>/dev/null)
+done < <(find skills/*/scripts/ -name "*.R" ! -name "*_common.R" -type f -print0 2>/dev/null)
 
 while IFS= read -r -d '' pyfile; do
   relpath="${pyfile#$REPO_ROOT/}"
@@ -451,7 +468,7 @@ while IFS= read -r -d '' pyfile; do
   else
     fail "Python script missing logging. calls: $relpath"
   fi
-done < <(find skills/*/scripts/ -name "*.py" -type f -print0 2>/dev/null)
+done < <(find skills/*/scripts/ -name "*.py" ! -name "*_common.py" -type f -print0 2>/dev/null)
 
 echo ""
 
@@ -467,7 +484,7 @@ while IFS= read -r -d '' rfile; do
   else
     fail "R script missing tryCatch: $relpath"
   fi
-done < <(find skills/*/scripts/ -name "*.R" -type f -print0 2>/dev/null)
+done < <(find skills/*/scripts/ -name "*.R" ! -name "*_common.R" -type f -print0 2>/dev/null)
 
 while IFS= read -r -d '' pyfile; do
   relpath="${pyfile#$REPO_ROOT/}"
@@ -476,7 +493,7 @@ while IFS= read -r -d '' pyfile; do
   else
     fail "Python script missing except clause: $relpath"
   fi
-done < <(find skills/*/scripts/ -name "*.py" -type f -print0 2>/dev/null)
+done < <(find skills/*/scripts/ -name "*.py" ! -name "*_common.py" -type f -print0 2>/dev/null)
 
 echo ""
 
@@ -503,8 +520,6 @@ echo ""
 # ─────────────────────────────────────────────────────────────────────────────
 # FINAL REPORT
 # ─────────────────────────────────────────────────────────────────────────────
-TOTAL=$((PASS + FAIL))
-
 # Count script totals
 R_SCRIPT_TOTAL=$(find skills/*/scripts/ -name "*.R" -type f 2>/dev/null | wc -l)
 # ── SKILL.md lint ─────────────────────────────────────────────────────────────
@@ -529,7 +544,7 @@ echo " === CI REPORT — ecological-agent-skills ==="
 echo " Date: $(date '+%Y-%m-%d %H:%M')"
 echo " Repository version: ${CHANGELOG_VER:-unknown}"
 echo ""
-echo " Structure checks:     ${PASS}/${TOTAL} passed"
+echo " Structure checks:     ${PASS}/$((PASS + FAIL)) passed"
 echo " Skills verified:      ${SKILL_COUNT}"
 echo " Workflows verified:   ${WORKFLOW_COUNT}"
 echo " R scripts:            ${R_SCRIPT_TOTAL}"

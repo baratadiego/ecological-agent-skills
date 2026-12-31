@@ -1,0 +1,128 @@
+# ecological-agent-skills / Copyright (C) 2026 Francisco Diego Barros Barata
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+"""sdm_common.py — shared rules for sdm_pipeline.py and predict_distribution.py.
+
+Usage: not run directly; imported by the two scripts, so that fitting and
+projection use the same rules. sdm_common.R is the R counterpart.
+"""
+
+import hashlib
+import json
+import platform
+from datetime import datetime
+from importlib.metadata import version
+from pathlib import Path
+
+import numpy as np
+
+THRESHOLD_METHODS = ("P10", "MTP", "MaxTSS")
+EARTH_RADIUS_KM = 6371.0072  # authalic radius: a sphere with the area of the ellipsoid
+
+
+def max_tss(pred_1, pred_0):
+    """Highest TSS over all cut-offs and the cut-off that gives it (value >= cut-off = suitable)."""
+    p1, p0 = np.sort(pred_1), np.sort(pred_0)
+    th = np.unique(np.concatenate([p1, p0]))
+    sens = 1 - np.searchsorted(p1, th, side="left") / len(p1)
+    spec = np.searchsorted(p0, th, side="left") / len(p0)
+    tss = sens + spec - 1
+    best = int(np.argmax(tss))
+    return float(tss[best]), float(th[best])
+
+
+def presence_thresholds(pred_1, pred_0):
+    """MTP: lowest suitability at a training presence. P10: leaves out the lowest 10%."""
+    return {"P10": float(np.quantile(pred_1, 0.10)), "MTP": float(np.min(pred_1)),
+            "MaxTSS": max_tss(pred_1, pred_0)[1]}
+
+
+def predict_algo(model, X):
+    if hasattr(model, "predict_proba") and hasattr(model, "classes_"):
+        return model.predict_proba(X)[:, list(model.classes_).index(1)]
+    return np.asarray(model.predict(X), dtype=float).ravel()   # elapid: cloglog output
+
+
+def predict_ensemble(models, weights, X):
+    """Weighted mean and between-algorithm SD."""
+    preds = np.column_stack([predict_algo(m, X) for m in models.values()])
+    w = np.array([weights[a] for a in models], dtype=float)
+    sd = preds.std(axis=1, ddof=1) if preds.shape[1] > 1 else np.zeros(len(preds))
+    return preds @ (w / w.sum()), sd
+
+
+def cell_areas_km2(transform, crs, shape):
+    """Area of each raster row's cells, from latitude if the CRS is geographic."""
+    rows = shape[0]
+    if crs is not None and crs.is_projected:
+        unit = crs.linear_units_factor[1]
+        return np.full(rows, abs(transform.a * transform.e) * unit ** 2 / 1e6)
+    top = transform.f + np.arange(rows + 1) * transform.e
+    band = np.abs(np.diff(np.sin(np.radians(top))))
+    return EARTH_RADIUS_KM ** 2 * np.radians(abs(transform.a)) * band
+
+
+def suitable_area(binary, valid, transform, crs):
+    """binary and valid are 2-D boolean arrays."""
+    cell = cell_areas_km2(transform, crs, valid.shape)[:, None]
+    total = float((valid * cell).sum())
+    suit = float(((binary & valid) * cell).sum())
+    return {"total_km2": total, "suitable_km2": suit, "pct": 100 * suit / total if total else 0.0}
+
+
+def mess(X, reference):
+    """MESS (Elith et al. 2010): below 0 = a predictor is outside the training range."""
+    out = np.full(len(X), np.inf)
+    for j in range(reference.shape[1]):
+        ref, p = np.sort(reference[:, j]), X[:, j]
+        lo, hi = ref[0], ref[-1]
+        span = max(hi - lo, np.finfo(float).eps)
+        f = 100 * np.searchsorted(ref, p, side="left") / len(ref)
+        sim = np.where(f == 0, 100 * (p - lo) / span,
+              np.where(f <= 50, 2 * f, np.where(f < 100, 2 * (100 - f), 100 * (hi - p) / span)))
+        out = np.minimum(out, sim)
+    return out
+
+
+def to_km(lon, lat):
+    """Approximate km coordinates, used only to lay out blocks."""
+    lon, lat = np.asarray(lon, float), np.asarray(lat, float)
+    mid = np.radians((lat.min() + lat.max()) / 2)
+    return lon * 111.32 * np.cos(mid), lat * 111.32
+
+
+def usable_block_size(x_km, y_km, k, requested_km):
+    """The requested size, or a smaller one if it cannot give 2 blocks per fold."""
+    cells = np.column_stack([(x_km - x_km.min()) // requested_km, (y_km - y_km.min()) // requested_km])
+    if len(np.unique(cells, axis=0)) >= 2 * k:
+        return float(requested_km)
+    return float(np.sqrt(np.ptp(x_km) * np.ptp(y_km) / (4 * k)))
+
+
+def spatial_blocks(x_km, y_km, pa, k, size_km):
+    """Fold of each point: square blocks, with presences spread evenly across folds."""
+    cells = np.column_stack([(x_km - x_km.min()) // size_km, (y_km - y_km.min()) // size_km])
+    _, block = np.unique(cells, axis=0, return_inverse=True)
+    block = np.asarray(block).ravel()
+    n_pres, n_all = np.bincount(block, weights=pa), np.bincount(block)
+    if (n_pres > 0).sum() < k:
+        raise ValueError(f"only {(n_pres > 0).sum()} blocks of {size_km:.0f} km hold presences; "
+                         f"{k} folds need at least {k}")
+    fold_of, pres, tot = np.zeros(len(n_all), int), np.zeros(k), np.zeros(k)
+    for b in np.lexsort((-n_all, -n_pres)):
+        f = np.lexsort((tot, pres))[0]
+        fold_of[b] = f + 1
+        pres[f] += n_pres[b]
+        tot[f] += n_all[b]
+    return fold_of[block]
+
+
+def write_run_metadata(output_dir, script, parameters, inputs, packages):
+    """Settings really used, input checksums and versions, read by export_session.R."""
+    inputs = {k: str(v) for k, v in inputs.items() if v and Path(v).exists()}
+    (Path(output_dir) / "run_metadata.json").write_text(json.dumps({
+        "script": script, "language": "Python", "language_version": platform.python_version(),
+        "date": datetime.now().astimezone().isoformat(timespec="seconds"), "inputs": inputs,
+        "input_md5": {k: hashlib.md5(Path(v).read_bytes()).hexdigest() for k, v in inputs.items()},
+        "parameters": parameters, "packages": {p: version(p) for p in packages},
+    }, indent=2, default=lambda v: v.item()), encoding="utf-8")

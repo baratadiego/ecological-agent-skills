@@ -1,0 +1,90 @@
+# Runs an agent on tasks with known answers, with and without the skills. It uses up your
+# Claude subscription, or costs money with an API key.
+# It starts only by hand: Actions > Benchmark > Run workflow. See benchmark/simulated/README.md.
+name: Benchmark (by hand)
+
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Model ID
+        required: true
+      seeds:
+        description: "Seeds, separated by spaces: 4 runs each (1 2 5 is the full pilot)"
+        default: "1"
+        required: true
+      max_usd:
+        description: "Most that one run may use, in USD at API prices"
+        default: "3"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency: benchmark
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+
+    steps:
+      - name: Check that there is a way to sign in
+        env:
+          KEY: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN || secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::error::Add the secret CLAUDE_CODE_OAUTH_TOKEN (from claude setup-token) in Settings > Secrets and variables > Actions"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: 'release'
+          use-public-rspm: true
+
+      - name: Install geospatial system libs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgdal-dev libgeos-dev libproj-dev libudunits2-dev
+
+      - name: Install R packages
+        run: |
+          Rscript -e "p <- c('dplyr', 'readr', 'terra', 'sf', 'maxnet', 'gbm', 'randomForest', 'dismo', 'blockCV', 'yaml', 'ggplot2', 'tidyr', 'corrplot', 'unmarked', 'janitor', 'usdm', 'CoordinateCleaner', 'ENMeval', 'jsonlite', 'knitr', 'rmarkdown'); install.packages(p); stopifnot(all(p %in% rownames(installed.packages())))"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Python packages
+        run: |
+          pip install numpy pandas scipy scikit-learn statsmodels pyyaml matplotlib
+          pip install geopandas rasterio shapely pyproj rasterstats elapid
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install -g @anthropic-ai/claude-code
+
+      - name: Run the benchmark
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          MODEL: ${{ inputs.model }}
+          SEEDS: ${{ inputs.seeds }}
+          MAX_USD: ${{ inputs.max_usd }}
+        run: |
+          read -ra seeds <<< "$SEEDS"
+          python benchmark/simulated/run.py --model "$MODEL" --max-usd "$MAX_USD" --seeds "${seeds[@]}" \
+            --out "$RUNNER_TEMP/benchmark" --execute | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-${{ github.run_id }}
+          path: ${{ runner.temp }}/benchmark
+          if-no-files-found: ignore

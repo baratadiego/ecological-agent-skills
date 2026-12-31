@@ -2,9 +2,12 @@
 name: predictive-modeling-best-practices
 description: "Guides predictor selection, collinearity checks, cross-validation strategy, and hyperparameter tuning for ecological predictive models. Use this skill when the user mentions VIF, collinearity, feature selection, spatial cross-validation, block CV, hyperparameter tuning, overfitting prevention, data leakage auditing, background point selection, pseudo-absence generation, ENMeval tuning, regularization, or spatial autocorrelation correction."
 skill_version: 1.0.0
+maturity: experimental
 ---
 
 # Skill: predictive-modeling-best-practices
+
+> **Maturity: experimental.** Example results are unverified and the scripts are not checked against known answers. Check each result against an independent source before using it.
 
 **Domain:** CV · Tuning · Leakage · Collinearity · Overfitting  
 **Phase:** 1 — Foundation  
@@ -101,6 +104,19 @@ Ensures that any predictive model in the project is built with sound ML practice
 - Final predictor set
 - Tuned hyperparameters
 - Primary evaluation metric
+
+---
+
+## Scripts
+
+Use these scripts before writing new code. Run them from the project root and replace `scripts/` with the full path
+to the `scripts/` folder beside this file. `<required>` `[optional]`. Files listed under Outputs but not in this table
+are written by the agent, not by a script.
+
+| Command | What it does | Writes in `<output_dir>` |
+|---|---|---|
+| `Rscript scripts/collinearity_check.R <env_matrix_csv> <output_dir> [vif_threshold]`<br>`python scripts/collinearity_check.py <env_matrix_csv> <output_dir> [vif_threshold]` | Correlated pairs and stepwise VIF. The table must hold predictors only (`env_matrix.csv` of stack_and_extract) | `selected_predictors.txt`, `vif_results.csv`, `high_correlation_pairs.csv` |
+| `python scripts/spatial_cv.py <points_with_env_csv> <output_dir> [n_folds] [block_size_km]` | Spatial block folds for a table of points | `data_with_cv_folds.csv`, `cv_fold_map.png` |
 
 ---
 

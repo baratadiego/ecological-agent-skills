@@ -45,6 +45,7 @@ import statsmodels.formula.api as smf
 import statsmodels.api as sm
 import matplotlib.pyplot as plt
 import scipy.stats as stats
+from scipy import optimize
 
 
 def vif_check(df: pd.DataFrame, predictors: list) -> pd.DataFrame:
@@ -75,21 +76,43 @@ def build_candidates(data: pd.DataFrame, response: str, predictors: list) -> dic
 
 
 def choose_family(response: pd.Series):
-    """Return (family, name, reason) for the response."""
-    if set(response.dropna().unique()) <= {0, 1}:
-        return sm.families.Binomial(), "Binomial", "response is binary (0/1)"
-    return (sm.families.NegativeBinomial(), "NegativeBinomial",
-            "count response variable; NB handles overdispersion")
+    """Return (family name, reason) for the response."""
+    y = response.dropna()
+    if set(y.unique()) <= {0, 1}:
+        return "Binomial", "response is binary (0/1)"
+    if (y < 0).any() or (y % 1 != 0).any():
+        return "Gaussian", "response is not a count (negative or decimal values)"
+    return "NegativeBinomial", "count response; dispersion is estimated for each model"
 
 
-def fit_candidates(data: pd.DataFrame, response: str, candidates: dict, family) -> list:
+def fit_negative_binomial(formula: str, data: pd.DataFrame):
+    """GLM with the maximum-likelihood dispersion (alpha). Returns (model, alpha)."""
+    def fit(log_alpha):
+        return smf.glm(formula, data=data,
+                       family=sm.families.NegativeBinomial(alpha=float(np.exp(log_alpha)))).fit(disp=0)
+
+    best = optimize.minimize_scalar(lambda a: -fit(a).llf, bounds=(np.log(1e-6), np.log(1e3)),
+                                    method="bounded", options={"xatol": 1e-4})
+    return fit(best.x), float(np.exp(best.x))
+
+
+def fit_candidates(data: pd.DataFrame, response: str, candidates: dict, family: str) -> list:
     results = []
     for label, formula_str in candidates.items():
         try:
-            m = smf.glm(formula_str, data=data, family=family).fit(disp=0)
-            results.append({"label": label, "formula": formula_str, "AIC": m.aic,
-                            "deviance": m.deviance, "df_resid": m.df_resid, "model": m})
-            logger.info("  %s: AIC = %.2f", label, m.aic)
+            if family == "NegativeBinomial":
+                m, alpha = fit_negative_binomial(formula_str, data)
+                extra = 1                       # alpha is an estimated parameter too
+            else:
+                m, alpha = smf.glm(formula_str, data=data, family=getattr(sm.families, family)()).fit(disp=0), None
+                extra = 1 if family == "Gaussian" else 0
+            aic = -2 * m.llf + 2 * (m.df_model + 1 + extra)
+            row = {"label": label, "formula": formula_str, "AIC": aic,
+                   "deviance": m.deviance, "df_resid": m.df_resid, "model": m}
+            if alpha is not None:
+                row["alpha"] = alpha
+            results.append(row)
+            logger.info("  %s: AIC = %.2f%s", label, aic, "" if alpha is None else f", alpha = {alpha:.3g}")
         except Exception as e:
             logger.error(
                 "Unexpected error in fit_candidates [%s]: %s\n"
@@ -176,7 +199,7 @@ def main():
     if n_missing > 0:
         log_warn_msg = (
             "Response variable '%s' has %d missing values (%.1f%%). "
-            "Rows with NA will be dropped by statsmodels."
+            "Those rows will be dropped."
         )
         logger.warning(log_warn_msg, response_var, n_missing, 100 * n_missing / len(dat))
 
@@ -200,8 +223,13 @@ def main():
     log_decision("predictors", predictors, why)
 
     candidates = build_candidates(dat, response_var, predictors)
-    family, family_name, family_why = choose_family(dat[response_var])
-    log_decision("family", family_name, family_why)
+    # AIC compares models only on the same rows, so incomplete rows leave every model
+    n_before = len(dat)
+    dat = dat.dropna(subset=[response_var, *predictors])
+    if len(dat) < n_before:
+        logger.warning("%d rows with missing response or predictors were dropped from all models.", n_before - len(dat))
+    family, family_why = choose_family(dat[response_var])
+    log_decision("family", family, family_why)
     log_decision("n_candidates", len(candidates), "null + nested models of increasing complexity for AIC comparison")
 
     log_step(3, "Fit candidate models")

@@ -1,9 +1,8 @@
 # ecological-agent-skills / Copyright (C) 2026 Francisco Diego Barros Barata
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Usage: Rscript glm_pipeline.R <data.csv> <response_col> <predictor_cols> <output_dir> [family]
+# Usage: scaffold, not a command; source("glm_pipeline.R"), then call fit_and_check()
 # Fit candidate GLMs, check assumptions, model selection
-# Usage: source this script or adapt interactively
 # Requires: glmmTMB, DHARMa, MuMIn, emmeans, dplyr
 
 # ── Inline logger ─────────────────────────────────────────────────────────────

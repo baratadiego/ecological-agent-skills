@@ -1,0 +1,18 @@
+random_seeds: {global: 42}
+data:
+  occurrences: data/processed/data_clean.csv
+  predictors_stack: data/processed/predictors_stack.tif
+  selected_predictors: outputs/predictors/selected_predictors.txt
+modeling:
+  algorithms: [maxnet, brt, random_forest]
+  cv_method: spatial_block
+  cv_blocks: internal          # same folds with or without blockCV installed
+  cv_folds: 5
+  cv_block_size_km: 500
+  background_n: 5000
+  ensemble_method: weighted_mean_AUC
+  threshold_method: P10
+hyperparameters:
+  maxnet: {regularization_multiplier: 1.0, feature_classes: LQ}
+  brt: {n_trees: 500, learning_rate: 0.01, tree_complexity: 3}
+  random_forest: {n_trees: 500, min_node_size: 5}

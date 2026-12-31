@@ -1,4 +1,4 @@
-# QA Report — Occurrence Cleaning
+# QA Report â€” Occurrence Cleaning
 - Raw records: 84
 - Clean records: 81
 - Flagged records: 3

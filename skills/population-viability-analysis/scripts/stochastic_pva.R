@@ -1,8 +1,7 @@
 # ecological-agent-skills / Copyright (C) 2026 Francisco Diego Barros Barata
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Usage: Rscript stochastic_pva.R <vital_rates_csv> <output_dir>
-#        [n_init] [t_max] [n_sim] [quasi_ext]
+# Usage: Rscript stochastic_pva.R <vital_rates_csv> <output_dir> [n_init] [t_max] [n_sim] [quasi_ext]
 #
 # Stochastic PVA via Monte Carlo simulation. Vital rates are drawn each year
 # from Beta distributions (survival/stasis) or Lognormal distributions

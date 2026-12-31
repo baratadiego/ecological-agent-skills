@@ -2,6 +2,7 @@
 name: species-distribution-modeling
 description: "Runs the complete species distribution modeling (SDM/ENM) pipeline: occurrence preparation, model fitting (MaxEnt, ensemble), thresholding, projection under climate scenarios, and interpretation. Use this skill when the user mentions habitat suitability, niche modeling, MaxEnt, biomod2, potential distribution, range maps, suitable area mapping, climate projections, invasion risk, range shift analysis, suitability mapping, ENM, ecological niche model, or calibration area definition."
 skill_version: 1.0.0
+maturity: core
 ---
 
 # Skill: species-distribution-modeling
@@ -33,9 +34,9 @@ Guides the agent through the complete species distribution / ecological niche mo
 |-------|--------|----------|
 | Occurrence records (cleaned) | CSV with lat/lon | Yes |
 | Environmental predictor stack | GeoTIFF (multiband or stack) | Yes |
-| Study area / calibration area | SHP, GPKG | Yes |
+| Study area / calibration area | SHP, GPKG | Yes, used to clip the predictors |
 | Future/alternative scenario rasters | GeoTIFF | Optional |
-| Background / pseudo-absence points | CSV | Optional |
+| Background / pseudo-absence points | CSV | Optional; without it, `background_n` raster cells are sampled |
 
 ---
 
@@ -45,8 +46,10 @@ Guides the agent through the complete species distribution / ecological niche mo
 |--------|-------------|
 | `suitability_current.tif` | Continuous suitability map (current) |
 | `suitability_binary.tif` | Thresholded binary map |
-| `suitability_scenarios/` | Projected maps per scenario |
+| `suitability_{scenario}.tif` | Projected map per scenario, with its `binary_{scenario}.tif` |
 | `ensemble_sd.tif` | Uncertainty (SD across algorithms) |
+| `cv_performance.csv` | AUC and TSS in each cross-validation fold |
+| `cv_predictions.csv` | Predictions for the points left out of each fold; input of `validate_sdm` |
 | `variable_importance.csv` | Predictor contributions |
 | `response_curves.png` | Marginal response per predictor |
 | `sdm_report.md` | Full methodological narrative |
@@ -104,6 +107,24 @@ Guides the agent through the complete species distribution / ecological niche mo
 
 ---
 
+## Scripts
+
+Use these scripts before writing new code. Run them from the project root and replace `scripts/` with the full path
+to the `scripts/` folder beside this file. `<required>` `[optional]`. Files listed under Outputs but not in this table
+are written by the agent, not by a script.
+
+| Command | What it does | Writes in `<output_dir>` |
+|---|---|---|
+| `Rscript scripts/run_ensemble_sdm.R <params_yaml> <output_dir>` | Fits MaxEnt, BRT and random forest with spatial cross-validation, builds the ensemble and maps current suitability | `suitability_current.tif`, `suitability_binary.tif`, `ensemble_sd.tif`, `cv_performance.csv`, `cv_predictions.csv`, `variable_importance.csv`, `response_curves.png`, `prediction_summary.csv`, `ensemble_models.rds`, `sdm_report.md`, `run_metadata.json` |
+| `python scripts/sdm_pipeline.py <params_yaml> <output_dir>` | Same in Python, without response curves. MaxEnt needs `elapid` | `suitability_current.tif`, `suitability_binary.tif`, `ensemble_sd.tif`, `cv_performance.csv`, `cv_predictions.csv`, `variable_importance.csv`, `prediction_summary.csv`, `ensemble_models.pkl`, `sdm_report.md`, `run_metadata.json` |
+| `Rscript scripts/tune_maxnet.R <occurrences_csv> <predictor_stack_tif> <output_dir> [rm_values] [fc_values] [selected_predictors_txt]` | Compares MaxEnt settings (regularisation x feature classes) with spatial blocks; copy the best into `params.yaml` | `calibration_results.csv`, `best_model_params.csv`, `calibration_plot.png` |
+| `Rscript scripts/predict_distribution.R <model_rds> <predictor_stack_tif> <output_dir> [threshold_method] [scenario_label]` | Projects a fitted ensemble to other layers, with MESS | `suitability_{label}.tif`, `binary_{label}.tif`, `uncertainty_{label}.tif`, `mess_{label}.tif`, `prediction_summary.csv` |
+| `python scripts/predict_distribution.py <model_pkl> <predictor_tif> <output_dir> [--threshold P10] [--scenario current]` | Same for the `.pkl` of sdm_pipeline.py | `suitability_{label}.tif`, `binary_{label}.tif`, `uncertainty_{label}.tif`, `mess_{label}.tif`, `prediction_summary.csv` |
+| `Rscript scripts/prepare_future_layers.R <current_stack_tif> <future_layers_dir> <study_area_shp> <output_dir> [ssp_label] [year_label]` | Aligns future layers to the current stack | `future_stack_{ssp}_{year}.tif` |
+| `Rscript scripts/project_scenarios.R <model_rds> <scenarios_dir> <output_dir> [threshold_from_csv]` | Projects to every stack in a folder (`{ssp}_{year}.tif` or `future_stack_{ssp}_{year}.tif`) and compares the areas | `scenario_comparison.csv`, `scenario_change_map.tif`, `scenario_summary_plot.png`, `suitability_{scenario}.tif`, `binary_{scenario}.tif` |
+
+---
+
 ## Decision Points
 
 | Condition | Diagnosis | Recommended Action |
@@ -137,6 +158,7 @@ Guides the agent through the complete species distribution / ecological niche mo
 
 ## Resources
 
+- `resources/sdm-decision-guide.md` — each decision with why, how and references; read it before Step 1
 - `resources/sdm-checklist.md` — SDM reporting checklist (based on ODMAP protocol)
 - `resources/calibration-area-guide.md` — M area selection methods
 - `resources/algorithm-comparison.md` — algorithm strengths and limitations

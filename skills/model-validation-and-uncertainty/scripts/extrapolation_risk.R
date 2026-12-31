@@ -1,7 +1,7 @@
 # ecological-agent-skills / Copyright (C) 2026 Francisco Diego Barros Barata
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Usage: Rscript extrapolation_risk.R <training_raster_stack.tif> <projection_raster_stack.tif> <output_dir>
+# Usage: Rscript extrapolation_risk.R <training_stack_tif> <projection_stack_tif> <output_dir>
 #
 # Arguments:
 #   training_raster_stack.tif   : Multi-band GeoTIFF used for model calibration

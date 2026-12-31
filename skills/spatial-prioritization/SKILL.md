@@ -2,9 +2,12 @@
 name: spatial-prioritization
 description: "Solves systematic conservation planning problems using integer linear programming (prioritizr), Marxan, or Zonation for protected area design. Use this skill when the user mentions conservation planning, 30x30 targets, Marxan, Zonation, prioritizr, irreplaceability, boundary length modifier (BLM), minimum set problems, representation targets, systematic conservation, or protected area network design."
 skill_version: 1.0.0
+maturity: experimental
 ---
 
 # Skill: spatial-prioritization
+
+> **Maturity: experimental.** Example results are unverified and the scripts are not checked against known answers. Check each result against an independent source before using it.
 
 **Domain:** Conservation planning · prioritizr · Marxan · Zonation · Reserve design · 30×30
 
@@ -95,6 +98,19 @@ Invoke this skill when:
    Verify `priority_solution.tif` covers the expected % of study area.
    Record solver used, BLM value, target definitions, and any infeasible scenarios
    in `decision_log.md`.
+
+---
+
+## Scripts
+
+Use these scripts before writing new code. Run them from the project root and replace `scripts/` with the full path
+to the `scripts/` folder beside this file. `<required>` `[optional]`. Files listed under Outputs but not in this table
+are written by the agent, not by a script.
+
+| Command | What it does | Writes in `<output_dir>` |
+|---|---|---|
+| `Rscript scripts/run_prioritization.R <pu_raster> <features_dir> <output_dir> [targets] [locked_in_raster] [locked_out_raster] [blm] [budget]` | Solves the prioritization problem (prioritizr) | `solution.tif`, `feature_representation.csv`, `cost_summary.csv`, `irreplaceability.tif`, `prioritization_map.png` |
+| `Rscript scripts/prioritization_sensitivity.R <pu_raster> <features_dir> <output_dir> [targets] [locked_in_raster] [locked_out_raster]` | Sensitivity to boundary penalty, targets and cost | `blm_calibration.csv`, `blm_calibration_plot.png`, `target_sensitivity.csv`, `cost_scenario_sensitivity.csv`, `portfolio_frequency.tif` |
 
 ---
 

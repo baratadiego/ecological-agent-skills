@@ -6,8 +6,9 @@ Format: [version] — date — description
 ## [Unreleased] — Post-3.2.1 quality pass
 
 Follow-ups on the v3.2.1 post-release analysis plan. No skill API changes;
-**some scripts now give different numbers**: `run_ensemble_sdm.R`, patch importance (dIIC/dPC) in
-`landscape-connectivity`, and `glm_pipeline.py` with a 0/1 response.
+**some scripts now give different numbers**: the SDM scripts (R and Python), `occupancy_analysis.R`,
+patch importance (dIIC/dPC) in `landscape-connectivity`, `glm_pipeline.py`, and thinning in
+`clean_occurrences`.
 
 ### Added — Infrastructure
 - **`tests/verify_env.sh`** + **`tests/verify_env.py`** + **`tests/verify_env.R`** — Functional geospatial smoke test covering imports, GDAL/GEOS/PROJ bindings, vector reprojection + GPKG round-trip, and rasterio/terra reproject against the `bio1.tif` fixture. Exit code 1 on any functional failure.
@@ -15,16 +16,49 @@ Follow-ups on the v3.2.1 post-release analysis plan. No skill API changes;
 - **`.github/workflows/ci.yml`** — New `verify-env` job that installs the Python + R geospatial stack on `ubuntu-latest` and runs `tests/verify_env.sh` on every push/PR.
 - **Regression reference baseline** — `tests/regression/run_regression_tests.sh` now covers 35 checks (was 25). Added fixtures `tests/data/carbon_pools.csv` and `tests/data/patches.csv`; enabled previously-commented `landscape-connectivity`, `fragmentation_analysis`, and `ecological-impact-assessment` cases; stripped `Date:`/`Time:` from text diffs to eliminate statsmodels timestamp drift.
 - **`tests/allowed_headings.json`** — Declarative synonym map for the SKILL.md linter (`Decision Points` / `Key Decisions` / `Key Decisions to Document`, etc.) to prevent regressions of the "Key Decisions to Document" false-positive class.
-- **6 quality badges in `README.md`** — CI (dynamic via GitHub Actions), version, skills, workflows, CI checks, and SKILL.md lint count.
+- **Badges in `README.md`** — CI (dynamic via GitHub Actions), version, skills, workflows.
 
 ### Added — Documentation
+- **`sdm-decision-guide.md`** — Seven decisions of a species distribution model, each with why, how, references and the setting that controls it. The layout and most of the bibliography follow the guidance texts of Wallace (Kass et al. 2018). Every DOI was resolved at doi.org.
+- **Claims corrected** — "validated scripts", "dual R+Python for every script", "the only repository", "enforced at runtime", hand-written check counts, the licence and the algorithms in the comparison table, and outputs that no script produces (partial ROC, SAC range, `pred_mat`). `theoretical-foundations.md` no longer cites scripts that do not exist.
 - **`docs/theoretical-foundations.md` §11** — Rank-transformation as an opt-in complement to the AUC-weighted ensemble (references: Marmion 2009, Crimmins 2013, Hao 2019). Current default behavior is unchanged; implementation sketch provided for users who need discrimination-only aggregation.
 - **`CLAUDE.md`** — Documented `make verify-env` as the recommended first step, the `LC_ALL=C.UTF-8` caveat for Git Bash on Windows, Python 3.14 skbio/biom limitation, and the fact that regression fixtures are synthetic.
 
 ### Changed — Versions
 - **`requirements.txt`, `environment.yaml`, `environment-python.yaml`, CI, devcontainer** — Only minimum versions are required now (R 4+, i.e. 4.1 or newer; Python 3.11 to 3.13). `renv.lock` still records exact versions, as a lockfile must.
 
+### Added — Analyses that run again
+- **`export_session.R`** (`reproducible-ecology-pipeline`) — Turns a finished analysis into a package: `analysis.Rmd` that runs every command again and stops if a number differs, the settings used, the citations of the packages, and checksums. Same idea as the "Reproduce" component of Wallace.
+- **`run_metadata.json`** — Written by `run_ensemble_sdm.R`, `sdm_pipeline.py` and `occupancy_analysis.R`: settings really used, seeds, versions and input checksums.
+- **Two examples with real data** — `examples/sdm/bradypus_real` and `examples/occupancy/frogs_real`. `make examples` (also in CI) runs them from scratch, compares the results with `expected.csv` and runs the exported package. The 14 older examples keep their notice.
+
+### Added — A test of whether the skills help
+- **`benchmark/simulated/`** — An agent solves two analyses with known answers, with and without the skills, and code gives the score. Tested without calling a model; no result yet. The workflow `benchmark.yml` runs it on GitHub, only when started by hand.
+
+### Added — Agents find and use the scripts
+- **All 17 `SKILL.md`** — New `## Scripts` section with the exact command, purpose and output files of every script. CI fails if a script is not cited, if a cited one does not exist, or if a command differs from the script's `Usage:` line. Several R headers held two `Usage:` lines that contradicted each other; the wrong ones are gone.
+- **`maturity: core | experimental`** — In `SKILL.md`, `SKILL_INDEX.json` and `CATALOG.md`. Core: `ecological-data-foundation`, `species-distribution-modeling`, `occupancy-and-detection`. The other 14 carry a notice at the top.
+- **`run-sdm-study`, `run-occupancy-analysis`** — The command of each step and the file that links it to the next. New tests run the SDM chain from raw records to validation, in R and in Python.
+- **`bin/install.mjs`** — `--claude` now installs each skill at `.claude/skills/<skill>/`, where Claude Code looks for it, and the shared files in `.claude/ecological-agent-skills/`. It keeps foreign skills of the same name, installs the files of its own package instead of cloning the default branch, and reports the right version (it printed 3.1.0).
+
+### Changed — Core scripts
+- **`run_ensemble_sdm.R`, `sdm_pipeline.py`** — Without `data.background` they sample `background_n` cells of the predictor stack; no script produced the background file they required. New output `cv_predictions.csv`, which `validate_sdm` reads.
+- **`tune_maxnet.R`** — Rewritten, with **new arguments** `<occurrences_csv> <predictor_stack_tif> <output_dir>`. It could not run with ENMeval 2, invented the background from the presences, and indexed the final model in a reordered table. It now uses spatial blocks and real background cells, and no longer writes `best_maxnet.rds`: copy the settings into `params.yaml`.
+- **`prepare_future_layers.R`** — Always stopped at its geometry check. It also renamed layers by position when names differed; it now matches names first (`bio1` is not `bio12`).
+- **`project_scenarios.R`** — Accepts the file names that `prepare_future_layers.R` writes, and uses `current.tif` as the reference of the change map.
+- **`stack_and_extract.{R,py}`** — Write `env_matrix.csv`, the input of `collinearity_check`. The Python version now also writes `predictors_stack.tif`, reprojects points and study area to the raster's CRS, and marks cells outside the study area as NoData (they became 0 when the raster declared none).
+- **`clean_occurrences.R`** — Writes `decimalLongitude` and `decimalLatitude`, the names the next scripts read.
+- **`run_ensemble_sdm.R`** — Obeys `threshold_method`, `ensemble_method`, `cv_method`, `cv_block_size_km` and the new `cv_blocks` from `params.yaml`, and stops on values it does not know. Without `blockCV` it builds its own spatial blocks instead of falling back to random folds. Ensemble weights used to score a fold come from the other folds only. Areas use the true size of each cell. Longitude/latitude points are reprojected to the raster's CRS. The report names the validation and weights really used.
+- **`predict_distribution.R`, `project_scenarios.R`** — Use the thresholds of the fitted model (they used the 10th percentile of the projected map), match layers by name, and compute the full MESS of Elith et al. (2010). Both always ended with an error after writing their outputs.
+- **`sdm_pipeline.py`** — Now a full counterpart of the R script: spatial block cross-validation (it always used random folds), paths from `params.yaml`, MaxEnt through `elapid` when installed, ensemble, maps, importance and report. `predict_distribution.py` projects the `ensemble_models.pkl` it writes.
+- **`occupancy_analysis.R`** — Fitted only the null model. It now fits candidate models from a CSV, accepts detection covariates per visit, matches sites by ID, and writes AICc/QAICc weights, `covariate_effects.csv` and a goodness-of-fit report (MacKenzie and Bailey 2004). `occupancy_analysis.py` states that it computes naive occupancy only.
+- **`clean_occurrences.{py,R}`** — Thinning uses real distances in km (`--thin-km` in Python, third argument in R), a fixed seed, and the largest of several random sets, as in spThin. Degrees still work in Python, with a warning. The Python version no longer merges two species recorded at the same place, and writes `qa_report.md` in UTF-8. The R report counted flagged records twice.
+- **`glm_pipeline.py`** — Estimates the negative binomial dispersion for each model (it was fixed at 1), uses a Gaussian family for responses that are not counts, and fits all models to the same rows.
+- **`params-yaml-template.yaml`** — Lists the input files and the accepted values. Defaults are now `P10` and `weighted_mean_AUC`.
+
 ### Fixed
+- **`power_analysis_baci.R`** — Ended with an error after writing its outputs.
+- **`test_download_sources.py`** — Left fake packages loaded, so CI skipped it. It now cleans up and runs with the other tests.
 - **`run_ensemble_sdm.R`** — Silently dropped the first predictor before fitting, then stopped at the threshold step. It also ignored `random_forest`, failed on the lists used in the parameter template, and stopped during cross-validation whenever `blockCV` was installed. Do not use results from earlier versions.
 - **`environment.yaml`, `environment-python.yaml`** — Were invalid YAML and asked for packages that conda-forge does not have (`soundfile`, `r-geodata`), so conda could not create either environment.
 - **`validate_sdm.py`, `compute_acoustic_indices.py`, `community_analysis.py`** — Work with NumPy 2 and pandas 3.

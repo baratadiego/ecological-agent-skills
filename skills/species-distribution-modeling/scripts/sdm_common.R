@@ -1,0 +1,146 @@
+# ecological-agent-skills / Copyright (C) 2026 Francisco Diego Barros Barata
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Usage: not run directly; sourced by run_ensemble_sdm.R, predict_distribution.R
+# and project_scenarios.R, so that fitting and projection use the same rules.
+
+`%||%` <- function(a, b) if (!is.null(a)) a else b
+
+THRESHOLD_METHODS <- c("P10", "MTP", "MaxTSS")
+
+compute_auc <- function(pred_1, pred_0) {
+  n1 <- length(pred_1); n0 <- length(pred_0)
+  if (n1 == 0 || n0 == 0) return(NA_real_)
+  r <- rank(c(pred_1, pred_0))
+  (sum(r[seq_len(n1)]) - n1 * (n1 + 1) / 2) / (as.numeric(n1) * n0)
+}
+
+# Highest TSS over all cut-offs, and the cut-off that gives it (value >= cut-off = suitable)
+max_tss <- function(pred_1, pred_0) {
+  if (length(pred_1) == 0 || length(pred_0) == 0) return(c(tss = NA_real_, threshold = NA_real_))
+  th  <- sort(unique(c(pred_1, pred_0)))
+  tss <- (1 - ecdf(pred_1)(th) + vapply(th, function(t) mean(pred_1 == t), 0)) +
+         (ecdf(pred_0)(th) - vapply(th, function(t) mean(pred_0 == t), 0)) - 1
+  c(tss = max(tss), threshold = th[which.max(tss)])
+}
+
+# MTP: lowest suitability at a training presence. P10: leaves out the lowest 10%.
+presence_thresholds <- function(pred_1, pred_0) {
+  c(P10 = unname(quantile(pred_1, 0.10)), MTP = min(pred_1),
+    MaxTSS = unname(max_tss(pred_1, pred_0)["threshold"]))
+}
+
+predict_algo <- function(model, newdata) {
+  out <- if (inherits(model, "maxnet")) {
+    requireNamespace("maxnet"); predict(model, newdata, type = "cloglog")
+  } else if (inherits(model, "gbm")) {
+    requireNamespace("gbm"); predict(model, newdata, n.trees = model$n.trees, type = "response")
+  } else if (inherits(model, "randomForest")) {
+    requireNamespace("randomForest"); predict(model, newdata, type = "prob")[, "1"]
+  } else {
+    stop("Unsupported model class: ", paste(class(model), collapse = "/"))
+  }
+  as.numeric(out)
+}
+
+# Weighted mean across algorithms; weights are matched by name.
+combine_predictions <- function(pred_mat, weights) {
+  w <- weights[colnames(pred_mat)]
+  as.numeric(pred_mat %*% (w / sum(w)))
+}
+
+predict_ensemble <- function(models, weights, newdata) {
+  combine_predictions(vapply(models, predict_algo, numeric(nrow(newdata)), newdata = newdata) |>
+                        matrix(ncol = length(models), dimnames = list(NULL, names(models))), weights)
+}
+
+# Suitability (weighted mean) and between-algorithm SD for a predictor stack.
+predict_ensemble_raster <- function(models, weights, stk) {
+  layers <- terra::rast(lapply(models, function(m) {
+    terra::predict(stk, m, fun = function(model, data, ...) predict_algo(model, data), na.rm = TRUE)
+  }))
+  names(layers) <- names(models)
+  w <- weights[names(models)]; w <- w / sum(w)
+  mean_r <- sum(layers * w)
+  list(mean = mean_r,
+       sd = if (length(models) > 1) terra::app(layers, sd) else mean_r * 0)
+}
+
+# Area in km2 from the true area of each cell, whatever the CRS or latitude.
+suitable_area <- function(suitability, binary) {
+  cell <- terra::cellSize(suitability, unit = "km", mask = TRUE)
+  total <- terra::global(cell, "sum", na.rm = TRUE)[1, 1]
+  suit  <- terra::global(cell * binary, "sum", na.rm = TRUE)[1, 1]
+  list(total_km2 = total, suitable_km2 = suit, pct = 100 * suit / total)
+}
+
+# MESS (Elith et al. 2010): below 0 = at least one predictor is outside the training range.
+mess_values <- function(newdata, reference) {
+  sim <- vapply(names(reference), function(v) {
+    p <- newdata[[v]]; ref <- sort(reference[[v]]); lo <- ref[1]; hi <- ref[length(ref)]
+    f <- 100 * findInterval(p, ref, left.open = TRUE) / length(ref)
+    span <- max(hi - lo, .Machine$double.eps)
+    ifelse(f == 0, 100 * (p - lo) / span,
+           ifelse(f <= 50, 2 * f, ifelse(f < 100, 2 * (100 - f), 100 * (hi - p) / span)))
+  }, numeric(nrow(newdata)))
+  sim <- matrix(sim, nrow = nrow(newdata))
+  do.call(pmin, as.data.frame(sim))
+}
+
+mess_raster <- function(stk, reference) {
+  terra::predict(stk[[names(reference)]], list(ref = reference),
+                 fun = function(model, data, ...) mess_values(as.data.frame(data), model$ref),
+                 na.rm = TRUE)
+}
+
+# n random raster cells with data, as x/y. Cells are drawn in proportion to their true
+# area, so a longitude/latitude grid does not get extra points at high latitudes.
+sample_background <- function(stack, n) {
+  ok <- which(stats::complete.cases(terra::values(stack)))
+  if (length(ok) <= n) return(setNames(as.data.frame(terra::xyFromCell(stack, ok)), c("x", "y")))
+  area <- terra::values(terra::cellSize(stack[[1]], unit = "km"))[ok]
+  setNames(as.data.frame(terra::xyFromCell(stack, sample(ok, n, prob = area))), c("x", "y"))
+}
+
+# Square blocks assigned to folds so that presences are spread evenly.
+# Same rule as spatial_blocks() in sdm_common.py.
+own_spatial_blocks <- function(x_km, y_km, pa, k, size_km) {
+  block <- paste(floor((x_km - min(x_km)) / size_km), floor((y_km - min(y_km)) / size_km))
+  n_pres <- tapply(pa, block, sum); n_all <- tapply(pa, block, length)
+  if (sum(n_pres > 0) < k) {
+    stop(sprintf("only %d blocks of %.0f km hold presences; %d folds need at least %d",
+                 sum(n_pres > 0), size_km, k, k))
+  }
+  ord <- order(-n_pres, -n_all, names(n_pres))
+  fold_of <- setNames(integer(length(ord)), names(n_pres)[ord])
+  pres <- tot <- numeric(k)
+  for (b in names(fold_of)) {
+    f <- order(pres, tot)[1]
+    fold_of[b] <- f; pres[f] <- pres[f] + n_pres[b]; tot[f] <- tot[f] + n_all[b]
+  }
+  unname(fold_of[block])
+}
+
+# Block size to use: the requested one, or a smaller one if it cannot give 2 blocks per fold.
+usable_block_size <- function(x_km, y_km, k, requested_km) {
+  n_blocks <- length(unique(paste(floor((x_km - min(x_km)) / requested_km),
+                                  floor((y_km - min(y_km)) / requested_km))))
+  if (n_blocks >= 2 * k) return(requested_km)
+  sqrt(diff(range(x_km)) * diff(range(y_km)) / (4 * k))
+}
+
+# Settings really used, input checksums and versions, read by export_session.R
+write_run_metadata <- function(output_dir, script, parameters, inputs, packages) {
+  if (!requireNamespace("jsonlite", quietly = TRUE)) {
+    log_warn("jsonlite is not installed: run_metadata.json was not written."); return(invisible())
+  }
+  inputs <- inputs[!vapply(inputs, is.null, NA)]
+  jsonlite::write_json(list(
+    script = script, language = "R", language_version = as.character(getRversion()),
+    date = format(Sys.time(), "%Y-%m-%dT%H:%M:%S%z"), inputs = inputs,
+    input_md5 = as.list(setNames(unname(tools::md5sum(unlist(inputs))), names(inputs))),
+    parameters = parameters,
+    packages = sapply(packages, function(p) as.character(utils::packageVersion(p)), simplify = FALSE)),
+    file.path(output_dir, "run_metadata.json"), auto_unbox = TRUE, pretty = TRUE, digits = NA, null = "null")
+  log_info("Written: run_metadata.json")
+}

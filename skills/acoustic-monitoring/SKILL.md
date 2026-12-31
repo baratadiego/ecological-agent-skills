@@ -2,9 +2,12 @@
 name: acoustic-monitoring
 description: "Processes passive acoustic monitoring (PAM) data to compute soundscape indices and detect species from audio recordings. Use this skill when the user mentions acoustic monitoring, bioacoustics, soundscape ecology, acoustic indices (ACI, NDSI, ADI), BirdNET, AudioMoth, bat detectors, dawn chorus analysis, passive acoustic recorders, species detection from audio, or sound diversity metrics."
 skill_version: 1.0.0
+maturity: experimental
 ---
 
 # Skill: acoustic-monitoring
+
+> **Maturity: experimental.** Example results are unverified and the scripts are not checked against known answers. Check each result against an independent source before using it.
 
 **Domain:** Bioacoustics · Soundscape ecology · Acoustic indices · Species detection · PAM
 
@@ -90,6 +93,20 @@ Invoke this skill when:
 7. **Validate outputs and record decisions**
    Confirm all output files are non-empty and timestamped.
    Record SNR threshold, confidence threshold, and any excluded recordings in `decision_log.md`.
+
+---
+
+## Scripts
+
+Use these scripts before writing new code. Run them from the project root and replace `scripts/` with the full path
+to the `scripts/` folder beside this file. `<required>` `[optional]`. Files listed under Outputs but not in this table
+are written by the agent, not by a script.
+
+| Command | What it does | Writes in `<output_dir>` |
+|---|---|---|
+| `Rscript scripts/compute_acoustic_indices.R <audio_dir> <output_dir> [time_resolution_min] [freq_min_hz] [freq_max_hz]` | Acoustic indices (ACI, BI, NDSI, H, ADI, AEI) for the .wav/.flac files of a folder | `acoustic_indices_timeseries.csv`, `indices_summary.csv`, `soundscape_plot.png` |
+| `python scripts/compute_acoustic_indices.py <audio_dir> <output_dir> [--resolution_min 1] [--freq_min 0] [--freq_max 22050]` | Same in Python (ACI, BI, NDSI, H) | `acoustic_indices_timeseries.csv`, `indices_summary.csv`, `soundscape_plot.png` |
+| `python scripts/batch_species_detection.py <audio_dir> <output_dir> [--confidence 0.7] [--lat LAT] [--lon LON] [--date YYYY-MM-DD]` | Species detection; needs BirdNET-Analyzer installed | `detections_raw.csv`, `detections_filtered.csv`, `species_list.csv`, `detection_summary.csv`, `daily_detection_plot.png` |
 
 ---
 

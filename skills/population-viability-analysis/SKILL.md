@@ -2,9 +2,12 @@
 name: population-viability-analysis
 description: "Builds matrix population models (Leslie/Lefkovitch) and runs stochastic PVA simulations to assess extinction risk and IUCN criteria. Use this skill when the user mentions PVA, population viability, lambda growth rate, Leslie or Lefkovitch matrices, quasi-extinction thresholds, elasticity or sensitivity analysis, stochastic population projections, minimum viable population (MVP), or IUCN Criterion E assessment."
 skill_version: 1.0.0
+maturity: experimental
 ---
 
 # Skill: population-viability-analysis
+
+> **Maturity: experimental.** Example results are unverified and the scripts are not checked against known answers. Check each result against an independent source before using it.
 
 **Domain:** PVA · Leslie matrix · Demographic stochasticity · Extinction risk · IUCN criteria
 
@@ -96,6 +99,20 @@ Invoke this skill when:
    Check λ from step 2 is consistent with stochastic simulation trend.
    Record all vital rate sources, CV assumptions, and IUCN classification rationale
    in `decision_log.md`.
+
+---
+
+## Scripts
+
+Use these scripts before writing new code. Run them from the project root and replace `scripts/` with the full path
+to the `scripts/` folder beside this file. `<required>` `[optional]`. Files listed under Outputs but not in this table
+are written by the agent, not by a script.
+
+| Command | What it does | Writes in `<output_dir>` |
+|---|---|---|
+| `Rscript scripts/matrix_pva.R <vital_rates_csv> <output_dir> [n_init] [t_max] [quasi_ext]` | Matrix model: growth rate, stable stage, sensitivity and elasticity | `lambda_summary.csv`, `stable_stage.csv`, `sensitivity_elasticity.csv`, `elasticity_heatmap.png`, `pva_trajectories.png` |
+| `Rscript scripts/stochastic_pva.R <vital_rates_csv> <output_dir> [n_init] [t_max] [n_sim] [quasi_ext]` | Stochastic simulation and IUCN criterion E | `stochastic_pva_results.csv`, `extinction_curve.csv`, `iucn_criterion_e.csv`, `extinction_curve.png`, `trajectory_plot.png` |
+| `python scripts/pva_analysis.py <vital_rates_csv> <output_dir> [--n_init 500] [--t_max 100] [--n_sim 1000] [--quasi_ext 50]` | Both analyses in Python | `lambda_summary.csv`, `stochastic_pva_results.csv`, `extinction_curve.csv`, `iucn_criterion_e.csv`, `trajectory_plot.png` |
 
 ---
 

@@ -2,9 +2,12 @@
 name: ecological-impact-assessment
 description: "Quantifies ecological impacts using BACI designs, landscape fragmentation metrics, and pressure indices. Use this skill when the user mentions BACI analysis, before-after-control-impact, impact assessment, disturbance effects, land use change impacts, fragmentation metrics, landscape metrics, pressure or threat indices, intervention effectiveness, management outcome evaluation, or control-impact comparisons."
 skill_version: 1.0.0
+maturity: experimental
 ---
 
 # Skill: ecological-impact-assessment
+
+> **Maturity: experimental.** Example results are unverified and the scripts are not checked against known answers. Check each result against an independent source before using it.
 
 **Domain:** BACI · Before/After · Fragmentation · Pressure · Impact synthesis  
 **Phase:** 2 — Modeling  
@@ -102,6 +105,20 @@ The BACI estimator is only valid if Control and Impact groups had parallel traje
 - Classify overall impact as: none / minor / moderate / major / critical
 - Describe spatial distribution of impact
 - Identify most impacted areas and most important drivers
+
+---
+
+## Scripts
+
+Use these scripts before writing new code. Run them from the project root and replace `scripts/` with the full path
+to the `scripts/` folder beside this file. `<required>` `[optional]`. Files listed under Outputs but not in this table
+are written by the agent, not by a script.
+
+| Command | What it does | Writes in `<output_dir>` |
+|---|---|---|
+| `Rscript scripts/baci_analysis.R <data_csv> <response_var> <output_dir>`<br>`python scripts/baci_analysis.py <data_csv> <response_var> <output_dir>` | BACI mixed model | `baci_results.csv`, `baci_plot.png` |
+| `python scripts/fragmentation_analysis.py <landcover_tif> <habitat_class> <output_dir>` | Patch and edge metrics of one land-cover class | `fragmentation_metrics.csv` |
+| `Rscript scripts/power_analysis_baci.R <output_dir> [effect_size] [n_sites] [n_surveys] [alpha] [variance_estimate]`<br>`python scripts/power_analysis_baci.py <output_dir> [effect_size] [n_sites] [n_surveys] [alpha] [variance_estimate]` | Power and minimum sample size for a BACI design | `power_curves.png`, `power_summary.csv`, `minimum_n_recommendation.md` |
 
 ---
 

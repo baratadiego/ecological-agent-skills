@@ -52,6 +52,9 @@ dependencies:
   - r-tidyr>=1.3
   - r-readr>=2.1
   - r-yaml>=2.3
+  - r-jsonlite>=1.8
+  - r-knitr>=1.45
+  - r-rmarkdown>=2.25
   - r-janitor>=2.2
   - r-lubridate>=1.9
   - r-zoo>=1.8

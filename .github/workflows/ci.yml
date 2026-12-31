@@ -75,7 +75,7 @@ jobs:
           pip install pandas numpy scipy scikit-learn statsmodels
           pip install 'pygbif>=0.6.3' requests pymannkendall pyyaml
           # geospatial — wheels available on GH Actions ubuntu (no system libs needed)
-          pip install geopandas rasterio shapely pyproj fiona rasterstats
+          pip install geopandas rasterio shapely pyproj fiona rasterstats matplotlib
           # optional extras — skip if build fails (e.g. elapid on Python 3.12+)
           pip install librosa soundfile networkx scikit-image || true
           pip install elapid || true
@@ -84,7 +84,6 @@ jobs:
         working-directory: tests/python
         run: |
           pytest . -v --tb=short \
-            --ignore=test_download_sources.py \
             -p no:warnings
         env:
           PYTHONPATH: ${{ github.workspace }}/skills
@@ -114,16 +113,26 @@ jobs:
       - name: Install geospatial system libs (required by terra/sf/units)
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgdal-dev libgeos-dev libproj-dev libudunits2-dev
+          sudo apt-get install -y libgdal-dev libgeos-dev libproj-dev libudunits2-dev libglpk-dev  # libglpk: igraph
 
       - name: Install R packages
         run: |
           Rscript -e "install.packages(c('testthat', 'dplyr', 'readr', 'vegan', 'lme4'))"
           # needed by the tests that run the real scripts; those tests skip without them
-          Rscript -e "install.packages(c('terra', 'sf', 'igraph', 'maxnet', 'gbm', 'randomForest', 'dismo', 'blockCV', 'yaml', 'ggplot2', 'tidyr', 'corrplot', 'unmarked'))"
+          Rscript -e "install.packages(c('terra', 'sf', 'igraph', 'maxnet', 'gbm', 'randomForest', 'dismo', 'blockCV', 'yaml', 'ggplot2', 'tidyr', 'corrplot', 'unmarked', 'pwr', 'janitor', 'usdm', 'CoordinateCleaner', 'ENMeval', 'jsonlite', 'knitr', 'rmarkdown'))"
+
+      - name: Set up Python and pandoc (examples)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: r-lib/actions/setup-pandoc@v2
+      - run: pip install pandas statsmodels
 
       - name: Run R tests
         run: Rscript tests/r/run_all_tests.R
+
+      - name: Run the examples with real data
+        run: bash tests/run_examples.sh
 
   frontmatter-check:
     name: Frontmatter validation (name + description)

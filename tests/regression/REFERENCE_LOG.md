@@ -30,3 +30,4 @@ Tracks when reference outputs were created or updated.
 | 2026-04-20 | ecological-impact-assessment/fragmentation_analysis.py | Updated | Reference regenerated via update_references.sh |
 | 2026-12-31 | biostatistics-workbench/glm_pipeline.py | Updated | Now fitted with --predictors bio1,bio12,NDVI and a Binomial family; the old reference held only the null model |
 | 2026-12-31 | landscape-connectivity/connectivity_analysis.py | Updated | dIIC/dPC now use a fixed landscape area (old values could be negative) |
+| 2026-12-31 | ecological-data-foundation/clean_occurrences.py | Updated | qa_report.md is now written in UTF-8; same text (the old file was in Windows encoding) |

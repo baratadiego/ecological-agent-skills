@@ -4,9 +4,7 @@
 """
 Graph-based landscape connectivity analysis using networkx and scikit-image.
 
-Usage:
-    python connectivity_analysis.py <patches_csv> <output_dir>
-        [--dmax 1000] [--area_col area_ha]
+Usage: python connectivity_analysis.py <patches_csv> <output_dir> [--dmax 1000] [--area_col area_ha] [--resistance_tif FILE]
 
 Inputs:
     patches_csv — CSV with columns: patch_id, x (centroid easting),

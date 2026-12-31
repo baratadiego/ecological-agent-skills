@@ -3,19 +3,24 @@
 // ecological-agent-skills installer
 // Usage: npx ecological-agent-skills [--claude | --gemini | --cursor | --copilot | --codex | --path <dir>]
 
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, cpSync } from "node:fs";
-import { resolve, join } from "node:path";
+import { existsSync, mkdirSync, cpSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { basename, dirname, resolve, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { homedir } from "node:os";
 
-const REPO_URL = "https://github.com/baratadiego/ecological-agent-skills.git";
 const PACKAGE_NAME = "ecological-agent-skills";
+// The npm package (or a git clone) already holds every file, in the version being installed.
+const SOURCE = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const VERSION = JSON.parse(readFileSync(join(SOURCE, "package.json"), "utf8")).version;
+const MARKER = `.${PACKAGE_NAME}`;
 
 const TARGETS = {
   "--claude": {
-    path: () => join(process.cwd(), ".claude", "skills", PACKAGE_NAME),
+    path: () => join(process.cwd(), ".claude", PACKAGE_NAME),
+    // Claude Code only finds skills at .claude/skills/<skill-name>/SKILL.md
+    skillsPath: () => join(process.cwd(), ".claude", "skills"),
     label: "Claude Code",
-    postInstall: `Add to your CLAUDE.md:\n  Read AGENT_CONTEXT.md from .claude/skills/${PACKAGE_NAME}/ before any ecology task.`,
+    postInstall: `Claude Code finds the skills by itself. For the complete workflows, add to your CLAUDE.md:\n  Read AGENT_CONTEXT.md from .claude/${PACKAGE_NAME}/ before any ecology task.`,
   },
   "--gemini": {
     path: () => join(homedir(), ".gemini", PACKAGE_NAME, "skills"),
@@ -57,8 +62,31 @@ Options:
 `);
 }
 
-function getVersion() {
-  return "3.1.0";
+const notCache = (src) => basename(src) !== "__pycache__" && !src.endsWith(".pyc");
+
+// One folder per skill. A skill of the same name that this installer did not create is left alone.
+function installSkills(skillsPath) {
+  const skipped = [];
+  for (const entry of readdirSync(join(SOURCE, "skills"), { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const dest = join(skillsPath, entry.name);
+    if (existsSync(dest) && !existsSync(join(dest, MARKER))) {
+      skipped.push(entry.name);
+      continue;
+    }
+    cpSync(join(SOURCE, "skills", entry.name), dest, { recursive: true, filter: notCache });
+    writeFileSync(join(dest, MARKER), `${VERSION}\n`);
+  }
+  return skipped;
+}
+
+function countContents(root) {
+  const dirs = (d) => readdirSync(join(root, d), { withFileTypes: true }).filter((e) => e.isDirectory());
+  const skills = dirs("skills");
+  const scripts = skills.flatMap((e) =>
+    readdirSync(join(root, "skills", e.name, "scripts")).filter((f) => /\.(R|py|sh)$/.test(f) && !f.includes("_common."))
+  );
+  return `${skills.length} skills, ${dirs("workflows").length} workflows, ${scripts.length} scripts`;
 }
 
 function main() {
@@ -70,13 +98,14 @@ function main() {
   }
 
   if (args.includes("--version")) {
-    console.log(getVersion());
+    console.log(VERSION);
     process.exit(0);
   }
 
   let targetPath;
   let label;
   let postInstall;
+  let skillsPath;
 
   if (args.includes("--path")) {
     const idx = args.indexOf("--path");
@@ -99,23 +128,13 @@ function main() {
     targetPath = target.path();
     label = target.label;
     postInstall = target.postInstall;
+    skillsPath = target.skillsPath?.();
   }
 
-  console.log(`\nInstalling ecological-agent-skills for ${label}...`);
+  console.log(`\nInstalling ecological-agent-skills ${VERSION} for ${label}...`);
   console.log(`Target: ${targetPath}\n`);
 
-  const tmpDir = join(
-    homedir(),
-    ".cache",
-    "ecological-agent-skills-tmp-" + Date.now()
-  );
-
   try {
-    console.log("Cloning repository...");
-    execFileSync("git", ["clone", "--depth", "1", REPO_URL, tmpDir], {
-      stdio: "pipe",
-    });
-
     mkdirSync(targetPath, { recursive: true });
 
     const filesToCopy = [
@@ -126,20 +145,33 @@ function main() {
       "docs",
       "AGENT_CONTEXT.md",
       "CATALOG.md",
+      "KNOWN_ISSUES.md",
       "environment.yaml",
+      "environment-python.yaml",
+      "requirements.txt",
       "renv.lock",
     ];
 
     for (const item of filesToCopy) {
-      const src = join(tmpDir, item);
+      const src = join(SOURCE, item);
       const dest = join(targetPath, item);
       if (existsSync(src)) {
-        cpSync(src, dest, { recursive: true });
+        cpSync(src, dest, { recursive: true, filter: notCache });
       }
     }
 
+    const skipped = skillsPath ? installSkills(skillsPath) : [];
+
     console.log("\nInstalled successfully!\n");
-    console.log(`  17 skills, 14 workflows, 66 scripts\n`);
+    console.log(`  ${countContents(targetPath)}\n`);
+    if (skipped.length > 0) {
+      console.warn(`Not installed in ${skillsPath}, because a skill with the same name is already there:`);
+      console.warn(`  ${skipped.join(", ")}\n`);
+    }
+    const oldPath = skillsPath && join(skillsPath, PACKAGE_NAME);
+    if (oldPath && existsSync(oldPath)) {
+      console.warn(`${oldPath} comes from an earlier version, where Claude Code did not find the skills. You can delete it.\n`);
+    }
     console.log(`Next steps:`);
     console.log(`  ${postInstall}\n`);
     console.log(
@@ -150,18 +182,6 @@ function main() {
   } catch (err) {
     console.error("Installation failed:", err.message);
     process.exit(1);
-  } finally {
-    try {
-      if (process.platform === "win32") {
-        execFileSync("cmd", ["/c", "rmdir", "/s", "/q", tmpDir], {
-          stdio: "pipe",
-        });
-      } else {
-        execFileSync("rm", ["-rf", tmpDir], { stdio: "pipe" });
-      }
-    } catch {
-      // Ignore cleanup errors
-    }
   }
 }
 

@@ -2,9 +2,12 @@
 name: model-validation-and-uncertainty
 description: "Validates predictive models and quantifies uncertainty including AUC/TSS metrics, calibration, extrapolation risk (MOP/MESS/ExDet), and ensemble uncertainty maps. Use this skill when the user needs model performance evaluation, ROC curves, cross-validation results, calibration curves, overfitting diagnostics, prediction intervals, bootstrap uncertainty, sensitivity/specificity assessment, or extrapolation risk analysis."
 skill_version: 1.0.0
+maturity: experimental
 ---
 
 # Skill: model-validation-and-uncertainty
+
+> **Maturity: experimental.** Example results are unverified and the scripts are not checked against known answers. Check each result against an independent source before using it.
 
 **Domain:** Metrics · Calibration · Sensitivity · External validation · Uncertainty  
 **Phase:** 2 — Modeling  
@@ -97,6 +100,20 @@ Guides the agent through rigorous evaluation of any fitted model: computing perf
 - Bayesian credible intervals: for Bayesian models, report posterior predictive intervals
 - Map uncertainty spatially where relevant
 - Report regions of high uncertainty explicitly
+
+---
+
+## Scripts
+
+Use these scripts before writing new code. Run them from the project root and replace `scripts/` with the full path
+to the `scripts/` folder beside this file. `<required>` `[optional]`. Files listed under Outputs but not in this table
+are written by the agent, not by a script.
+
+| Command | What it does | Writes in `<output_dir>` |
+|---|---|---|
+| `Rscript scripts/validate_sdm.R <predictions_csv> <output_dir>`<br>`python scripts/validate_sdm.py <predictions_csv> <output_dir>` | AUC, maximum TSS and calibration from a table with columns `observed` (0/1) and `predicted` | `performance_metrics.csv`, `calibration_plot.png` |
+| `python scripts/validate_model.py <predictions_csv> <output_dir>` | Same for any binary model, with the ROC curve | `performance_metrics.csv`, `calibration_plot.png`, `roc_curve.png` |
+| `Rscript scripts/extrapolation_risk.R <training_stack_tif> <projection_stack_tif> <output_dir>`<br>`python scripts/extrapolation_risk.py <training_stack_tif> <projection_stack_tif> <output_dir>` | MESS and MOP between calibration and projection conditions | `mess_layer.tif`, `mop_layer.tif`, `extrapolation_summary.csv`, `extrapolation_plots.png` |
 
 ---
 

@@ -5,7 +5,7 @@
 """
 stack_and_extract.py
 Clip rasters to study area and extract values at points.
-Usage: python stack_and_extract.py <raster_dir> <points_csv> <studyarea_shp> <output_dir>
+Usage: python stack_and_extract.py <raster_dir> <points_csv> <study_area_shp> <output_dir>
 Requires: rasterio, geopandas, rasterstats, numpy, pandas
 """
 import logging
@@ -57,24 +57,50 @@ def reproject_raster(src_path, dst_path, dst_crs):
                           dst_transform=transform, dst_crs=dst_crs,
                           resampling=Resampling.bilinear)
 
-def clip_to_area(raster_path, area_geom, out_path):
+def clip_to_area(raster_path, area, out_path):
+    """Clip to the study area (reprojected to the raster CRS). Cells outside become NoData."""
     with rasterio.open(raster_path) as src:
-        out_image, out_transform = rio_mask(src, [mapping(area_geom)], crop=True)
-        out_meta = src.meta.copy()
-        out_meta.update({"transform": out_transform, "width": out_image.shape[2],
-                         "height": out_image.shape[1]})
-        with rasterio.open(out_path, "w", **out_meta) as dst:
-            dst.write(out_image)
+        geoms = area.to_crs(src.crs).geometry if src.crs and area.crs else area.geometry
+        nodata = -9999.0 if src.nodata is None else src.nodata
+        meta = src.meta.copy()
+        if src.nodata is None:
+            meta["dtype"] = "float32"          # integer types may not hold -9999
+        image, transform = rio_mask(src, [mapping(g) for g in geoms], crop=True, filled=False)
+        meta.update(transform=transform, width=image.shape[2], height=image.shape[1], nodata=nodata)
+        with rasterio.open(out_path, "w", **meta) as dst:
+            dst.write(image.astype(meta["dtype"]).filled(nodata))
+
+
+def write_stack(raster_paths, out_path):
+    """One GeoTIFF with one named band per predictor, as the SDM scripts expect."""
+    with rasterio.open(raster_paths[0]) as ref:
+        meta = {**ref.meta, "count": len(raster_paths), "dtype": "float32", "nodata": -9999.0}
+    with rasterio.open(out_path, "w", **meta) as dst:
+        for band, path in enumerate(raster_paths, start=1):
+            with rasterio.open(path) as src:
+                same = (src.crs == meta["crs"] and src.shape == (meta["height"], meta["width"])
+                        and src.transform.almost_equals(meta["transform"], 1e-6))
+                if not same:
+                    raise ValueError(f"{path} has another CRS, extent or resolution than {raster_paths[0]}. "
+                                     "Resample the rasters to one grid first.")
+                dst.write(src.read(1, masked=True).astype("float32").filled(-9999.0), band)
+                dst.set_band_description(band, Path(path).stem)
+
 
 def extract_values(raster_paths, points_df, lon_col="decimalLongitude", lat_col="decimalLatitude"):
+    """Raster values at longitude/latitude (WGS84) points."""
+    from rasterio.warp import transform as warp
     from rasterstats import point_query
-    result_df = points_df.copy()
-    coords = list(zip(points_df[lon_col], points_df[lat_col]))
+
+    env = pd.DataFrame(index=points_df.index)
+    lon, lat = points_df[lon_col].tolist(), points_df[lat_col].tolist()
     for rpath in raster_paths:
-        varname = Path(rpath).stem
-        vals = point_query(coords, rpath, interpolate="bilinear")
-        result_df[varname] = vals
-    return result_df
+        with rasterio.open(rpath) as src:
+            x, y = warp("EPSG:4326", src.crs, lon, lat) if src.crs else (lon, lat)
+        env[Path(rpath).stem] = point_query([{"type": "Point", "coordinates": xy} for xy in zip(x, y)],
+                                            rpath, interpolate="bilinear")
+    return env
+
 
 def main():
     raster_dir  = sys.argv[1] if len(sys.argv) > 1 else "data/predictors/raw"
@@ -120,13 +146,11 @@ def main():
         tif_files = sorted(Path(raster_dir).glob("*.tif"))
         logger.info("Rasters found: %d", len(tif_files))
         if len(tif_files) == 0:
-            logger.warning(
-                "No .tif files found in %s. Check raster_dir path or file extension.", raster_dir
-            )
+            logger.error("No .tif files found in %s. Check raster_dir path or file extension.", raster_dir)
+            sys.exit(1)
 
         log_step(2, "Loading study area geometry")
         area = gpd.read_file(area_file)
-        area_geom = area.geometry.unary_union
 
         log_step(3, "Clipping rasters to study area extent")
         clipped_dir = output_dir / "predictors_clipped"
@@ -134,14 +158,19 @@ def main():
         clipped_paths = []
         for tif in tif_files:
             out_path = clipped_dir / tif.name
-            clip_to_area(str(tif), area_geom, str(out_path))
+            clip_to_area(str(tif), area, str(out_path))
             clipped_paths.append(str(out_path))
             logger.info("  Clipped: %s", tif.name)
+
+        write_stack(clipped_paths, output_dir / "predictors_stack.tif")
+        logger.info("Written: %s", output_dir / "predictors_stack.tif")
 
         log_step(4, "Loading point data and extracting raster values")
         pts = pd.read_csv(points_file)
         logger.info("Points loaded: %d", len(pts))
-        pts_env = extract_values(clipped_paths, pts)
+        env = extract_values(clipped_paths, pts)
+        env.to_csv(output_dir / "env_matrix.csv", index=False)     # input of collinearity_check
+        pts_env = pd.concat([pts, env], axis=1)
         pts_env.to_csv(output_dir / "points_with_env.csv", index=False)
 
         complete = pts_env.dropna().shape[0]

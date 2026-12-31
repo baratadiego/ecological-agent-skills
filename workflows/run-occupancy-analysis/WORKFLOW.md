@@ -19,6 +19,15 @@ Invoke when the user has repeated presence/absence survey data and wants to esti
 ## Steps
 
 ### Step 1 — ecological-data-foundation
+Prepare three tables. The first column of the first two is the site ID.
+
+| File | Layout |
+|---|---|
+| `detection_history.csv` | One row per site, one column per visit, with 1, 0 or empty |
+| `site_covariates.csv` | One row per site, one column per covariate |
+| `obs_covariates.csv` (optional) | Columns `site`, `occasion` and one numeric column per covariate |
+| `candidate_models.csv` | Columns `name`, `p_formula`, `psi_formula`, for example `forest,~effort,~forest_cover` |
+
 - Validate detection history matrix (sites × occasions)
 - Check site and observation covariate tables
 - Flag sites with all-zero histories (never detected)
@@ -30,12 +39,17 @@ Invoke when the user has repeated presence/absence survey data and wants to esti
 - Output: `covariate_summary.csv`, `collinearity_report.csv`
 
 ### Step 3 — occupancy-and-detection
+```bash
+Rscript skills/occupancy-and-detection/scripts/occupancy_analysis.R data/processed/detection_history.csv data/processed/site_covariates.csv outputs/occupancy candidate_models.csv --obs-covs=data/processed/obs_covariates.csv
+```
+`--obs-covs` is needed only if a detection covariate changes between visits. Without `candidate_models.csv` the script
+fits the null model and one model per site covariate, which is exploratory. It uses QAICc by itself when ĉ > 1.5.
 - Fit null model (ψ(.), p(.))
 - Fit candidate model set based on a priori hypotheses
 - Goodness-of-fit: MacKenzie-Bailey χ² (parametric bootstrap)
 - Model selection by AICc (or QAICc if ĉ > 1.5)
 - Report ψ and p with 95% CIs
-- Output: `model_selection_table.csv`, `occupancy_estimates.csv`, `gof_report.md`
+- Output: `model_selection_table.csv`, `covariate_effects.csv`, `occupancy_estimates.csv`, `detection_estimates.csv`, `gof_report.md`
 
 ### Step 4 — model-validation-and-uncertainty
 - Report goodness-of-fit and ĉ
@@ -44,6 +58,11 @@ Invoke when the user has repeated presence/absence survey data and wants to esti
 - Output: `validation_report.md`, `power_analysis.csv`
 
 ### Step 5 — reproducible-ecology-pipeline
+```bash
+python skills/reproducible-ecology-pipeline/scripts/generate_file_manifest.py outputs outputs/file_manifest.md
+# commands.sh: the commands of the steps above, one per line
+Rscript skills/reproducible-ecology-pipeline/scripts/export_session.R commands.sh outputs report "Occupancy"
+```
 - Document closure assumption justification
 - Log candidate model rationale
 - Capture R session and unmarked version

@@ -1,0 +1,8 @@
+result,file,column,where,value,tolerance
+Records after thinning,data/processed/data_clean.csv,decimalLongitude,count,85,2
+AUC (spatial blocks),outputs/sdm/cv_performance.csv,auc_ensemble,mean,0.744,0.04
+TSS (spatial blocks),outputs/sdm/cv_performance.csv,tss_ensemble,mean,0.439,0.08
+AUC of MaxEnt alone,outputs/sdm/cv_performance.csv,auc_maxent,mean,0.747,0.04
+AUC of random forest alone,outputs/sdm/cv_performance.csv,auc_rf,mean,0.615,0.06
+Suitable area (million km2),outputs/sdm/prediction_summary.csv,suitable_area_km2,mean,5.28e6,0.5e6
+Suitable part of the area (%),outputs/sdm/prediction_summary.csv,pct_suitable,mean,39.95,4

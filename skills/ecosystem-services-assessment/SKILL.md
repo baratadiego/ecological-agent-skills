@@ -2,9 +2,12 @@
 name: ecosystem-services-assessment
 description: "Maps and quantifies ecosystem services including carbon stocks, water yield, soil erosion, and habitat quality with trade-off analysis. Use this skill when the user mentions ecosystem services, InVEST models, ES mapping, carbon sequestration, water yield estimation, RUSLE erosion modeling, habitat quality, pollination services, trade-off analysis, PES (payments for ecosystem services), natural capital, or ES valuation."
 skill_version: 1.0.0
+maturity: experimental
 ---
 
 # Skill: ecosystem-services-assessment
+
+> **Maturity: experimental.** Example results are unverified and the scripts are not checked against known answers. Check each result against an independent source before using it.
 
 **Domain:** ES indicators · Provisioning · Regulating · Cultural · Trade-offs  
 **Phase:** 3 — Specialist  
@@ -89,6 +92,19 @@ Select relevant services for the context:
 ### 6. Beneficiary Mapping (optional)
 - Map ES demand using population density, agricultural areas, or water intake points
 - Overlay supply and demand to identify supply-demand gaps
+
+---
+
+## Scripts
+
+Use these scripts before writing new code. Run them from the project root and replace `scripts/` with the full path
+to the `scripts/` folder beside this file. `<required>` `[optional]`. Files listed under Outputs but not in this table
+are written by the agent, not by a script.
+
+| Command | What it does | Writes in `<output_dir>` |
+|---|---|---|
+| `python scripts/compute_es.py <landcover_tif> <carbon_pools_csv> <output_dir>` | Carbon storage, erosion control and pollination habitat maps | `carbon_storage_MgCha.tif`, `erosion_control_index.tif`, `pollination_habitat.tif`, `es_summary_table.csv` |
+| `Rscript scripts/tradeoff_analysis.R <es_summary_csv> <output_dir>`<br>`python scripts/tradeoff_analysis.py <es_summary_csv> <output_dir>` | Correlations between services (trade-offs and synergies) | `tradeoff_matrix.csv`, `tradeoff_heatmap.png` |
 
 ---
 

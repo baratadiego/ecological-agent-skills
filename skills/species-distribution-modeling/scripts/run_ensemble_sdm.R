@@ -3,7 +3,8 @@
 
 # Usage: Rscript run_ensemble_sdm.R <params_yaml> <output_dir>
 # Fit MaxEnt + BRT + RF ensemble SDM with spatial block cross-validation.
-# Requires: terra, sf, maxnet, gbm, randomForest, blockCV, dismo, yaml, ggplot2
+# Requires: terra, sf, maxnet, gbm, randomForest, yaml, ggplot2; uses blockCV and jsonlite if installed.
+# params.yaml keys: see skills/reproducible-ecology-pipeline/resources/params-yaml-template.yaml
 
 # ── Inline logger ─────────────────────────────────────────────────────────────
 SKILL_NAME <- "species-distribution-modeling"
@@ -21,8 +22,8 @@ suppressPackageStartupMessages({
   library(yaml); library(ggplot2)
 })
 
-# Null-coalescing helper
-`%||%` <- function(a, b) if (!is.null(a)) a else b
+this_file <- sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1])
+source(file.path(dirname(gsub("~+~", " ", this_file, fixed = TRUE)), "sdm_common.R"))
 
 # ── 1. Arguments and parameters ───────────────────────────────────────────────
 log_step(1, "Parse arguments and load YAML parameters")
@@ -58,14 +59,31 @@ p <- tryCatch({
 set.seed(p$random_seeds$global %||% 42)
 log_decision("random_seed", p$random_seeds$global %||% 42, "global seed from params.yaml for full reproducibility")
 log_decision("algorithms",  paste(p$modeling$algorithms, collapse = ","), "algorithms defined in params.yaml$modeling$algorithms")
-log_decision("cv_method",   p$modeling$cv_method   %||% "spatial_block", "cross-validation method from params.yaml")
-log_decision("cv_folds",    p$modeling$cv_folds    %||% 5,               "number of folds from params.yaml")
+
+# Reject settings this script cannot honour, instead of ignoring them
+one_of <- function(value, allowed, key) {
+  hit <- allowed[tolower(allowed) == tolower(value)]
+  if (length(hit) == 1) return(hit)
+  log_error("Unknown %s: '%s'. Use one of: %s\nPrevious skill: species-distribution-modeling",
+            key, value, paste(allowed, collapse = ", "))
+  stop("Unknown ", key, ": ", value)
+}
+threshold_method <- one_of(p$modeling$threshold_method %||% "P10", THRESHOLD_METHODS,
+                           "modeling.threshold_method")
+ensemble_method  <- one_of(p$modeling$ensemble_method %||% "weighted_mean_AUC",
+                           c("weighted_mean_AUC", "weighted_mean_TSS", "mean"),
+                           "modeling.ensemble_method")
+cv_blocks        <- one_of(p$modeling$cv_blocks %||% "auto", c("auto", "internal", "blockCV"),
+                           "modeling.cv_blocks")
+cv_method        <- one_of(p$modeling$cv_method %||% "spatial_block",
+                           c("spatial_block", "random"), "modeling.cv_method")
 
 # ── 2. Load occurrence and background data ─────────────────────────────────────
 log_step(2, "Load occurrence and background data")
 
 occ_path <- p$data$occurrences      %||% "data/processed/occ_thinned.csv"
-bg_path  <- p$data$background       %||% "data/processed/background.csv"
+bg_path  <- p$data$background       # absent: background points are sampled below
+if (is.null(bg_path) && file.exists("data/processed/background.csv")) bg_path <- "data/processed/background.csv"
 pred_tif <- p$data$predictors_stack %||% "data/processed/predictors_stack.tif"
 
 for (f in c(occ_path, bg_path, pred_tif)) {
@@ -79,11 +97,11 @@ for (f in c(occ_path, bg_path, pred_tif)) {
 }
 
 occ_df <- read.csv(occ_path)
-bg_df  <- read.csv(bg_path)
+bg_df  <- if (is.null(bg_path)) NULL else read.csv(bg_path)
 stack  <- terra::rast(pred_tif)
 
 log_info("Occurrences loaded : %d records | %d columns", nrow(occ_df), ncol(occ_df))
-log_info("Background loaded  : %d records | %d columns", nrow(bg_df),  ncol(bg_df))
+if (!is.null(bg_df)) log_info("Background loaded  : %d records | %d columns", nrow(bg_df),  ncol(bg_df))
 log_info("Predictor stack    : %d layers | Extent: %.2f %.2f %.2f %.2f",
          terra::nlyr(stack), terra::ext(stack)[1], terra::ext(stack)[2],
          terra::ext(stack)[3], terra::ext(stack)[4])
@@ -103,7 +121,10 @@ if (is.na(lon_col) || is.na(lat_col)) {
 }
 
 log_info("Occurrence coords: lon='%s', lat='%s'", lon_col, lat_col)
-log_info("Background coords: lon='%s', lat='%s'", bg_lon,  bg_lat)
+if (!is.null(bg_df)) {
+  if (is.na(bg_lon) || is.na(bg_lat)) stop("Cannot find coordinate columns in background CSV: ", bg_path)
+  log_info("Background coords: lon='%s', lat='%s'", bg_lon,  bg_lat)
+}
 
 # ── 3. Select predictor layers ─────────────────────────────────────────────────
 log_step(3, "Select predictor layers")
@@ -131,6 +152,15 @@ if (length(selected_preds) == 0) {
 }
 
 stack_sel <- stack[[selected_preds]]
+
+# Points CRS: params.yaml, else WGS84 for longitude/latitude columns, else the raster's own
+is_lonlat_name <- lon_col %in% c("decimalLongitude", "longitude", "lon")
+points_crs <- p$data$points_crs %||% (if (is_lonlat_name) "EPSG:4326" else terra::crs(stack_sel))
+if (terra::crs(stack_sel) == "") {
+  if (points_crs == "") stop("Neither the raster nor the points have a CRS. Set data.points_crs in params.yaml.")
+  log_warn("Predictor stack has no CRS. Assuming the CRS of the points.")
+  terra::crs(stack_sel) <- points_crs
+}
 log_info("Predictors selected: %d  (%s)", length(selected_preds),
          paste(selected_preds, collapse = ", "))
 
@@ -138,9 +168,22 @@ log_info("Predictors selected: %d  (%s)", length(selected_preds),
 log_step(4, "Extract environmental values at occurrence and background points")
 
 occ_pts_df <- occ_df[, c(lon_col, lat_col)]
-bg_pts_df  <- bg_df[, c(bg_lon, bg_lat)]
 names(occ_pts_df) <- c("x", "y")
-names(bg_pts_df)  <- c("x", "y")
+if (is.null(bg_df)) {
+  bg_n <- as.integer(p$modeling$background_n %||% 10000)
+  log_decision("background", bg_n, "no background file in params.yaml: random cells of the predictor stack, by area")
+  set.seed(p$random_seeds$background_sampling %||% p$random_seeds$global %||% 42)
+  bg_pts_df <- sample_background(stack_sel, bg_n)
+} else {
+  bg_pts_df <- setNames(bg_df[, c(bg_lon, bg_lat)], c("x", "y"))
+}
+if (!terra::same.crs(points_crs, terra::crs(stack_sel))) {
+  log_decision("reproject_points", "yes", "points and predictor stack use different CRS")
+  to_raster_crs <- function(xy) setNames(as.data.frame(
+    terra::project(as.matrix(xy), from = points_crs, to = terra::crs(stack_sel))), c("x", "y"))
+  occ_pts_df <- to_raster_crs(occ_pts_df)
+  if (!is.null(bg_df)) bg_pts_df <- to_raster_crs(bg_pts_df)
+}
 
 # With a coordinate matrix terra::extract() returns no ID column, so select by name.
 occ_env <- as.data.frame(terra::extract(stack_sel, as.matrix(occ_pts_df)))[, selected_preds, drop = FALSE]
@@ -154,6 +197,10 @@ occ_pts_df  <- occ_pts_df[occ_ok,  , drop = FALSE]
 bg_env      <- bg_env[bg_ok,       , drop = FALSE]
 bg_pts_df   <- bg_pts_df[bg_ok,    , drop = FALSE]
 
+if (is.null(bg_df)) {
+  write.csv(bg_pts_df, file.path(output_dir, "background.csv"), row.names = FALSE)
+  log_info("Written: background.csv (coordinates in the CRS of the predictor stack)")
+}
 log_info("Occurrences after NA removal: %d", nrow(occ_env))
 log_info("Background after NA removal : %d", nrow(bg_env))
 
@@ -174,50 +221,56 @@ train_df <- rbind(
 log_info("Training matrix: %d presences + %d background = %d total",
          nrow(occ_env), nrow(bg_env), nrow(train_df))
 
-# ── 5. Spatial block cross-validation ─────────────────────────────────────────
-log_step(5, "Spatial block cross-validation setup")
-cv_k <- p$modeling$cv_folds %||% 5
-
-log_decision("cv_method", "spatial_block",
-             "blockCV::cv_spatial avoids AUC inflation from spatial autocorrelation (Valavi et al. 2019)")
+# ── 5. Cross-validation folds ─────────────────────────────────────────────────
+log_step(5, "Cross-validation setup")
+cv_k <- as.integer(p$modeling$cv_folds %||% 5)
 log_decision("cv_folds", cv_k, "k folds from params.yaml")
 
-all_pts <- rbind(
-  data.frame(occ_pts_df, pa = 1L),
-  data.frame(bg_pts_df,  pa = 0L)
-)
-all_sf <- sf::st_as_sf(all_pts, coords = c("x", "y"), crs = 4326)
+all_pts <- rbind(data.frame(occ_pts_df, pa = 1L), data.frame(bg_pts_df, pa = 0L))
+set.seed(p$random_seeds$spatial_cv %||% p$random_seeds$global %||% 42)
 
-cv_folds <- tryCatch({
-  blockCV::cv_spatial(
-    x        = all_sf,
-    column   = "pa",
-    r        = stack_sel[[1]],
-    k        = cv_k,
-    hexagon  = FALSE,
-    progress = FALSE
-  )
-}, error = function(e) {
-  log_warn(
-    "blockCV::cv_spatial failed: %s\nFalling back to random %d-fold CV.\nTo use spatial CV: install.packages('blockCV')",
-    conditionMessage(e), cv_k
-  )
-  log_decision("cv_fallback", "random_kfold",
-               "blockCV unavailable or insufficient spatial extent; using random k-fold")
-  n <- nrow(all_pts)
-  fold_ids <- sample(rep(seq_len(cv_k), length.out = n))
-  list(
-    folds_list = lapply(seq_len(cv_k), function(i) list(
-      train = which(fold_ids != i),
-      test  = which(fold_ids == i)
-    ))
-  )
-})
+if (cv_method == "spatial_block") {
+  # Approximate km coordinates, used only to choose the block size
+  ll   <- if (terra::is.lonlat(stack_sel)) as.matrix(all_pts[, 1:2]) else
+            terra::project(as.matrix(all_pts[, 1:2]), from = terra::crs(stack_sel), to = "EPSG:4326")
+  x_km <- ll[, 1] * 111.32 * cos(mean(range(ll[, 2])) * pi / 180)
+  y_km <- ll[, 2] * 111.32
+  asked   <- p$modeling$cv_block_size_km %||% (sqrt(diff(range(x_km)) * diff(range(y_km))) / 10)
+  size_km <- usable_block_size(x_km, y_km, cv_k, asked)
+  if (size_km < asked) {
+    log_warn("Blocks of %.0f km are too large for this study area and %d folds. Using %.0f km. Check that it exceeds the range of spatial autocorrelation.",
+             asked, cv_k, size_km)
+  }
+  log_decision("cv_block_size_km", round(size_km, 1), "blocks keep nearby points in the same fold (Roberts et al. 2017)")
 
-# blockCV returns each fold as an unnamed list: training indices, then test indices.
-folds_list <- lapply(cv_folds$folds_list, function(f) list(train = f[[1]], test = f[[2]]))
-cv_k       <- length(folds_list)
-log_info("Cross-validation folds ready: %d folds", cv_k)
+  folds_list <- if (cv_blocks == "blockCV" || (cv_blocks == "auto" && requireNamespace("blockCV", quietly = TRUE))) tryCatch({
+    cv <- blockCV::cv_spatial(
+      x = sf::st_as_sf(all_pts, coords = c("x", "y"), crs = terra::crs(stack_sel)),
+      column = "pa", r = stack_sel[[1]], k = cv_k, size = size_km * 1000,
+      hexagon = FALSE, progress = FALSE)
+    # blockCV returns each fold as an unnamed list: training indices, then test indices.
+    fl <- lapply(cv$folds_list, function(f) list(train = f[[1]], test = f[[2]]))
+    has_both <- vapply(fl, function(f) all(vapply(f, function(i) length(unique(all_pts$pa[i])) == 2, NA)), NA)
+    if (!all(has_both)) stop("a fold has no presences or no background")
+    fl
+  }, error = function(e) { log_warn("blockCV::cv_spatial could not be used: %s", conditionMessage(e)); NULL })
+  if (is.null(folds_list) && cv_blocks == "blockCV") stop("cv_blocks: blockCV was requested, but its folds could not be made. See the warning above.")
+
+  if (!is.null(folds_list)) {
+    cv_label <- sprintf("spatial block CV (blockCV::cv_spatial, %.0f km blocks; Valavi et al. 2019)", size_km)
+  } else {
+    ids <- own_spatial_blocks(x_km, y_km, all_pts$pa, cv_k, size_km)
+    folds_list <- lapply(seq_len(cv_k), function(i) list(train = which(ids != i), test = which(ids == i)))
+    cv_label <- sprintf("spatial block CV (%.0f km square blocks, presences balanced across folds)", size_km)
+  }
+} else {
+  log_warn("Random cross-validation was requested. It overstates performance when points are spatially clustered.")
+  ids <- integer(nrow(all_pts))
+  for (cl in 0:1) { w <- which(all_pts$pa == cl); ids[w] <- sample(rep_len(seq_len(cv_k), length(w))) }
+  folds_list <- lapply(seq_len(cv_k), function(i) list(train = which(ids != i), test = which(ids == i)))
+  cv_label <- "random k-fold CV, not spatial: performance is likely overstated"
+}
+log_decision("cv_method", cv_label, "method actually used")
 
 # ── 6. Hyperparameters ────────────────────────────────────────────────────────
 log_step(6, "Resolve model hyperparameters")
@@ -245,153 +298,103 @@ log_decision("brt_trees",  brt_trees,  "BRT number of trees from params.yaml or 
 log_decision("brt_depth",  brt_depth,  "BRT tree complexity from params.yaml or default 3")
 log_decision("rf_ntree",   rf_ntree,   "RF number of trees from params.yaml or default 500")
 
-algorithms <- tolower(p$modeling$algorithms %||% c("maxent", "brt", "rf"))
+brt_bag   <- p$hyperparameters$brt$bag_fraction %||% 0.75
+rf_node   <- p$hyperparameters$rf$min_node_size %||% p$hyperparameters$random_forest$min_node_size %||% 1
+
+aliases <- c(maxent = "maxent", maxnet = "maxent", brt = "brt", gbm = "brt",
+             rf = "rf", randomforest = "rf", random_forest = "rf")
+asked_algos <- tolower(unlist(p$modeling$algorithms %||% c("maxent", "brt", "rf")))
+unknown <- setdiff(asked_algos, names(aliases))
+if (length(unknown) > 0) {
+  log_error("Unknown algorithm(s): %s. Use: maxnet, brt, random_forest.\nPrevious skill: species-distribution-modeling",
+            paste(unknown, collapse = ", "))
+  stop("Unknown algorithm in params.yaml: ", paste(unknown, collapse = ", "))
+}
+algorithms <- unique(unname(aliases[asked_algos]))
 log_info("Algorithms: %s", paste(algorithms, collapse = ", "))
 
-# ── 7. Performance helpers ─────────────────────────────────────────────────────
-compute_auc <- function(pred_1, pred_0) {
-  n1 <- length(pred_1); n0 <- length(pred_0)
-  if (n1 == 0 || n0 == 0) return(NA_real_)
-  (sum(outer(pred_1, pred_0, ">")) + 0.5 * sum(outer(pred_1, pred_0, "=="))) / (n1 * n0)
-}
-
-compute_tss <- function(pred_1, pred_0) {
-  thresholds <- sort(unique(c(pred_1, pred_0)))
-  if (length(thresholds) == 0) return(NA_real_)
-  tss_vals <- vapply(thresholds, function(th) {
-    mean(pred_1 >= th) + mean(pred_0 < th) - 1
-  }, numeric(1))
-  max(tss_vals, na.rm = TRUE)
+# ── 7. Model fitting ───────────────────────────────────────────────────────────
+fit_algo <- function(algo, df) {
+  switch(algo,
+    maxent = maxnet::maxnet(p = df$pa, data = df[, -1, drop = FALSE], regmult = maxnet_rm,
+                            f = maxnet::maxnet.formula(df$pa, df[, -1, drop = FALSE],
+                                                       classes = tolower(maxnet_fc))),
+    brt    = gbm::gbm(pa ~ ., data = df, distribution = "bernoulli", n.trees = brt_trees,
+                      interaction.depth = brt_depth, shrinkage = brt_lr,
+                      bag.fraction = brt_bag, verbose = FALSE),
+    rf     = randomForest::randomForest(pa ~ ., data = transform(df, pa = factor(pa, levels = 0:1)),
+                                        ntree = rf_ntree, nodesize = rf_node, importance = TRUE)
+  )
 }
 
 # ── 8. Cross-validation loop ──────────────────────────────────────────────────
-log_step(8, "Fit models with cross-validation (MaxEnt, BRT, RF)")
+log_step(8, sprintf("Fit models with cross-validation (%s)", paste(algorithms, collapse = ", ")))
 
-cv_results <- vector("list", cv_k)
+fold_preds <- vector("list", cv_k)
+algo_score <- array(NA_real_, c(cv_k, length(algorithms), 2),
+                    dimnames = list(NULL, algorithms, c("auc", "tss")))
 
-for (fold_i in seq_len(cv_k)) {
-  log_info("Fold %d/%d ...", fold_i, cv_k)
-
-  tr_idx <- folds_list[[fold_i]]$train
-  te_idx <- folds_list[[fold_i]]$test
-
-  tr <- train_df[tr_idx, , drop = FALSE]
-  te <- train_df[te_idx, , drop = FALSE]
-  te_pa  <- te$pa
-  tr_env <- tr[, -1, drop = FALSE]
-  te_env <- te[, -1, drop = FALSE]
-
-  preds_fold <- list()
-
-  # MaxEnt
-  if (any(c("maxent", "maxnet") %in% algorithms)) {
-    mx <- tryCatch(
-      maxnet::maxnet(p = tr$pa, data = tr_env, regmult = maxnet_rm,
-                     f = maxnet::maxnet.formula(tr$pa, tr_env,
-                                                classes = tolower(maxnet_fc))),
-      error = function(e) {
-        log_warn("MaxEnt fold %d failed: %s", fold_i, conditionMessage(e)); NULL
-      }
-    )
-    if (!is.null(mx))
-      preds_fold$maxent <- as.numeric(predict(mx, te_env, type = "cloglog"))
+for (i in seq_len(cv_k)) {
+  log_info("Fold %d/%d ...", i, cv_k)
+  tr <- train_df[folds_list[[i]]$train, , drop = FALSE]
+  te <- train_df[folds_list[[i]]$test,  , drop = FALSE]
+  preds <- list()
+  for (a in algorithms) {
+    preds[[a]] <- tryCatch(predict_algo(fit_algo(a, tr), te[, -1, drop = FALSE]), error = function(e) {
+      log_warn("%s failed in fold %d: %s", a, i, conditionMessage(e)); NULL
+    })
+    if (is.null(preds[[a]])) next
+    p1 <- preds[[a]][te$pa == 1]; p0 <- preds[[a]][te$pa == 0]
+    algo_score[i, a, ] <- c(compute_auc(p1, p0), max_tss(p1, p0)["tss"])
   }
-
-  # BRT
-  if (any(c("brt", "gbm") %in% algorithms)) {
-    brt <- tryCatch(
-      gbm::gbm(pa ~ ., data = tr, distribution = "bernoulli",
-                n.trees = brt_trees, interaction.depth = brt_depth,
-                shrinkage = brt_lr, bag.fraction = 0.75, verbose = FALSE),
-      error = function(e) {
-        log_warn("BRT fold %d failed: %s", fold_i, conditionMessage(e)); NULL
-      }
-    )
-    if (!is.null(brt))
-      preds_fold$brt <- as.numeric(predict(brt, te, n.trees = brt_trees, type = "response"))
-  }
-
-  # Random Forest
-  if (any(c("rf", "randomforest", "random_forest") %in% algorithms)) {
-    rf_tr <- tr; rf_tr$pa <- as.factor(rf_tr$pa)
-    rf <- tryCatch(
-      randomForest::randomForest(pa ~ ., data = rf_tr, ntree = rf_ntree),
-      error = function(e) {
-        log_warn("RF fold %d failed: %s", fold_i, conditionMessage(e)); NULL
-      }
-    )
-    if (!is.null(rf))
-      preds_fold$rf <- as.numeric(predict(rf, te, type = "prob")[, "1"])
-  }
-
-  if (length(preds_fold) > 0) {
-    pred_mat <- do.call(cbind, preds_fold)
-
-    # Compute per-algorithm AUC for this fold
-    fold_aucs <- vapply(names(preds_fold), function(a) {
-      compute_auc(preds_fold[[a]][te_pa == 1], preds_fold[[a]][te_pa == 0])
-    }, numeric(1))
-    fold_aucs[is.na(fold_aucs)] <- 0
-
-    # AUC-weighted ensemble (fall back to equal weights if all AUCs are zero)
-    if (sum(fold_aucs) > 0) {
-      w <- fold_aucs / sum(fold_aucs)
-      ens_pred <- as.numeric(pred_mat %*% w)
-    } else {
-      ens_pred <- rowMeans(pred_mat, na.rm = TRUE)
-    }
-
-    p1 <- ens_pred[te_pa == 1]
-    p0 <- ens_pred[te_pa == 0]
-
-    cv_results[[fold_i]] <- data.frame(
-      fold    = fold_i,
-      n_train = nrow(tr),
-      n_test  = nrow(te),
-      auc_maxent = if (!is.null(preds_fold$maxent))
-        compute_auc(preds_fold$maxent[te_pa==1], preds_fold$maxent[te_pa==0]) else NA_real_,
-      auc_brt    = if (!is.null(preds_fold$brt))
-        compute_auc(preds_fold$brt[te_pa==1],    preds_fold$brt[te_pa==0])    else NA_real_,
-      auc_rf     = if (!is.null(preds_fold$rf))
-        compute_auc(preds_fold$rf[te_pa==1],     preds_fold$rf[te_pa==0])     else NA_real_,
-      auc_ensemble = compute_auc(p1, p0),
-      tss_ensemble = compute_tss(p1, p0)
-    )
-  } else {
-    log_warn("No models succeeded in fold %d.", fold_i)
-    cv_results[[fold_i]] <- data.frame(fold = fold_i, n_train = nrow(tr), n_test = nrow(te),
-      auc_maxent = NA, auc_brt = NA, auc_rf = NA, auc_ensemble = NA, tss_ensemble = NA)
-  }
+  if (length(preds) > 0) fold_preds[[i]] <- do.call(cbind, preds)
 }
 
-cv_df <- do.call(rbind, cv_results)
+metric <- if (ensemble_method == "weighted_mean_TSS") "tss" else "auc"
+weights_from <- function(folds) {
+  m <- colMeans(algo_score[folds, , metric, drop = FALSE], na.rm = TRUE)
+  m <- setNames(as.numeric(m), algorithms)
+  m[is.nan(m)] <- 0
+  if (ensemble_method == "mean" || sum(m) == 0) m[] <- as.numeric(m > 0 | sum(m) == 0)
+  m / sum(m)
+}
+
+# The weights used to score a fold come from the other folds, so the test data
+# never help to choose the ensemble that they evaluate.
+held_out <- list()
+cv_df <- do.call(rbind, lapply(seq_len(cv_k), function(i) {
+  te_pa <- train_df$pa[folds_list[[i]]$test]
+  auc <- tss <- NA_real_
+  if (!is.null(fold_preds[[i]])) {
+    w <- weights_from(setdiff(seq_len(cv_k), i))
+    if (sum(w[colnames(fold_preds[[i]])]) == 0) w[] <- 1
+    ens <- combine_predictions(fold_preds[[i]], w)
+    held_out[[i]] <<- data.frame(fold = i, observed = te_pa, predicted = ens)
+    auc <- compute_auc(ens[te_pa == 1], ens[te_pa == 0])
+    tss <- unname(max_tss(ens[te_pa == 1], ens[te_pa == 0])["tss"])
+  }
+  score <- function(a) if (a %in% algorithms) algo_score[i, a, "auc"] else NA_real_
+  data.frame(fold = i, n_train = length(folds_list[[i]]$train), n_test = length(te_pa),
+             auc_maxent = score("maxent"), auc_brt = score("brt"), auc_rf = score("rf"),
+             auc_ensemble = auc, tss_ensemble = tss)
+}))
 write.csv(cv_df, file.path(output_dir, "cv_performance.csv"), row.names = FALSE)
 log_info("Written: cv_performance.csv")
+# Input for validate_sdm (skill model-validation-and-uncertainty)
+write.csv(do.call(rbind, held_out), file.path(output_dir, "cv_predictions.csv"), row.names = FALSE)
+log_info("Written: cv_predictions.csv")
+
+if (all(is.na(cv_df$auc_ensemble))) {
+  log_error("No algorithm could be evaluated in any fold.\nProbable cause: too few presences per fold, or all folds hold a single class.\nCheck: cv_folds in params.yaml and the warnings above.\nPrevious skill: species-distribution-modeling")
+  stop("Cross-validation produced no valid AUC.")
+}
 log_info("CV AUC mean: %.3f (SD: %.3f) | TSS mean: %.3f (SD: %.3f)",
          mean(cv_df$auc_ensemble, na.rm = TRUE), sd(cv_df$auc_ensemble, na.rm = TRUE),
          mean(cv_df$tss_ensemble, na.rm = TRUE), sd(cv_df$tss_ensemble, na.rm = TRUE))
 
-# ── Compute AUC-based ensemble weights from CV results ────────────────────────
-algo_aucs <- c(
-  maxent = mean(cv_df$auc_maxent, na.rm = TRUE),
-  brt    = mean(cv_df$auc_brt,    na.rm = TRUE),
-  rf     = mean(cv_df$auc_rf,     na.rm = TRUE)
-)
-algo_aucs <- algo_aucs[!is.na(algo_aucs)]
-if (length(algo_aucs) > 0 && sum(algo_aucs) > 0) {
-  auc_weights <- algo_aucs / sum(algo_aucs)
-} else {
-  log_error("No algorithm could be evaluated in any fold.\nProbable cause: too few presences per fold, or all folds hold a single class.\nCheck: cv_folds in params.yaml and the warnings above.\nPrevious skill: species-distribution-modeling")
-  stop("Cross-validation produced no valid AUC.")
-}
-log_decision("ensemble_weighting", "AUC-weighted",
-             "Weights proportional to mean CV AUC per algorithm — avoids mixing incompatible output scales equally")
-log_info("Ensemble weights: %s",
-         paste(sprintf("%s=%.3f", names(auc_weights), auc_weights), collapse = ", "))
-
 auc_mean <- mean(cv_df$auc_ensemble, na.rm = TRUE)
 auc_min  <- p$decision_points$auc_min_acceptable %||% 0.7
-if (!is.na(auc_mean) && auc_mean < auc_min) {
+if (auc_mean < auc_min) {
   log_warn(
     "Ensemble AUC (%.3f) is below the minimum acceptable threshold (%.2f).\nConsider: revising predictors, expanding calibration area, or reviewing occurrence data quality.",
     auc_mean, auc_min
@@ -402,137 +405,101 @@ if (!is.na(auc_mean) && auc_mean < auc_min) {
 log_step(9, "Fit final models on full training data")
 
 final_models <- list()
-
-if (any(c("maxent", "maxnet") %in% algorithms)) {
-  log_info("Fitting final MaxEnt (RM=%.1f, FC=%s)...", maxnet_rm, maxnet_fc)
-  final_models$maxent <- tryCatch(
-    maxnet::maxnet(p = train_df$pa, data = train_df[, -1, drop = FALSE],
-                   regmult = maxnet_rm,
-                   f = maxnet::maxnet.formula(train_df$pa, train_df[, -1, drop = FALSE],
-                                              classes = tolower(maxnet_fc))),
-    error = function(e) {
-      log_error("Final MaxEnt fit failed: %s\nProbable cause: insufficient presence records or predictor collinearity.\nPrevious skill: species-distribution-modeling", conditionMessage(e))
-      NULL
-    }
-  )
+for (a in algorithms) {
+  final_models[[a]] <- tryCatch(fit_algo(a, train_df), error = function(e) {
+    log_error("Final %s fit failed: %s\nProbable cause: insufficient presence records or predictor collinearity.\nPrevious skill: species-distribution-modeling",
+              a, conditionMessage(e)); NULL
+  })
 }
-
-if (any(c("brt", "gbm") %in% algorithms)) {
-  log_info("Fitting final BRT (n_trees=%d, lr=%.4f, depth=%d)...", brt_trees, brt_lr, brt_depth)
-  final_models$brt <- tryCatch(
-    gbm::gbm(pa ~ ., data = train_df, distribution = "bernoulli",
-              n.trees = brt_trees, interaction.depth = brt_depth,
-              shrinkage = brt_lr, bag.fraction = 0.75, verbose = FALSE),
-    error = function(e) {
-      log_error("Final BRT fit failed: %s\nPrevious skill: species-distribution-modeling",
-                conditionMessage(e)); NULL
-    }
-  )
-}
-
-if (any(c("rf", "randomforest", "random_forest") %in% algorithms)) {
-  log_info("Fitting final RF (ntree=%d)...", rf_ntree)
-  rf_full <- train_df; rf_full$pa <- as.factor(rf_full$pa)
-  final_models$rf <- tryCatch(
-    randomForest::randomForest(pa ~ ., data = rf_full, ntree = rf_ntree, importance = TRUE),
-    error = function(e) {
-      log_error("Final RF fit failed: %s\nPrevious skill: species-distribution-modeling",
-                conditionMessage(e)); NULL
-    }
-  )
-}
-
-active_algos <- names(Filter(Negate(is.null), final_models))
+active_algos <- names(final_models)
 if (length(active_algos) == 0) {
   log_error("All final model fits failed.\nProbable cause: package installation issues or data format errors.\nPrevious skill: species-distribution-modeling")
   stop("No models fitted successfully.")
 }
 log_info("Final models fitted: %s", paste(active_algos, collapse = ", "))
 
-saveRDS(list(models = final_models, auc_weights = auc_weights),
-        file.path(output_dir, "ensemble_models.rds"))
-log_info("Written: ensemble_models.rds (with AUC weights)")
+ens_weights <- weights_from(seq_len(cv_k))[active_algos]
+if (sum(ens_weights) == 0) ens_weights[] <- 1
+ens_weights <- ens_weights / sum(ens_weights)
+weights_txt <- paste(sprintf("%s = %.3f", names(ens_weights), ens_weights), collapse = ", ")
+ens_label   <- switch(ensemble_method,
+  weighted_mean_AUC = "mean weighted by cross-validated AUC",
+  weighted_mean_TSS = "mean weighted by cross-validated TSS",
+  mean = "unweighted mean")
+log_decision("ensemble_method", ens_label, weights_txt)
 
 # ── 10. Predict over study area ───────────────────────────────────────────────
 log_step(10, "Predict ensemble suitability over study area raster")
-
-predict_raster <- function(model, stk, algo) {
-  tryCatch({
-    switch(algo,
-      maxent = terra::predict(stk, model, type = "cloglog", na.rm = TRUE),
-      brt    = terra::predict(stk, model, n.trees = brt_trees, type = "response", na.rm = TRUE),
-      rf     = terra::predict(stk, model, type = "prob", index = 2L, na.rm = TRUE)
-    )
-  }, error = function(e) {
-    log_warn("Raster prediction failed for %s: %s", algo, conditionMessage(e)); NULL
-  })
-}
-
-pred_rasters <- Filter(Negate(is.null),
-  setNames(lapply(active_algos, function(a) predict_raster(final_models[[a]], stack_sel, a)),
-           active_algos))
-
-if (length(pred_rasters) == 0) {
-  log_error("All raster predictions failed.\nProbable cause: terra::predict incompatibility with model object type.\nPrevious skill: species-distribution-modeling")
-  stop("No valid raster predictions produced.")
-}
-
-pred_stack <- terra::rast(pred_rasters)
-w_raster   <- auc_weights[names(pred_rasters)]
-w_raster   <- w_raster / sum(w_raster)  # re-normalise in case an algo failed
-ens_mean   <- terra::app(pred_stack, fun = function(x) weighted.mean(x, w_raster, na.rm = TRUE))
-ens_sd     <- if (terra::nlyr(pred_stack) > 1)
-                terra::app(pred_stack, sd, na.rm = TRUE) else
-                ens_mean * 0
-
+pred <- tryCatch(predict_ensemble_raster(final_models, ens_weights, stack_sel), error = function(e) {
+  log_error("Raster prediction failed: %s\nPrevious skill: species-distribution-modeling", conditionMessage(e))
+  stop(e)
+})
+ens_mean <- pred$mean; ens_sd <- pred$sd
 terra::writeRaster(ens_mean, file.path(output_dir, "suitability_current.tif"), overwrite = TRUE)
 terra::writeRaster(ens_sd,   file.path(output_dir, "ensemble_sd.tif"),         overwrite = TRUE)
 log_info("Written: suitability_current.tif")
 log_info("Written: ensemble_sd.tif")
 
 # ── 11. Threshold and binary map ──────────────────────────────────────────────
-log_step(11, "Apply P10 threshold and create binary suitability map")
-log_decision("threshold_method", "P10",
-             "10th percentile of suitability at presence locations — conservative and widely used in SDM")
+log_step(11, "Apply threshold and create binary suitability map")
+threshold_text <- c(
+  P10    = "10th percentile of suitability at training presences",
+  MTP    = "lowest suitability at a training presence",
+  MaxTSS = "maximum TSS at training points; background is not true absence, so read it with care")
 
-occ_suit <- terra::extract(ens_mean, as.matrix(occ_pts_df))[, 1]
-occ_suit <- occ_suit[!is.na(occ_suit)]
+train_suit <- predict_ensemble(final_models, ens_weights, train_df[, -1, drop = FALSE])
+threshold_values <- presence_thresholds(train_suit[train_df$pa == 1], train_suit[train_df$pa == 0])
+threshold <- unname(threshold_values[threshold_method])
+log_decision("threshold_method", threshold_method, threshold_text[[threshold_method]])
+log_info("All thresholds: %s", paste(sprintf("%s = %.4f", names(threshold_values), threshold_values), collapse = ", "))
 
-p10_threshold <- if (length(occ_suit) >= 5) {
-  quantile(occ_suit, 0.10, na.rm = TRUE)
-} else {
-  log_warn("Too few valid suitability values at occurrence locations (%d). Using 0.5 as fallback.", length(occ_suit))
-  0.5
-}
+# Everything that a later projection needs: weights, thresholds and training data (for MESS)
+saveRDS(list(models = final_models, auc_weights = ens_weights, ensemble_method = ensemble_method,
+             threshold_values = threshold_values, threshold_method = threshold_method,
+             training_data = train_df[, -1, drop = FALSE], predictors = selected_preds),
+        file.path(output_dir, "ensemble_models.rds"))
+log_info("Written: ensemble_models.rds")
 
-log_info("P10 threshold: %.4f", p10_threshold)
-
-binary_map <- terra::ifel(ens_mean >= p10_threshold, 1L, 0L)
+binary_map <- terra::ifel(ens_mean >= threshold, 1L, 0L)
 terra::writeRaster(binary_map, file.path(output_dir, "suitability_binary.tif"),
                    overwrite = TRUE, datatype = "INT1U")
 log_info("Written: suitability_binary.tif")
 
-# Suitable area
-cell_res_deg  <- mean(terra::res(ens_mean))
-cell_area_km2 <- (cell_res_deg * 111.32)^2
-suit_cells    <- sum(terra::values(binary_map) == 1L, na.rm = TRUE)
-total_cells   <- sum(!is.na(terra::values(binary_map)))
-suitable_km2  <- suit_cells   * cell_area_km2
-total_km2     <- total_cells  * cell_area_km2
-pct_suitable  <- 100 * suit_cells / total_cells
-mean_suit     <- mean(terra::values(ens_mean), na.rm = TRUE)
+area <- suitable_area(ens_mean, binary_map)
+suitable_km2 <- area$suitable_km2
+pct_suitable <- area$pct
+mean_suit    <- terra::global(ens_mean, "mean", na.rm = TRUE)[1, 1]
 
 summary_df <- data.frame(
   scenario          = "current",
-  threshold_method  = "P10",
-  threshold_value   = round(p10_threshold, 4),
-  total_area_km2    = round(total_km2,    1),
+  threshold_method  = threshold_method,
+  threshold_value   = round(threshold, 4),
+  total_area_km2    = round(area$total_km2, 1),
   suitable_area_km2 = round(suitable_km2, 1),
   pct_suitable      = round(pct_suitable, 2),
   mean_suitability  = round(mean_suit,    4)
 )
 write.csv(summary_df, file.path(output_dir, "prediction_summary.csv"), row.names = FALSE)
 log_info("Written: prediction_summary.csv")
+
+seed_of <- function(k) p$random_seeds[[k]] %||% p$random_seeds$global %||% 42
+write_run_metadata(output_dir, "run_ensemble_sdm.R",
+  inputs = list(params = params_f, occurrences = occ_path, background = bg_path, predictors_stack = pred_tif,
+                selected_predictors = if (file.exists(sel_pred_f)) sel_pred_f),
+  parameters = list(
+    presences = nrow(occ_env), background = nrow(bg_env), predictors = selected_preds, points_crs = points_crs,
+    algorithms = active_algos, cv_method = cv_label, cv_folds = cv_k,
+    cv_block_size_km = if (cv_method == "spatial_block") size_km,
+    maxnet = if ("maxent" %in% active_algos) list(regularization_multiplier = maxnet_rm, feature_classes = maxnet_fc),
+    brt = if ("brt" %in% active_algos) list(n_trees = brt_trees, learning_rate = brt_lr, tree_complexity = brt_depth,
+                                            bag_fraction = brt_bag),
+    random_forest = if ("rf" %in% active_algos) list(n_trees = rf_ntree, min_node_size = rf_node),
+    ensemble_method = ensemble_method, ensemble_weights = as.list(ens_weights),
+    threshold_method = threshold_method, threshold = threshold,
+    seeds = list(global = seed_of("global"), background_sampling = seed_of("background_sampling"),
+                 spatial_cv = seed_of("spatial_cv"))),
+  packages = c("terra", unname(c(maxent = "maxnet", brt = "gbm", rf = "randomForest")[active_algos]),
+               if (grepl("blockCV", cv_label)) "blockCV"))
 log_info("Suitable area: %.0f km2 (%.2f%% of study extent)", suitable_km2, pct_suitable)
 
 # ── 12. Variable importance ────────────────────────────────────────────────────
@@ -574,9 +541,7 @@ if (length(varimp_rows) > 0) {
 # ── 13. Response curves (partial dependence) ───────────────────────────────────
 log_step(13, "Generate response curves (partial dependence)")
 
-ref_model <- final_models$maxent %||% final_models$rf
-
-if (!is.null(ref_model)) {
+{
   log_info("Generating partial dependence curves for %d predictors...", length(selected_preds))
   ref_row <- as.data.frame(lapply(train_df[, -1, drop = FALSE], median, na.rm = TRUE))
   n_seq   <- 100
@@ -586,25 +551,20 @@ if (!is.null(ref_model)) {
     x_seq   <- seq(x_range[1], x_range[2], length.out = n_seq)
     tmp     <- ref_row[rep(1L, n_seq), , drop = FALSE]
     tmp[[pred_nm]] <- x_seq
-    suit <- tryCatch({
-      if (!is.null(final_models$maxent))
-        as.numeric(predict(final_models$maxent, tmp, type = "cloglog"))
-      else
-        as.numeric(predict(final_models$rf, tmp, type = "prob")[, "1"])
-    }, error = function(e) rep(NA_real_, n_seq))
+    suit <- predict_ensemble(final_models, ens_weights, tmp)
     data.frame(predictor = pred_nm, x = x_seq, suitability = suit)
   }))
 
   n_cols  <- min(3L, length(selected_preds))
   rc_plot <- ggplot(plot_df, aes(x = x, y = suitability)) +
     geom_line(colour = "#2166AC", linewidth = 0.8) +
-    geom_hline(yintercept = p10_threshold, linetype = "dashed",
+    geom_hline(yintercept = threshold, linetype = "dashed",
                colour = "firebrick", linewidth = 0.4) +
     facet_wrap(~predictor, scales = "free_x", ncol = n_cols) +
     labs(
       title    = "Response Curves — Ensemble SDM (partial dependence)",
-      subtitle = sprintf("Red dashed line = P10 threshold (%.3f) | Other predictors at median",
-                         p10_threshold),
+      subtitle = sprintf("Red dashed line = %s threshold (%.3f) | Other predictors at median",
+                         threshold_method, threshold),
       x = "Predictor value",
       y = "Ensemble suitability (0-1)"
     ) +
@@ -618,8 +578,6 @@ if (!is.null(ref_model)) {
                   height = 4 * ceiling(length(selected_preds) / n_cols),
                   dpi = 150, limitsize = FALSE)
   log_info("Written: %s", rc_path)
-} else {
-  log_warn("Response curves skipped: no MaxEnt or RF model available.")
 }
 
 # ── 14. SDM markdown report ────────────────────────────────────────────────────
@@ -653,7 +611,9 @@ report_lines <- c(
   "",
   "---",
   "",
-  "## Model Performance (Spatial Block CV)",
+  "## Model Performance",
+  "",
+  sprintf("Evaluated with %s.", cv_label),
   "",
   "| Metric | Ensemble |",
   "|--------|----------|",
@@ -685,8 +645,8 @@ report_lines <- c(
   "",
   "| Metric | Value |",
   "|--------|-------|",
-  "| Threshold method | P10 |",
-  sprintf("| Threshold value | %.4f |",    p10_threshold),
+  sprintf("| Threshold method | %s |", threshold_method),
+  sprintf("| Threshold value | %.4f |",    threshold),
   sprintf("| Suitable area | %.0f km² |",  suitable_km2),
   sprintf("| %% of study area | %.2f%% |", pct_suitable),
   sprintf("| Mean suitability | %.4f |",   mean_suit),
@@ -698,22 +658,23 @@ report_lines <- c(
   "| File | Description |",
   "|------|-------------|",
   "| `suitability_current.tif` | Ensemble mean suitability (0–1) |",
-  "| `suitability_binary.tif` | Binary suitable/unsuitable (P10 threshold) |",
+  sprintf("| `suitability_binary.tif` | Binary suitable/unsuitable (%s threshold) |", threshold_method),
   "| `ensemble_sd.tif` | Uncertainty across algorithms (standard deviation) |",
   "| `variable_importance.csv` | Permutation importance (RF) + relative influence (BRT) |",
   "| `response_curves.png` | Partial dependence response curves |",
   "| `cv_performance.csv` | AUC and TSS per cross-validation fold |",
+  "| `cv_predictions.csv` | Ensemble predictions for the points left out of each fold |",
   "| `prediction_summary.csv` | Suitable area statistics |",
-  "| `ensemble_models.rds` | Fitted model objects with AUC weights for downstream projection |",
+  "| `ensemble_models.rds` | Fitted model objects with weights, thresholds and training data for projection |",
   "",
   "---",
   "",
   "## Methods",
   "",
   sprintf("- **Algorithms:** %s", paste(active_algos, collapse = ", ")),
-  "- **Ensemble:** arithmetic mean of per-algorithm suitability predictions",
-  "- **Cross-validation:** spatial block CV (blockCV::cv_spatial; Valavi et al. 2019)",
-  "- **Threshold:** P10 (10th percentile of ensemble suitability at presence locations)",
+  sprintf("- **Ensemble:** %s (%s)", ens_label, weights_txt),
+  sprintf("- **Cross-validation:** %s", cv_label),
+  sprintf("- **Threshold:** %s (%s)", threshold_method, threshold_text[[threshold_method]]),
   "- **Variable importance:** permutation importance (RF), relative influence (BRT)",
   "- **Response curves:** partial dependence (all other predictors fixed at median)"
 )
@@ -732,6 +693,6 @@ log_info("CV AUC        : %.3f +/- %.3f",
 log_info("CV TSS        : %.3f +/- %.3f",
          mean(cv_df$tss_ensemble, na.rm = TRUE), sd(cv_df$tss_ensemble, na.rm = TRUE))
 log_info("Suitable area : %.0f km2 (%.2f%% of extent)", suitable_km2, pct_suitable)
-log_info("P10 threshold : %.4f", p10_threshold)
+log_info("Threshold     : %.4f (%s)", threshold, threshold_method)
 log_info("Output dir    : %s",   output_dir)
 log_info("=====================================================")
