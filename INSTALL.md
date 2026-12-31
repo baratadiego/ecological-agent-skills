@@ -21,7 +21,7 @@
 pip install -r requirements.txt
 ```
 
-**Requirements:** Python 3.11+. System libraries GDAL, GEOS, and PROJ must be installed separately on Linux/macOS. On Windows, binary wheels from PyPI usually work without system libs.
+**Requirements:** Python 3.11 to 3.13. System libraries GDAL, GEOS, and PROJ must be installed separately on Linux/macOS. On Windows, binary wheels from PyPI usually work without system libs.
 
 Check system deps:
 ```bash
@@ -82,10 +82,8 @@ Without credentials, the script falls back to `occ.search` (no DOI, max ~100,000
 
 | Python | Status |
 |--------|--------|
-| 3.11 | Recommended — all packages available |
-| 3.12 | Supported — most packages available |
-| 3.13 | Untested |
-| 3.14 | Not recommended — `elapid` (MaxEnt) fails to build; `pygbif` has API bugs |
+| 3.11 – 3.13 | Supported — full install and test suite pass |
+| 3.14+ | Not supported yet — `fiona` has no pip wheel; the test suite crashes on 3.15 |
 
 ---
 

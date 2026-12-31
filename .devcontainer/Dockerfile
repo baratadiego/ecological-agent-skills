@@ -2,14 +2,14 @@
 # Full R + Python geospatial environment
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-FROM rocker/geospatial:4.4
+FROM rocker/geospatial:4
 
 LABEL maintainer="Francisco Diego Barros Barata"
-LABEL description="ecological-agent-skills: R 4.4 + Python 3.11 + geospatial stack"
+LABEL description="ecological-agent-skills: R 4+ + Python 3.11+ + geospatial stack"
 
 # ── System dependencies ──────────────────────────────────────────────────────
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    python3.11 python3.11-venv python3-pip python3.11-dev \
+    python3 python3-venv python3-pip python3-dev \
     libgdal-dev libgeos-dev libproj-dev libudunits2-dev \
     libsndfile1 libsndfile1-dev ffmpeg \
     git curl jq nodejs npm \
@@ -17,7 +17,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # ── Python virtual environment ───────────────────────────────────────────────
 ENV VIRTUAL_ENV=/opt/venv
-RUN python3.11 -m venv $VIRTUAL_ENV
+RUN python3 -m venv $VIRTUAL_ENV
 ENV PATH="$VIRTUAL_ENV/bin:$PATH"
 
 # ── Python dependencies ──────────────────────────────────────────────────────

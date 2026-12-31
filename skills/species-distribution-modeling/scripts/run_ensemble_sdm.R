@@ -142,8 +142,9 @@ bg_pts_df  <- bg_df[, c(bg_lon, bg_lat)]
 names(occ_pts_df) <- c("x", "y")
 names(bg_pts_df)  <- c("x", "y")
 
-occ_env <- as.data.frame(terra::extract(stack_sel, as.matrix(occ_pts_df)))[, -1, drop = FALSE]
-bg_env  <- as.data.frame(terra::extract(stack_sel, as.matrix(bg_pts_df)))[,  -1, drop = FALSE]
+# With a coordinate matrix terra::extract() returns no ID column, so select by name.
+occ_env <- as.data.frame(terra::extract(stack_sel, as.matrix(occ_pts_df)))[, selected_preds, drop = FALSE]
+bg_env  <- as.data.frame(terra::extract(stack_sel, as.matrix(bg_pts_df)))[,  selected_preds, drop = FALSE]
 
 occ_ok  <- complete.cases(occ_env)
 bg_ok   <- complete.cases(bg_env)
@@ -225,7 +226,14 @@ maxnet_fc <- p$hyperparameters$maxnet$feature_classes %||% "LQH"
 brt_lr    <- p$hyperparameters$brt$learning_rate    %||% 0.01
 brt_trees <- p$hyperparameters$brt$n_trees          %||% 500
 brt_depth <- p$hyperparameters$brt$tree_complexity  %||% 3
-rf_ntree  <- p$hyperparameters$rf$n_trees           %||% 500
+rf_ntree  <- p$hyperparameters$rf$n_trees %||% p$hyperparameters$random_forest$n_trees %||% 500
+
+# params.yaml may list several candidate values; this script does not tune, so it
+# uses the first BRT value (as sdm_pipeline.py does) and the first feature class.
+brt_lr    <- brt_lr[[1]]
+brt_trees <- brt_trees[[1]]
+brt_depth <- brt_depth[[1]]
+maxnet_fc <- maxnet_fc[[1]]
 
 log_decision("maxnet_rm",  maxnet_rm,  "regularization multiplier; use tuned value from tune_maxnet.R when available")
 log_decision("maxnet_fc",  maxnet_fc,  "feature class combination for MaxEnt")
@@ -302,7 +310,7 @@ for (fold_i in seq_len(cv_k)) {
   }
 
   # Random Forest
-  if (any(c("rf", "randomforest") %in% algorithms)) {
+  if (any(c("rf", "randomforest", "random_forest") %in% algorithms)) {
     rf_tr <- tr; rf_tr$pa <- as.factor(rf_tr$pa)
     rf <- tryCatch(
       randomForest::randomForest(pa ~ ., data = rf_tr, ntree = rf_ntree),
@@ -419,7 +427,7 @@ if (any(c("brt", "gbm") %in% algorithms)) {
   )
 }
 
-if (any(c("rf", "randomforest") %in% algorithms)) {
+if (any(c("rf", "randomforest", "random_forest") %in% algorithms)) {
   log_info("Fitting final RF (ntree=%d)...", rf_ntree)
   rf_full <- train_df; rf_full$pa <- as.factor(rf_full$pa)
   final_models$rf <- tryCatch(
@@ -484,7 +492,7 @@ log_step(11, "Apply P10 threshold and create binary suitability map")
 log_decision("threshold_method", "P10",
              "10th percentile of suitability at presence locations — conservative and widely used in SDM")
 
-occ_suit <- terra::extract(ens_mean, as.matrix(occ_pts_df))[, 2]
+occ_suit <- terra::extract(ens_mean, as.matrix(occ_pts_df))[, 1]
 occ_suit <- occ_suit[!is.na(occ_suit)]
 
 p10_threshold <- if (length(occ_suit) >= 5) {

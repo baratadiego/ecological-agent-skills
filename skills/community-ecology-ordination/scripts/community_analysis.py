@@ -196,8 +196,8 @@ def main():
                 for grp in scores["group"].unique():
                     sub = scores[scores["group"] == grp]
                     ax.scatter(sub["PC1"], sub["PC2"], label=grp, s=50, alpha=0.8)
-                ax.set_xlabel(f"PC1 ({pc.proportion_explained[0]*100:.1f}%)")
-                ax.set_ylabel(f"PC2 ({pc.proportion_explained[1]*100:.1f}%)")
+                ax.set_xlabel(f"PC1 ({pc.proportion_explained.iloc[0]*100:.1f}%)")
+                ax.set_ylabel(f"PC2 ({pc.proportion_explained.iloc[1]*100:.1f}%)")
                 ax.set_title("PCoA (Bray-Curtis)")
                 ax.legend(); plt.tight_layout()
                 plt.savefig(output_dir / "pcoa_plot.png", dpi=150)

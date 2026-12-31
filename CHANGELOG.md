@@ -6,7 +6,7 @@ Format: [version] — date — description
 ## [Unreleased] — Post-3.2.1 quality pass
 
 Follow-ups on the v3.2.1 post-release analysis plan. No skill API changes;
-**two scripts now give different numbers**: patch importance (dIIC/dPC) in
+**some scripts now give different numbers**: `run_ensemble_sdm.R`, patch importance (dIIC/dPC) in
 `landscape-connectivity`, and `glm_pipeline.py` with a 0/1 response.
 
 ### Added — Infrastructure
@@ -21,10 +21,14 @@ Follow-ups on the v3.2.1 post-release analysis plan. No skill API changes;
 - **`docs/theoretical-foundations.md` §11** — Rank-transformation as an opt-in complement to the AUC-weighted ensemble (references: Marmion 2009, Crimmins 2013, Hao 2019). Current default behavior is unchanged; implementation sketch provided for users who need discrimination-only aggregation.
 - **`CLAUDE.md`** — Documented `make verify-env` as the recommended first step, the `LC_ALL=C.UTF-8` caveat for Git Bash on Windows, Python 3.14 skbio/biom limitation, and the fact that regression fixtures are synthetic.
 
-### Changed — Version wording
-- **`INSTALL.md`, `whittaker_biome_sdm_example.md`** — Requirements now read "R 4+" and "Python 3.11+" instead of exact versions. The environment files, lockfile and CI keep their pins.
+### Changed — Versions
+- **`requirements.txt`, `environment.yaml`, `environment-python.yaml`, CI, devcontainer** — Only minimum versions are required now (R 4+, i.e. 4.1 or newer; Python 3.11 to 3.13). `renv.lock` still records exact versions, as a lockfile must.
 
 ### Fixed
+- **`run_ensemble_sdm.R`** — Silently dropped the first predictor before fitting, then stopped at the threshold step. It also ignored `random_forest` and failed on the lists used in the parameter template. Do not use results from earlier versions.
+- **`environment.yaml`, `environment-python.yaml`** — Were invalid YAML and asked for packages that conda-forge does not have (`soundfile`, `r-geodata`), so conda could not create either environment.
+- **`validate_sdm.py`, `compute_acoustic_indices.py`, `community_analysis.py`** — Work with NumPy 2 and pandas 3.
+- **`README.md`, `bin/install.mjs`** — Correct environment name in `conda activate`, and correct workflow and script counts.
 - **`connectivity_analysis.py`, `connectivity_metrics.R`** — dIIC and dPC divided by the area left after removing each patch, so values were wrong and could be negative. Both now keep the landscape area fixed. Recompute any patch ranking made with earlier versions.
 - **`connectivity_metrics.R`** — Stopped with an error on current `igraph` (`weighted = FALSE`, `algorithm = "bfs"`).
 - **`glm_pipeline.py`** — Added `--predictors a,b,c`; a 0/1 response now uses a Binomial family. It exits 1 when no model with predictors can be fitted, instead of reporting the null model as a success.

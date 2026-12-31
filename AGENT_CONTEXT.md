@@ -182,12 +182,10 @@ Do not default to WorldClim unless the user explicitly requests it or CHELSA is 
 
 | Python | Status for this repository |
 |--------|---------------------------|
-| 3.11 | Recommended — all packages build correctly |
-| 3.12 | Supported — most packages available |
-| 3.13 | Untested |
-| 3.14 | Not recommended — `elapid` (MaxEnt) fails to build; `pygbif` has API bugs |
+| 3.11 – 3.13 | Supported — full install and test suite pass |
+| 3.14+ | Not supported yet — `fiona` has no pip wheel; the test suite crashes on 3.15 |
 
-If `elapid` is unavailable (Python 3.12+), `sdm_pipeline.py` automatically falls back to an
+If `elapid` is unavailable, `sdm_pipeline.py` automatically falls back to an
 RF + BRT ensemble without MaxEnt. This is logged as a DECISION entry.
 
 If `pygbif` raises a `TypeError` on `Session.request()` (Python 3.14), `download_from_gbif.py`

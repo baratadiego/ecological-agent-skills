@@ -139,14 +139,14 @@ function main() {
     }
 
     console.log("\nInstalled successfully!\n");
-    console.log(`  17 skills, 13 workflows, 58 scripts\n`);
+    console.log(`  17 skills, 14 workflows, 66 scripts\n`);
     console.log(`Next steps:`);
     console.log(`  ${postInstall}\n`);
     console.log(
       `Environment setup (optional, for running R/Python scripts):`
     );
     console.log(`  conda env create -f ${join(targetPath, "environment.yaml")}`);
-    console.log(`  conda activate eco-skills\n`);
+    console.log(`  conda activate ecological-agent-skills\n`);
   } catch (err) {
     console.error("Installation failed:", err.message);
     process.exit(1);
