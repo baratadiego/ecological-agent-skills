@@ -1,5 +1,7 @@
 # Worked Example: Reef Fish Community — Indo-Pacific Coral Reefs
 
+> **Unverified numbers.** The data and model outputs behind the figures below are not archived in this repository, so they cannot be verified. Treat them as illustrations of the workflow and the output format: do not cite them or use them as reference values.
+
 **Workflow:** analyze-community-structure
 **System:** Reef fish assemblages, Indo-Pacific coral reefs (Great Barrier Reef to Coral Triangle)
 **Sites:** 3,214 transects across 8 countries (Australia, Indonesia, Philippines, Papua New Guinea, Fiji, Solomon Islands, Malaysia, Timor-Leste)

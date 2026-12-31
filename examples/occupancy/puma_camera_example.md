@@ -1,5 +1,7 @@
 # Worked Example: Puma Occupancy from Camera Traps
 
+> **Unverified numbers.** The data and model outputs behind the figures below are not archived in this repository, so they cannot be verified. Treat them as illustrations of the workflow and the output format: do not cite them or use them as reference values.
+
 **Workflow:** run-occupancy-analysis  
 **Species:** Puma concolor  
 **Method:** Single-season occupancy (unmarked)  

@@ -135,7 +135,7 @@ If you prefer to clone manually, here's how to wire it up for each tool:
 ```bash
 # Python + R environment via conda
 conda env create -f environment.yaml
-conda activate eco-skills
+conda activate ecological-agent-skills
 
 # R packages via renv (inside R session)
 renv::restore()

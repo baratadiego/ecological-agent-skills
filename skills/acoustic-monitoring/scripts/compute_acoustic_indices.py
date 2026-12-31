@@ -131,7 +131,7 @@ def compute_bi(y: np.ndarray, sr: int, n_fft: int = 1024, hop: int = 512,
     mean_spec = np.mean(S_bio, axis=1)
     mean_db   = 20 * np.log10(mean_spec + np.finfo(float).eps)
     mean_db   = np.clip(mean_db - mean_db.min(), 0, None)
-    bi = float(np.trapz(mean_db))
+    bi = float(getattr(np, "trapezoid", getattr(np, "trapz", None))(mean_db))
     return bi
 
 

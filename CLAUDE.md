@@ -32,7 +32,8 @@ Read `AGENT_CONTEXT.md` before any task. All agent routing rules are there.
 - **Python 3.14**: `skbio` does not yet install (blocks `community_analysis.py`
   regression reference). `biom-format` wheels also missing — skip or use 3.11.
 - **GLM test fixture**: `tests/data/points_with_env.csv` exposes `pa`, not
-  `richness`. Use `pa` as the response when invoking `glm_pipeline.py` on it.
+  `richness`. Use `pa` as the response and pass `--predictors`
+  (e.g. `bio1,bio12,NDVI`) when invoking `glm_pipeline.py` on it.
 - **Regression fixtures**: `tests/data/rasters/{landcover,bio1,bio12}.tif`,
   `carbon_pools.csv`, `patches.csv`, `vital_rates.csv` are synthetic —
   do not reuse as scientific examples.

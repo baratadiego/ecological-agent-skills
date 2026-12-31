@@ -52,5 +52,5 @@ test_that("patch minimum size for analysis is enforced", {
   patch_areas <- c(250, 800, 1200, 500, 3000)
   min_area_ha <- 500
   valid_patches <- patch_areas[patch_areas >= min_area_ha]
-  expect_equal(length(valid_patches), 3L)
+  expect_equal(valid_patches, c(800, 1200, 500, 3000))  # the threshold itself is kept
 })

@@ -5,7 +5,9 @@
 Covers: connectivity_analysis.py
 """
 import pytest
+import importlib.util
 import math
+from pathlib import Path
 
 
 def test_iic_is_in_valid_range():
@@ -81,3 +83,45 @@ def test_landscape_summary_has_required_metrics():
     assert "IIC" in metrics
     assert "PC" in metrics
     assert "n_components" in metrics
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Tests that run the real script code
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _load_connectivity():
+    pytest.importorskip("networkx")
+    path = (Path(__file__).resolve().parents[2]
+            / "skills/landscape-connectivity/scripts/connectivity_analysis.py")
+    spec = importlib.util.spec_from_file_location("connectivity_analysis", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _importance(mod, patches, dmax=1000.0):
+    total = sum(p["area"] for p in patches)
+    graph = mod.build_graph(patches, dmax)
+    return {r["patch_id"]: r for r in mod.patch_importance(
+        patches, dmax, mod.compute_iic(graph, total), mod.compute_pc(graph, total), total)}
+
+
+def test_patch_importance_of_isolated_patches_matches_hand_calculation():
+    """Isolated patches: dI_k = a_k^2 / sum(a_i^2), with landscape area held constant."""
+    mod = _load_connectivity()
+    patches = [{"id": f"P{i}", "x": i * 1e6, "y": 0.0, "area": a}
+               for i, a in enumerate([10.0, 20.0, 30.0])]
+    result = _importance(mod, patches)
+    for i, area in enumerate([10.0, 20.0, 30.0]):
+        expected = 100 * area ** 2 / 1400.0
+        assert result[f"P{i}"]["dIIC_pct"] == pytest.approx(expected, abs=1e-3)
+        assert result[f"P{i}"]["dPC_pct"] == pytest.approx(expected, abs=1e-3)
+
+
+def test_patch_importance_is_never_negative_on_fixture():
+    """Removing a patch cannot increase connectivity of a fixed landscape."""
+    mod = _load_connectivity()
+    csv_path = Path(__file__).resolve().parents[1] / "data" / "patches.csv"
+    result = _importance(mod, mod.load_patches(csv_path, "area_ha"))
+    assert len(result) == 12
+    assert all(r["dIIC_pct"] >= 0 and r["dPC_pct"] >= 0 for r in result.values())

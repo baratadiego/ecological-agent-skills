@@ -169,7 +169,7 @@ apply_obis_qflags <- function(df) {
   bad_flags <- c("NO_COORD", "ZERO_COORD", "ON_LAND", "DEPTH_EXCEEDS_BATH")
   if (!"flags" %in% names(df)) return(df)
   keep <- !grepl(paste(bad_flags, collapse = "|"), df$flags, ignore.case = TRUE)
-  df[keep, ]
+  df[keep, , drop = FALSE]
 }
 
 test_that("NO_COORD flag removes record", {
@@ -219,12 +219,14 @@ test_that("source column for OBIS records is OBIS", {
 # 5. Script file existence checks
 # ─────────────────────────────────────────────────────────────────────────────
 
+# Works from the project root and from tests/r (where testthat runs)
+ROOT <- if (dir.exists("skills")) "." else file.path("..", "..")
 BASE_SCRIPTS <- file.path(
-  dirname(dirname(dirname(normalizePath(sys.frames()[[1]]$ofile, mustWork = FALSE)))),
+  ROOT,
   "skills", "ecological-data-foundation", "scripts"
 )
 GEO_BASE <- file.path(
-  dirname(dirname(dirname(normalizePath(sys.frames()[[1]]$ofile, mustWork = FALSE)))),
+  ROOT,
   "skills", "geoprocessing-for-ecology", "scripts"
 )
 
@@ -248,28 +250,29 @@ test_that("download_predictors.R exists", {
 })
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 6. Script header compliance (Usage: on line 1)
+# 6. Script header compliance (Usage: right after the licence header)
 # ─────────────────────────────────────────────────────────────────────────────
 
-check_usage_line1 <- function(script_path) {
-  line1 <- readLines(script_path, n = 1, warn = FALSE)
-  grepl("^# Usage:", line1)
+check_usage_first <- function(script_path) {
+  lines <- readLines(script_path, n = 10, warn = FALSE)
+  licence <- grepl("Copyright|SPDX-License-Identifier", lines) | !nzchar(lines)
+  grepl("^# Usage:", lines[!licence][1])
 }
 
-test_that("download_from_inat.R has Usage: on line 1", {
-  expect_true(check_usage_line1(file.path(BASE_SCRIPTS, "download_from_inat.R")))
+test_that("download_from_inat.R has Usage: first after the licence header", {
+  expect_true(check_usage_first(file.path(BASE_SCRIPTS, "download_from_inat.R")))
 })
-test_that("download_from_ebird.R has Usage: on line 1", {
-  expect_true(check_usage_line1(file.path(BASE_SCRIPTS, "download_from_ebird.R")))
+test_that("download_from_ebird.R has Usage: first after the licence header", {
+  expect_true(check_usage_first(file.path(BASE_SCRIPTS, "download_from_ebird.R")))
 })
-test_that("download_from_obis.R has Usage: on line 1", {
-  expect_true(check_usage_line1(file.path(BASE_SCRIPTS, "download_from_obis.R")))
+test_that("download_from_obis.R has Usage: first after the licence header", {
+  expect_true(check_usage_first(file.path(BASE_SCRIPTS, "download_from_obis.R")))
 })
-test_that("download_from_iucn.R has Usage: on line 1", {
-  expect_true(check_usage_line1(file.path(BASE_SCRIPTS, "download_from_iucn.R")))
+test_that("download_from_iucn.R has Usage: first after the licence header", {
+  expect_true(check_usage_first(file.path(BASE_SCRIPTS, "download_from_iucn.R")))
 })
-test_that("download_predictors.R has Usage: on line 1", {
-  expect_true(check_usage_line1(file.path(GEO_BASE, "download_predictors.R")))
+test_that("download_predictors.R has Usage: first after the licence header", {
+  expect_true(check_usage_first(file.path(GEO_BASE, "download_predictors.R")))
 })
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -324,11 +327,11 @@ test_that("download_predictors.R has log_step", {
 # ─────────────────────────────────────────────────────────────────────────────
 
 BASE_RES <- file.path(
-  dirname(dirname(dirname(normalizePath(sys.frames()[[1]]$ofile, mustWork = FALSE)))),
+  ROOT,
   "skills", "ecological-data-foundation", "resources"
 )
 GEO_RES <- file.path(
-  dirname(dirname(dirname(normalizePath(sys.frames()[[1]]$ofile, mustWork = FALSE)))),
+  ROOT,
   "skills", "geoprocessing-for-ecology", "resources"
 )
 

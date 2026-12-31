@@ -106,8 +106,8 @@ adj_binary <- (dist_mat < dmax_m) * 1
 diag(adj_binary) <- 0
 
 g_binary <- graph_from_adjacency_matrix(adj_binary, mode = "undirected",
-                                         weighted = FALSE)
-sp_hops <- distances(g_binary, algorithm = "bfs")
+                                         weighted = NULL)
+sp_hops <- distances(g_binary, algorithm = "unweighted")
 
 n_edges <- sum(adj_binary) / 2
 log_info("Grafo construido: %d nos, %d arestas (dmax = %g m)", n, n_edges, dmax_m)
@@ -119,7 +119,9 @@ log_step(4, "Computing IIC — Integral Index of Connectivity")
 # ── IIC (Integral Index of Connectivity) ────────────────────────────────────
 areas <- patches[[area_col]]
 
-compute_iic_internal <- function(areas_vec, sp_hops_mat) {
+# total_area is the fixed landscape area: it must not shrink when a patch is
+# removed, otherwise dIIC/dPC can become negative.
+compute_iic_internal <- function(areas_vec, sp_hops_mat, total_area) {
   n   <- length(areas_vec)
   num <- 0
   for (i in seq_len(n)) {
@@ -130,10 +132,10 @@ compute_iic_internal <- function(areas_vec, sp_hops_mat) {
       }
     }
   }
-  num / sum(areas_vec)^2
+  num / total_area^2
 }
 
-IIC_full <- compute_iic_internal(areas, sp_hops)
+IIC_full <- compute_iic_internal(areas, sp_hops, A)
 log_info("IIC (paisagem completa) = %.6f", IIC_full)
 
 log_step(5, "Computing dIIC per patch (leave-one-out)")
@@ -144,8 +146,8 @@ for (i in seq_len(n)) {
   areas_i  <- areas[-i]
   adj_i    <- adj_binary[-i, -i]
   g_i      <- graph_from_adjacency_matrix(adj_i, mode = "undirected")
-  sp_i     <- distances(g_i, algorithm = "bfs")
-  IIC_i    <- compute_iic_internal(areas_i, sp_i)
+  sp_i     <- distances(g_i, algorithm = "unweighted")
+  IIC_i    <- compute_iic_internal(areas_i, sp_i, A)
   dIIC_vec[i] <- (IIC_full - IIC_i) / IIC_full * 100
 }
 
@@ -182,7 +184,7 @@ for (i in seq_len(n)) {
                                            weighted = TRUE)
   sp_i     <- distances(g_i, algorithm = "dijkstra")
   pij_i    <- exp(-sp_i)
-  PC_i     <- sum(outer(areas_i, areas_i) * pij_i) / sum(areas_i)^2
+  PC_i     <- sum(outer(areas_i, areas_i) * pij_i) / A^2
   dPC_vec[i] <- (PC_full - PC_i) / PC_full * 100
 }
 

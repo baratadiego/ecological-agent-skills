@@ -173,4 +173,4 @@ Guides the agent through the complete species distribution / ecological niche mo
 - Follow the ODMAP (Overview of Data and Methods in Presence-Absence Modeling) reporting standard
 - Always mask predictions to the calibration area unless explicitly projecting to novel regions
 - Climate projections should use multiple GCMs and report uncertainty across models
-- Python 3.11 or 3.12 recommended; Python 3.14 may lack stable wheels for rasterio/fiona
+- Use Python 3.11 to 3.13; fiona has no pip wheel for 3.14+ yet

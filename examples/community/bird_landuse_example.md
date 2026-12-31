@@ -1,5 +1,7 @@
 # Worked Example: Bird Community Structure Across Land Uses
 
+> **Unverified numbers.** The data and model outputs behind the figures below are not archived in this repository, so they cannot be verified. Treat them as illustrations of the workflow and the output format: do not cite them or use them as reference values.
+
 **Workflow:** analyze-community-structure  
 **System:** Birds, Atlantic Forest  
 **Sites:** 90 sites across 3 land use types (30 each)  

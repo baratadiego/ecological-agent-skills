@@ -118,7 +118,7 @@ def main():
         fpr = np.cumsum(roc_data["observed"].values == 0) / n_neg
 
         # Trapezoidal AUC
-        auc = float(np.abs(np.trapz(tpr, fpr)))
+        auc = float(np.abs(getattr(np, "trapezoid", getattr(np, "trapz", None))(tpr, fpr)))
         logger.info("AUC-ROC: %.3f", auc)
 
         if auc < 0.7:

@@ -1,16 +1,19 @@
                  Generalized Linear Model Regression Results                  
 ==============================================================================
 Dep. Variable:                     pa   No. Observations:                  280
-Model:                            GLM   Df Residuals:                      279
-Model Family:        NegativeBinomial   Df Model:                            0
-Link Function:                    Log   Scale:                          1.0000
-Method:                          IRLS   Log-Likelihood:                -190.69
-Date:                Mon, 20 Apr 2026   Deviance:                       159.58
-Time:                        00:42:32   Pearson chi2:                     156.
-No. Iterations:                     4   Pseudo R-squ. (CS):              0.000
+Model:                            GLM   Df Residuals:                      276
+Model Family:                Binomial   Df Model:                            3
+Link Function:                  Logit   Scale:                          1.0000
+Method:                          IRLS   Log-Likelihood:                -101.22
+Date:                Thu, 31 Dec 2026   Deviance:                       202.44
+Time:                        04:54:39   Pearson chi2:                     220.
+No. Iterations:                     6   Pseudo R-squ. (CS):             0.3772
 Covariance Type:            nonrobust                                         
 ==============================================================================
                  coef    std err          z      P>|z|      [0.025      0.975]
 ------------------------------------------------------------------------------
-Intercept     -1.2528      0.127     -9.882      0.000      -1.501      -1.004
+Intercept    -19.6373      3.038     -6.464      0.000     -25.592     -13.683
+bio1           0.2487      0.088      2.840      0.005       0.077       0.420
+bio12          0.0038      0.001      5.509      0.000       0.002       0.005
+NDVI           9.2930      1.731      5.367      0.000       5.899      12.687
 ==============================================================================

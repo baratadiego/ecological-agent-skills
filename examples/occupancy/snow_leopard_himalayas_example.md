@@ -1,5 +1,7 @@
 # Worked Example: Snow Leopard Occupancy in the Central Himalayas
 
+> **Unverified numbers.** The data and model outputs behind the figures below are not archived in this repository, so they cannot be verified. Treat them as illustrations of the workflow and the output format: do not cite them or use them as reference values.
+
 **Workflow:** run-occupancy-analysis
 **Species:** Panthera uncia (snow leopard)
 **Study area:** Central Himalayas, Nepal/India border (Kanchenjunga-Makalu landscape)

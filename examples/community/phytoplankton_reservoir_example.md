@@ -1,5 +1,7 @@
 # Worked Example: Phytoplankton Community — Amazon Reservoirs
 
+> **Unverified numbers.** The data and model outputs behind the figures below are not archived in this repository, so they cannot be verified. Treat them as illustrations of the workflow and the output format: do not cite them or use them as reference values.
+
 **Workflow:** analyze-community-structure  
 **System:** Phytoplankton assemblages in hydroelectric reservoirs  
 **Sites:** 24 sampling stations across 3 reservoirs (Tucuruí, Balbina, Samuel)  

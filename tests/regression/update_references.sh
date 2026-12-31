@@ -161,6 +161,7 @@ run_and_save \
   "biostatistics-workbench" \
   "$TEST_DATA/points_with_env.csv" \
   "pa" \
+  "--predictors" "bio1,bio12,NDVI" \
   "__OUTPUT__"
 
 # --- community-ecology-ordination: community_analysis.py ---

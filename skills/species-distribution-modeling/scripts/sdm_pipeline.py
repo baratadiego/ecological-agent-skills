@@ -237,14 +237,13 @@ def main():
             "Input file not found: %s\n  Expected output of: ecological-data-foundation\n  Check that the previous step completed successfully.",
             e,
         )
-        logger.info("Scaffold loaded. Add data loading for your study.")
-        return
+        sys.exit(1)
     except Exception as e:
         logger.error(
-            "Could not load dados: %s\n  Scaffold loaded. Add data loading for your study.",
+            "Could not load input data: %s",
             e,
         )
-        return
+        sys.exit(1)
 
     log_step(3, "Run stratified cross-validation by fold")
     log_decision(

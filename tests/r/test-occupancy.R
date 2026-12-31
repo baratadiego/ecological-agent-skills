@@ -158,7 +158,8 @@ test_that("forest_cover model has lower AIC than null model (detection affected 
   m_null <- unmarked::occu(~1 ~1, data = umf)
   m_cov  <- unmarked::occu(~1 ~ forest_cover, data = umf)
   # forest_cover model should be competitive (deltaAIC within 10)
-  delta_aic <- AIC(m_null) - AIC(m_cov)
+  # the @AIC slot: stats::AIC() has no method for these fits in unmarked 1.5
+  delta_aic <- m_null@AIC - m_cov@AIC
   expect_gt(delta_aic, -10)  # covariate model not far worse than null
 })
 
@@ -197,7 +198,7 @@ test_that("AIC ranking orders models correctly", {
     fc    = unmarked::occu(~1 ~ forest_cover, data = umf),
     elev  = unmarked::occu(~1 ~ elevation, data = umf)
   )
-  aics  <- sapply(models, AIC)
+  aics  <- sapply(models, function(m) m@AIC)
   ranked <- sort(aics)
   expect_equal(names(ranked), names(sort(aics)))  # ranking is stable
 })
