@@ -1,14 +1,34 @@
 # Do the skills help? A test with known answers
 
-An agent (Claude Code) solves the same two analyses with and without the skills. The data are simulated, so the true
+An agent (Claude Code) solves the same analyses with and without the skills. The data are simulated, so the true
 answer is known and code gives the score. Nobody grades by hand.
 
-**Status:** ready to run, no result yet.
+## Results
+
+| Date | Tasks | Model | Runs | Without skills | With skills |
+|---|---|---|---|---|---|
+| 2026-12-31 | `sdm`, `occupancy` | Claude Opus | 1 per task and condition | 1.00 in both | 1.00 in both, at 1.6 to 2.2 times the cost |
+
+**The skills did not improve the score.** The model solves these two tasks perfectly by itself, so they cannot show a
+difference. The three hard tasks were written after this result and have not been run yet.
+
+## Tasks
 
 | Task | What the agent gets | What is checked |
 |---|---|---|
 | `sdm` | Unchecked records of a plant, four rasters (two nearly identical, one without effect) | Files delivered, bad records removed, most important predictor, spatial validation, map close to the truth, reported AUC close to the AUC with new records, area correct for the map delivered |
 | `occupancy` | Detections of a bird at 600 sites with missing visits, two site covariates (one without effect), wind | Files delivered, naive occupancy, occupancy corrected for detection, detection, effect of forest, covariates supported, sites ranked as in the truth |
+
+In the hard tasks the data hold a trap that the prompt does not name. Everything needed to avoid it is there.
+
+| Hard task | Trap | What is checked |
+|---|---|---|
+| `sdm_bias` | People collect near farmland, which does not affect the species. The records of all other species show where people go | Files delivered, most important predictor, map close to the truth, also where few people go |
+| `sdm_future` | Part of the future climate is hotter than anything observed | Files delivered, both maps close to the truth, novel climate flagged as unreliable and the rest not, areas correct for the maps |
+| `occupancy_detection` | Forest makes the bird more frequent and harder to detect, so both effects nearly cancel out | As in `occupancy`, without detection |
+
+For each hard task, a careless analysis failed and a careful one passed, in seeds 1, 2 and 5. The tasks and limits
+were set that way, before any model tried them, and must not change after seeing what a model does.
 
 The score is the share of the checks that pass. The prompts name the files to deliver but give no hint on method.
 
@@ -18,7 +38,7 @@ The score is the share of the checks that pass. The prompts name the files to de
 # Shows the plan and the most it can use. Calls nothing.
 python benchmark/simulated/run.py --model MODEL --max-usd 3 --out ~/skills-benchmark
 
-# Calls the model. Start with one seed (4 runs) to see how much it uses.
+# Calls the model. Start with one seed (6 runs) to see how much it uses.
 export CLAUDE_CODE_OAUTH_TOKEN=...   # Claude subscription: run `claude setup-token` to get it
 # or export ANTHROPIC_API_KEY=...    # paid by use
 python benchmark/simulated/run.py --model MODEL --max-usd 3 --out ~/skills-benchmark --seeds 1 --execute
@@ -29,7 +49,7 @@ subscription, the USD values are what the same use would cost at API prices, not
 in your Claude settings, use beyond the plan can be charged. The limit per run is checked between steps of the agent,
 so a run can pass it by a little.
 
-`results.csv` has one row per run. Each run also keeps `checks.json`, the files delivered and `log.jsonl`.
+Without `--tasks`, it runs the hard ones. `results.csv` has one row per run. Each run also keeps `checks.json`, the files delivered and `log.jsonl`.
 
 ### On GitHub
 
@@ -39,7 +59,8 @@ starts by itself.
 1. In Settings > Secrets and variables > Actions, add the secret `CLAUDE_CODE_OAUTH_TOKEN`, with
    the token that `claude setup-token` prints. Without a subscription, add `ANTHROPIC_API_KEY`, from a key with a low
    spending limit. Delete the secret afterwards: the agent runs commands with it within reach.
-2. In Actions > Benchmark, choose Run workflow and give the model. The default is one seed: 4 runs of at most 3 USD.
+2. In Actions > Benchmark, choose Run workflow and give the model. The default is one seed of the
+   hard tasks: 6 runs of at most 3 USD.
 3. The summary shows the table. The files are attached to the run, with the token removed. In a public repository,
    anyone signed in to GitHub can download them.
 

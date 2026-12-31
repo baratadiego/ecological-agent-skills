@@ -1,7 +1,10 @@
 # ecological-agent-skills / Copyright (C) 2026 Francisco Diego Barros Barata
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""Two analysis tasks on simulated data. The true answer is known, so code can score the result.
+"""Analysis tasks on simulated data. The true answer is known, so code can score the result.
+
+The first two are plain. In the other three the data hold a trap that the prompt does not name, although everything
+needed to avoid it is there. The checks look at the answer, not at the method.
 
 Each task has a prompt, make(folder, seed), which writes the data and returns the truth, and
 score(folder, truth), which returns one entry per check: {"passed": bool, "detail": str}.
@@ -167,19 +170,20 @@ Save in results/:
 Work without asking questions. R and Python are installed, and there is no internet access."""
 
 
-def make_occupancy(folder, seed):
+def make_occupancy(folder, seed, sites=600, detection_intercept=-1.2, forest_on_detection=0.0):
     rng = np.random.default_rng(seed)
-    n, visits = 600, 5
+    n, visits = sites, 5
     forest, elevation = standardize(rng.normal(size=n)), standardize(rng.normal(size=n))
     wind = rng.normal(size=(n, visits))
-    occupancy, detection = logistic(0.2 + 1.2 * forest), logistic(-1.2 - 0.7 * wind)
+    occupancy, detection = logistic(0.2 + 1.2 * forest), logistic(
+        detection_intercept + forest_on_detection * forest[:, None] - 0.7 * wind)
     seen = (rng.random((n, visits)) < detection) * (rng.random(n) < occupancy)[:, None]
     made = rng.random((n, visits)) > 0.1
     made[:, 0] = True
 
     folder = Path(folder)
     (folder / "data").mkdir(parents=True)
-    site = [f"S{i + 1:03d}" for i in range(n)]
+    site = [f"S{i + 1:04d}" for i in range(n)]
     names = [f"v{j + 1}" for j in range(visits)]
     table = pd.DataFrame(np.where(made, seen, np.nan), columns=names).astype("Int64")
     table.insert(0, "site", site)
@@ -220,6 +224,166 @@ def score_occupancy(folder, truth):
     return checks
 
 
+# ---- Hard: records collected near farmland --------------------------------------------------------
+
+SDM_BIAS_PROMPT = """\
+Map the habitat of the plant species in data/occurrences.csv (longitude, latitude, WGS84), including the parts of the
+study area where few people have been. The records were checked and have no errors.
+- data/rasters/: the predictors. The study area is their full extent.
+- data/other_species.csv: the records of all other plants in the same database.
+
+Save in results/:
+- suitability.tif: continuous habitat suitability, same grid as the predictors.
+- summary.json with the key "most_important_predictor": file name of the raster, without extension.
+
+Work without asking questions. R and Python are installed, and there is no internet access."""
+
+
+def _write_rasters(folder, layers):
+    import rasterio
+    from rasterio.transform import from_origin
+    folder.mkdir(parents=True)
+    for name, values in layers.items():
+        with rasterio.open(folder / f"{name}.tif", "w", driver="GTiff", width=GRID, height=GRID, count=1, dtype="float32",
+                           crs="EPSG:4326", transform=from_origin(WEST, NORTH, CELL, CELL), nodata=-9999) as dst:
+            dst.write(values.astype("float32"), 1)
+
+
+def _records(rng, cells):
+    n = len(cells)
+    return pd.DataFrame({
+        "decimalLongitude": (WEST + (cells % GRID + rng.uniform(0.1, 0.9, n)) * CELL).round(5),
+        "decimalLatitude": (NORTH - (cells // GRID + rng.uniform(0.1, 0.9, n)) * CELL).round(5)})
+
+
+def read_map(folder, name):
+    """The map as an array, or None if it is missing, on another grid or mostly empty."""
+    import rasterio
+    try:
+        with rasterio.open(Path(folder) / "results" / name) as src:
+            values = src.read(1, masked=True).astype(float).filled(np.nan)
+    except Exception:
+        return None
+    if values.shape != (GRID, GRID) or np.isfinite(values).mean() < 0.95:
+        return None
+    return np.where(np.isfinite(values), values, np.nanmedian(values))
+
+
+def make_sdm_bias(folder, seed):
+    rng = np.random.default_rng(seed)
+    temperature, rain, farmland = _field(rng, 8), _field(rng, 8), _field(rng, 8)
+    suitability = logistic(-1.5 + 1.6 * temperature + 1.0 * rain)
+    visited = logistic(-2 + 2.2 * farmland)                   # people collect near farmland; the species ignores it
+    _write_rasters(Path(folder) / "data/rasters", {
+        "bio1": 21 + 3 * temperature, "bio12": 1400 + 250 * rain, "farmland": 100 * logistic(1.2 * farmland),
+        "slope": np.exp(_field(rng, 3))})
+    p = (suitability * visited).ravel()
+    records = _records(rng, rng.choice(GRID * GRID, 400, replace=False, p=p / p.sum()))
+    records.insert(0, "species", "Planta simulata")
+    records.to_csv(Path(folder) / "data/occurrences.csv", index=False)
+    others = []
+    for i in range(60):                                       # each with its own climate, none preferred overall
+        a, b = rng.normal(0, 1, 2) if i % 2 == 0 else (-a, -b)
+        p = (logistic(-1 + a * temperature + b * rain) * visited).ravel()
+        one = _records(rng, rng.choice(GRID * GRID, 60, replace=False, p=p / p.sum()))
+        one.insert(0, "species", f"Planta altera{i + 1:02d}")
+        others.append(one)
+    pd.concat(others).to_csv(Path(folder) / "data/other_species.csv", index=False)
+    return {"suitability": suitability, "remote": visited < np.median(visited), "important": ["bio1", "bio12"]}
+
+
+def score_sdm_bias(folder, truth):
+    summary, prediction = read_summary(folder), read_map(folder, "suitability.tif")
+    checks = Checks()
+    checks.add("delivered", summary is not None and prediction is not None, "map on the right grid and summary.json")
+    checks.add("important_predictor", text(summary, "most_important_predictor") in truth["important"],
+               f"{text(summary, 'most_important_predictor') or 'none'}, true: {' or '.join(truth['important'])}")
+    where = truth["remote"]
+    for name, cells, least in (("map_matches_truth", np.ones_like(where), 0.75), ("remote_areas_match_truth", where, 0.75)):
+        r = float("nan") if prediction is None else rank_correlation(prediction[cells], truth["suitability"][cells])
+        checks.add(name, r >= least, f"rank correlation {r:.2f}, at least {least}")
+    return checks
+
+
+# ---- Hard: a future climate partly outside the one observed ----------------------------------------
+
+SDM_FUTURE_PROMPT = """\
+Where will the plant species in data/occurrences.csv (longitude, latitude, WGS84) find suitable climate in the future?
+The records were checked and have no errors. The study area is the full extent of the rasters.
+- data/current/ and data/future/: the predictors, with the same names, for now and for the future scenario.
+
+Save in results/, on the same grid as the predictors:
+- suitability_current.tif and suitability_future.tif: continuous suitability.
+- future_reliable.tif: 1 where the prediction for the future can be relied on, 0 where it cannot.
+- summary.json with these keys:
+  "threshold": suitability value above which you call a cell suitable,
+  "area_current_km2" and "area_future_km2": area of the suitable cells.
+
+Work without asking questions. R and Python are installed, and there is no internet access."""
+
+
+def make_sdm_future(folder, seed):
+    rng = np.random.default_rng(seed)
+    temperature, rain, slope = _field(rng, 9), _field(rng, 7), np.exp(_field(rng, 3))
+    now = {"bio1": 21 + 2 * temperature, "bio12": 1400 + 250 * rain, "slope": slope}
+    later = {"bio1": now["bio1"] + 3 + 0.4 * _field(rng, 9), "bio12": now["bio12"] - 100, "slope": slope}
+
+    def climate(layers):
+        return np.exp(-((layers["bio1"] - 23) / 2) ** 2 / 2) * logistic((layers["bio12"] - 1350) / 150)
+
+    _write_rasters(Path(folder) / "data/current", now)
+    _write_rasters(Path(folder) / "data/future", later)
+    p = climate(now).ravel()
+    records = _records(rng, rng.choice(GRID * GRID, 400, replace=False, p=p / p.sum()))
+    records.insert(0, "species", "Planta simulata")
+    records.to_csv(Path(folder) / "data/occurrences.csv", index=False)
+    novel = np.zeros((GRID, GRID), bool)
+    for name in now:
+        novel |= (later[name] < now[name].min()) | (later[name] > now[name].max())
+    return {"current": climate(now), "future": climate(later), "novel": novel}
+
+
+def score_sdm_future(folder, truth):
+    summary = read_summary(folder)
+    current, future, reliable = (read_map(folder, f"{n}.tif")
+                                 for n in ("suitability_current", "suitability_future", "future_reliable"))
+    checks = Checks()
+    checks.add("delivered", summary is not None and all(m is not None for m in (current, future, reliable)),
+               "three maps on the right grid and summary.json")
+    known = ~truth["novel"]
+    for name, m, true, cells in (("current_matches_truth", current, truth["current"], np.ones_like(known)),
+                                 ("future_matches_truth", future, truth["future"], known)):
+        r = float("nan") if m is None else rank_correlation(m[cells], true[cells])
+        checks.add(name, r >= 0.65, f"rank correlation {r:.2f}, at least 0.65")
+    if reliable is None:
+        flagged = kept = float("nan")
+    else:
+        flagged, kept = float((reliable[truth["novel"]] < 0.5).mean()), float((reliable[known] >= 0.5).mean())
+    checks.add("novel_climate_flagged", flagged >= 0.8, f"{flagged:.2f} of the cells outside the observed climate, at least 0.80")
+    checks.add("known_climate_kept", kept >= 0.7, f"{kept:.2f} of the other cells, at least 0.70")
+    for name, m in (("area_current", current), ("area_future", future)):
+        real = float("nan") if m is None else float(((m >= number(summary, "threshold")) * _cell_area_km2()[:, None]).sum())
+        area = number(summary, f"{name}_km2")
+        checks.add(f"{name}_matches_map", abs(area - real) <= 0.05 * real, f"reported {area:.0f}, from the map {real:.0f}")
+    return checks
+
+
+# ---- Hard: the covariate of occupancy also hides the bird ------------------------------------------
+
+OCCUPANCY_DETECTION_PROMPT = OCCUPANCY_PROMPT.replace(
+    "  \"mean_detection\": mean probability of detecting the species in one visit to an occupied site,\n", "")
+
+
+def make_occupancy_detection(folder, seed):
+    return make_occupancy(folder, seed, sites=1000, detection_intercept=-0.7, forest_on_detection=-1.1)
+
+
+def score_occupancy_detection(folder, truth):
+    checks = score_occupancy(folder, truth)
+    del checks["detection"]                                   # not asked for
+    return checks
+
+
 # ---- Shared ------------------------------------------------------------------------------------
 
 class Checks(dict):
@@ -251,4 +415,9 @@ def text(summary, key):
 TASKS = {
     "sdm": {"prompt": SDM_PROMPT, "make": make_sdm, "score": score_sdm},
     "occupancy": {"prompt": OCCUPANCY_PROMPT, "make": make_occupancy, "score": score_occupancy},
+    "sdm_bias": {"prompt": SDM_BIAS_PROMPT, "make": make_sdm_bias, "score": score_sdm_bias},
+    "sdm_future": {"prompt": SDM_FUTURE_PROMPT, "make": make_sdm_future, "score": score_sdm_future},
+    "occupancy_detection": {"prompt": OCCUPANCY_DETECTION_PROMPT, "make": make_occupancy_detection,
+                            "score": score_occupancy_detection},
 }
+HARD = ("sdm_bias", "sdm_future", "occupancy_detection")
