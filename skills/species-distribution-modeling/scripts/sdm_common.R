@@ -128,3 +128,19 @@ usable_block_size <- function(x_km, y_km, k, requested_km) {
   if (n_blocks >= 2 * k) return(requested_km)
   sqrt(diff(range(x_km)) * diff(range(y_km)) / (4 * k))
 }
+
+# Settings really used, input checksums and versions, read by export_session.R
+write_run_metadata <- function(output_dir, script, parameters, inputs, packages) {
+  if (!requireNamespace("jsonlite", quietly = TRUE)) {
+    log_warn("jsonlite is not installed: run_metadata.json was not written."); return(invisible())
+  }
+  inputs <- inputs[!vapply(inputs, is.null, NA)]
+  jsonlite::write_json(list(
+    script = script, language = "R", language_version = as.character(getRversion()),
+    date = format(Sys.time(), "%Y-%m-%dT%H:%M:%S%z"), inputs = inputs,
+    input_md5 = as.list(setNames(unname(tools::md5sum(unlist(inputs))), names(inputs))),
+    parameters = parameters,
+    packages = sapply(packages, function(p) as.character(utils::packageVersion(p)), simplify = FALSE)),
+    file.path(output_dir, "run_metadata.json"), auto_unbox = TRUE, pretty = TRUE, digits = NA, null = "null")
+  log_info("Written: run_metadata.json")
+}

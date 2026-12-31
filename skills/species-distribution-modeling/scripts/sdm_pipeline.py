@@ -54,7 +54,7 @@ from sklearn.model_selection import StratifiedKFold
 
 from sdm_common import (THRESHOLD_METHODS, max_tss, predict_algo, predict_ensemble,
                         presence_thresholds, spatial_blocks, suitable_area, to_km,
-                        usable_block_size)
+                        usable_block_size, write_run_metadata)
 
 try:
     import elapid
@@ -248,6 +248,11 @@ def make_folds(p, y, lon, lat, cv_fold, seed):
     return folds, "random k-fold CV, not spatial: performance is likely overstated"
 
 
+def features_of(p):
+    c = (p.get("hyperparameters") or {}).get("maxnet") or {}
+    return str(first(c.get("feature_classes", "LQH"))).upper()
+
+
 def fit_algo(algo, X, y, p, seed):
     h = p.get("hyperparameters") or {}
     if algo == "rf":
@@ -266,7 +271,7 @@ def fit_algo(algo, X, y, p, seed):
     rm = c.get("regularization_multiplier", 1.0)
     rm = rm[(len(rm) + 1) // 2 - 1] if isinstance(rm, list) else rm      # middle value, as in R
     kinds = {"L": "linear", "Q": "quadratic", "P": "product", "H": "hinge", "T": "threshold"}
-    features = [kinds[f] for f in str(first(c.get("feature_classes", "LQH"))).upper()]
+    features = [kinds[f] for f in features_of(p)]
     model = elapid.MaxentModel(feature_types=features, beta_multiplier=float(rm), transform="cloglog")
     model.fit(X, y)
     return model
@@ -420,6 +425,30 @@ def main():
         f"- **TSS:** {tss_mean:.3f} (SD {cv['tss_ensemble'].std():.3f})",
         f"- **Threshold:** {threshold_method} = {threshold:.4f}",
         *area_lines, ""]), encoding="utf-8")
+
+    d, seeds = p.get("data") or {}, p.get("random_seeds") or {}
+    params = {"presences": n_pres, "background": n_bg, "predictors": predictors, "algorithms": algorithms,
+              "cv_method": cv_label, "cv_folds": len(fold_ids)}
+    if "maxent" in models:
+        params["maxnet"] = {"feature_classes": features_of(p),
+                            "regularization_multiplier": models["maxent"].beta_multiplier}
+    if "brt" in models:
+        b = models["brt"]
+        params["brt"] = {"n_trees": b.n_estimators, "learning_rate": b.learning_rate, "tree_complexity": b.max_depth,
+                         "bag_fraction": b.subsample}
+    if "rf" in models:
+        params["random_forest"] = {"n_trees": models["rf"].n_estimators, "min_node_size": models["rf"].min_samples_leaf}
+    params.update({"ensemble_method": ensemble_method, "ensemble_weights": weights, "threshold_method": threshold_method,
+                   "threshold": threshold, "seeds": {"global": seed, "background_sampling":
+                                                     int(seeds.get("background_sampling", seed))}})
+    from_raster = raster is not None
+    write_run_metadata(output_dir, "sdm_pipeline.py", params, {
+        "params": params_file, "occurrences": d.get("occurrences") if from_raster else None,
+        "background": d.get("background") if from_raster else None,
+        "predictors_stack": d.get("predictors_stack") if from_raster else None,
+        "points_with_env": None if from_raster else d.get("points_with_env") or "data/processed/points_with_env.csv",
+        "selected_predictors": d.get("selected_predictors") or "outputs/selected_predictors.txt",
+    }, ["numpy", "pandas", "scikit-learn"] + (["rasterio"] if from_raster else []) + (["elapid"] if "maxent" in models else []))
     logger.info("Outputs saved to: %s", output_dir)
 
 

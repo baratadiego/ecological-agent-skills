@@ -7,6 +7,13 @@ Usage: not run directly; imported by the two scripts, so that fitting and
 projection use the same rules. sdm_common.R is the R counterpart.
 """
 
+import hashlib
+import json
+import platform
+from datetime import datetime
+from importlib.metadata import version
+from pathlib import Path
+
 import numpy as np
 
 THRESHOLD_METHODS = ("P10", "MTP", "MaxTSS")
@@ -108,3 +115,14 @@ def spatial_blocks(x_km, y_km, pa, k, size_km):
         pres[f] += n_pres[b]
         tot[f] += n_all[b]
     return fold_of[block]
+
+
+def write_run_metadata(output_dir, script, parameters, inputs, packages):
+    """Settings really used, input checksums and versions, read by export_session.R."""
+    inputs = {k: str(v) for k, v in inputs.items() if v and Path(v).exists()}
+    (Path(output_dir) / "run_metadata.json").write_text(json.dumps({
+        "script": script, "language": "Python", "language_version": platform.python_version(),
+        "date": datetime.now().astimezone().isoformat(timespec="seconds"), "inputs": inputs,
+        "input_md5": {k: hashlib.md5(Path(v).read_bytes()).hexdigest() for k, v in inputs.items()},
+        "parameters": parameters, "packages": {p: version(p) for p in packages},
+    }, indent=2, default=lambda v: v.item()), encoding="utf-8")

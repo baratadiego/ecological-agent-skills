@@ -60,6 +60,8 @@ fits the null model and one model per site covariate, which is exploratory. It u
 ### Step 5 — reproducible-ecology-pipeline
 ```bash
 python skills/reproducible-ecology-pipeline/scripts/generate_file_manifest.py outputs outputs/file_manifest.md
+# commands.sh: the commands of the steps above, one per line
+Rscript skills/reproducible-ecology-pipeline/scripts/export_session.R commands.sh outputs report "Occupancy"
 ```
 - Document closure assumption justification
 - Log candidate model rationale

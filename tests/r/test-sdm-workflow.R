@@ -45,6 +45,11 @@ test_that("the SDM workflow runs from raw records to validation", {
   yaml::write_yaml(p, "params.yaml")
   step("species-distribution-modeling/scripts/run_ensemble_sdm.R", "params.yaml", "outputs/sdm")
   expect_equal(nrow(read.csv("outputs/sdm/background.csv")), 800)
+  skip_if_not_installed("jsonlite")
+  meta <- jsonlite::fromJSON("outputs/sdm/run_metadata.json")
+  expect_equal(meta$parameters$background, 800)
+  expect_equal(meta$parameters$seeds$spatial_cv, 42)          # falls back to the global seed
+  expect_true(all(c("maxnet", "gbm", "randomForest") %in% names(meta$packages)))
   suit <- terra::rast("outputs/sdm/suitability_current.tif")
   truth <- terra::crop(terra::rast("rasters/driver.tif"), suit)
   expect_gt(cor(terra::values(suit)[, 1], terra::values(truth)[, 1], method = "spearman", use = "complete.obs"), 0.8)

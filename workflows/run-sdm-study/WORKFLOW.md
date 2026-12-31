@@ -96,6 +96,8 @@ Rscript skills/model-validation-and-uncertainty/scripts/validate_sdm.R outputs/s
 ### Step 6 — reproducible-ecology-pipeline
 ```bash
 python skills/reproducible-ecology-pipeline/scripts/generate_file_manifest.py outputs outputs/file_manifest.md
+# commands.sh: the commands of the steps above, one per line
+Rscript skills/reproducible-ecology-pipeline/scripts/export_session.R commands.sh outputs report "Distribution model"
 ```
 - Capture software environment
 - Finalise parameter manifest

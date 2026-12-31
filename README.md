@@ -14,7 +14,7 @@ Teach your AI agent to do rigorous ecology.
 
 Works with Claude Code, Gemini CLI, Cursor, GitHub Copilot, and any agent that reads Markdown.
 
-**17 modular skills** | **14 multi-step workflows** | **66 R/Python scripts** | **14 illustrative examples (unverified numbers)**
+**17 modular skills** | **14 multi-step workflows** | **67 R/Python scripts** | **2 examples with real data** | **14 illustrative examples (unverified numbers)**
 
 ---
 

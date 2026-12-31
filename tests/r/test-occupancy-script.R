@@ -40,6 +40,10 @@ test_that("known occupancy, detection and effects are recovered with shuffled si
   expect_gt(tab$delta[tab$name == "null"], 10)
   expect_equal(sum(tab$weight), 1)
   e <- out("covariate_effects.csv")
+  if (requireNamespace("jsonlite", quietly = TRUE)) {
+    meta <- jsonlite::fromJSON(file.path(sim$dir, "out/run_metadata.json"))
+    expect_equal(meta$parameters$best_model, e$model[1]); expect_true("unmarked" %in% names(meta$packages))
+  }
   get <- function(s, t) e[e$submodel == s & e$term == t, ]
   for (x in list(list("occupancy", "forest", 1.5), list("detection", "effort", 0.8))) {
     r <- get(x[[1]], x[[2]]); expect_true(r$lower95 < x[[3]] && r$upper95 > x[[3]], info = x[[2]])

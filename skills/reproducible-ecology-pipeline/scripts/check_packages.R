@@ -31,6 +31,11 @@ log_decision("auto_install", auto_install,
 # Format: list(package = "name", min_version = "x.y.z", skill = "skill-id", cran = TRUE/FALSE)
 requirements <- list(
 
+  # ── Reproducible package ───────────────────────────────────────────────────
+  list(package = "jsonlite",         min_version = "1.8.0",  skill = "reproducible-ecology-pipeline",      cran = TRUE),
+  list(package = "knitr",            min_version = "1.45",   skill = "reproducible-ecology-pipeline",      cran = TRUE),
+  list(package = "rmarkdown",        min_version = "2.25",   skill = "reproducible-ecology-pipeline",      cran = TRUE),
+
   # ── Core spatial / raster ──────────────────────────────────────────────────
   list(package = "terra",            min_version = "1.7.0",  skill = "geoprocessing-for-ecology",          cran = TRUE),
   list(package = "sf",               min_version = "1.0.0",  skill = "geoprocessing-for-ecology",          cran = TRUE),

@@ -4,9 +4,18 @@ Complete inventory of all worked examples in the ecological-agent-skills reposit
 
 > The numeric results in these examples have no archived data or model outputs in this repository and cannot be verified. Treat them as illustrative: do not cite them or use them as reference values.
 
+## Examples with Real Data
+
+These run from scratch, with data that come with R packages. CI runs them and compares the results.
+
+| Example | Species | Skills | Data |
+|---|---|---|---|
+| [Brown-throated sloth](../examples/sdm/bradypus_real/README.md) | *Bradypus variegatus* | data foundation, geoprocessing, SDM, reproducibility | R package dismo |
+| [Spring peeper](../examples/occupancy/frogs_real/README.md) | *Pseudacris crucifer* | occupancy, reproducibility | R package unmarked |
+
 ---
 
-## Example Inventory
+## Illustrative Examples
 
 | # | Example | Species / System | Region | Continent | Biome | Skill / Workflow | Analysis Type | Data Source | DOI / URL |
 |---|---------|-----------------|--------|-----------|-------|-----------------|---------------|-------------|-----------|

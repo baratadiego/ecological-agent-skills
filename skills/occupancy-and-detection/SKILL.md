@@ -103,7 +103,7 @@ are written by the agent, not by a script.
 
 | Command | What it does | Writes in `<output_dir>` |
 |---|---|---|
-| `Rscript scripts/occupancy_analysis.R <detection_history_csv> <site_covariates_csv> <output_dir> [candidate_models_csv] [--obs-covs=FILE] [--nsim=1000] [--seed=42]` | Fits and compares single-season occupancy models, with goodness of fit and covariate effects. `--obs-covs` adds covariates that change between visits | `model_selection_table.csv`, `covariate_effects.csv`, `occupancy_estimates.csv`, `detection_estimates.csv`, `gof_report.md` |
+| `Rscript scripts/occupancy_analysis.R <detection_history_csv> <site_covariates_csv> <output_dir> [candidate_models_csv] [--obs-covs=FILE] [--nsim=1000] [--seed=42]` | Fits and compares single-season occupancy models, with goodness of fit and covariate effects. `--obs-covs` adds covariates that change between visits | `model_selection_table.csv`, `covariate_effects.csv`, `occupancy_estimates.csv`, `detection_estimates.csv`, `gof_report.md`, `run_metadata.json` |
 | `python scripts/occupancy_analysis.py <detection_history_csv> <output_dir>` | Naive occupancy only. **Does not replace the R script** | `detection_summary.csv` |
 
 ---

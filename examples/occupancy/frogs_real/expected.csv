@@ -1,0 +1,6 @@
+result,file,column,where,value,tolerance
+Stops,outputs/occupancy/occupancy_estimates.csv,site,count,130,0
+Stops with the species heard (naive occupancy),outputs/occupancy/occupancy_estimates.csv,detected,mean,0.738,0.001
+Estimated occupancy,outputs/occupancy/occupancy_estimates.csv,Predicted,mean,0.802,0.005
+Mean detection per visit,outputs/occupancy/detection_estimates.csv,Predicted,mean,0.516,0.005
+Effect of date on detection (logit per SD),outputs/occupancy/covariate_effects.csv,estimate_logit,term=date,-3.26,0.05

@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 """workflows/run-sdm-study in Python: each step must be able to read what the previous one wrote."""
+import json
 import os
 import subprocess
 import sys
@@ -80,6 +81,11 @@ def test_sdm_workflow_from_raw_records_to_validation(tmp_path, raster_crs):
     log = step(tmp_path, "species-distribution-modeling/scripts/sdm_pipeline.py", "params.yaml", "outputs/sdm")
     assert "random cells of the predictor stack" in log
     assert len(pd.read_csv(tmp_path / "outputs/sdm/background.csv")) == 800
+    # The recorded settings are those used, not those asked for: the template lists three n_trees
+    meta = json.loads((tmp_path / "outputs/sdm/run_metadata.json").read_text(encoding="utf-8"))
+    assert meta["parameters"]["brt"]["n_trees"] == 500 and meta["parameters"]["background"] == 800
+    assert meta["parameters"]["predictors"] == chosen and "rasterio" in meta["packages"]
+    assert set(meta["inputs"]) == {"params", "occurrences", "predictors_stack", "selected_predictors"}
     with rasterio.open(tmp_path / "outputs/sdm/suitability_current.tif") as src:
         suit = src.read(1, masked=True).filled(np.nan)
         cc, rr = np.meshgrid(np.arange(src.width) + .5, np.arange(src.height) + .5)

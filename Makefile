@@ -24,7 +24,7 @@ RSCRIPT       ?= Rscript
 export LC_ALL ?= C.UTF-8
 
 .PHONY: help verify-env test test-python test-r ci lint regression \
-        regression-update stats stats-check clean
+        regression-update examples stats stats-check clean
 
 help:
 	@echo "Targets:"
@@ -36,6 +36,7 @@ help:
 	@echo "  lint              — SKILL.md linter"
 	@echo "  regression        — regression tests against reference outputs"
 	@echo "  regression-update — regenerate regression reference outputs"
+	@echo "  examples          — run the examples with real data and compare the results"
 	@echo "  stats             — regenerate docs/repository-statistics.md"
 	@echo "  stats-check       — verify the stats file is up to date"
 	@echo "  clean             — remove generated logs and temp files"
@@ -54,6 +55,9 @@ regression:
 
 regression-update:
 	@bash tests/regression/update_references.sh --confirm-update
+
+examples:
+	@bash tests/run_examples.sh
 
 stats:
 	@bash tests/generate_stats.sh

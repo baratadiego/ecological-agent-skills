@@ -39,7 +39,9 @@
     "environment-python.yaml",
     "requirements.txt",
     "renv.lock",
-    "!**/__pycache__/**"
+    "!**/__pycache__/**",
+    "!examples/*/*_real/{data,outputs,report,logs}/**",
+    "!examples/*/*_real/run.log"
   ],
   "engines": {
     "node": ">=18"

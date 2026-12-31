@@ -103,7 +103,8 @@ Evaluate each criterion as PASS / FAIL / N/A:
 - [ ] Final outputs match those in the report
 
 ### 7. Pre-report Audit
-- Re-run the full pipeline from raw data; confirm outputs match
+- Save the commands of the analysis in a file, one per line, and run `scripts/export_session.R` on it
+- Render the `analysis.Rmd` it writes: it runs the full pipeline again and stops if a number differs
 - Cross-check all numbers in the report against the parameter manifest and output files
 - Confirm all figures can be regenerated from code
 
@@ -118,6 +119,7 @@ are written by the agent, not by a script.
 | Command | What it does | Writes in `<output_dir>` |
 |---|---|---|
 | `bash scripts/init_project.sh <project_name>` | Folder structure, `params.yaml` and log files for a new project | `logs/decision_log.md`, `logs/data_provenance.md` |
+| `Rscript scripts/export_session.R <commands_file> <results_dir> <report_dir> [title]` | Packs a finished analysis so that anyone can run it again and compare the numbers. Reads the `run_metadata.json` of the SDM and occupancy scripts | `analysis.Rmd`, `metadata.csv`, `packages.bib`, `checksums.csv`, `recorded/` |
 | `Rscript scripts/check_packages.R [--install]` | Checks the R packages used by the skills | (screen only) |
 | `python scripts/generate_file_manifest.py <directory> [output_file]` | SHA-256 of every file in a folder | `file_manifest.md` |
 

@@ -15,8 +15,8 @@
 #   --nsim                 simulations for the goodness-of-fit test
 #
 # Outputs: model_selection_table.csv, covariate_effects.csv, occupancy_estimates.csv,
-#          detection_estimates.csv, gof_report.md
-# Requires: unmarked
+#          detection_estimates.csv, gof_report.md, run_metadata.json
+# Requires: unmarked; jsonlite for run_metadata.json
 
 # ── Inline logger ─────────────────────────────────────────────────────────────
 SKILL_NAME <- "occupancy-and-detection"
@@ -35,6 +35,22 @@ fail <- function(...) {
 }
 
 suppressPackageStartupMessages(library(unmarked))
+
+# Settings really used, input checksums and versions, read by export_session.R
+write_run_metadata <- function(output_dir, script, parameters, inputs, packages) {
+  if (!requireNamespace("jsonlite", quietly = TRUE)) {
+    log_warn("jsonlite is not installed: run_metadata.json was not written."); return(invisible())
+  }
+  inputs <- inputs[!vapply(inputs, is.null, NA)]
+  jsonlite::write_json(list(
+    script = script, language = "R", language_version = as.character(getRversion()),
+    date = format(Sys.time(), "%Y-%m-%dT%H:%M:%S%z"), inputs = inputs,
+    input_md5 = as.list(setNames(unname(tools::md5sum(unlist(inputs))), names(inputs))),
+    parameters = parameters,
+    packages = sapply(packages, function(p) as.character(utils::packageVersion(p)), simplify = FALSE)),
+    file.path(output_dir, "run_metadata.json"), auto_unbox = TRUE, pretty = TRUE, digits = NA, null = "null")
+  log_info("Written: run_metadata.json")
+}
 
 # ── Arguments ─────────────────────────────────────────────────────────────────
 args  <- commandArgs(trailingOnly = TRUE)
@@ -209,7 +225,8 @@ set.seed(seed)
 psi_hat <- predict(global, type = "state")$Predicted; p_hat <- getP(global)
 chi_sim <- vapply(seq_len(nsim), function(s) {
   z <- rbinom(n_sites, 1, psi_hat)
-  y <- matrix(rbinom(length(dh), 1, as.vector(z * p_hat)), n_sites, dimnames = dimnames(dh)); y[is.na(dh)] <- NA
+  # Visits not made have no detection probability; rbinom() warns about each and they stay NA.
+  y <- suppressWarnings(matrix(rbinom(length(dh), 1, as.vector(z * p_hat)), n_sites, dimnames = dimnames(dh))); y[is.na(dh)] <- NA
   tryCatch(mb_chisq(suppressWarnings(fit_one(global_i, make_umf(y))), y), error = function(e) NA_real_)
 }, 0)
 n_ok <- sum(is.finite(chi_sim))
@@ -285,4 +302,10 @@ writeLines(enc2utf8(c(
   sprintf("- Mean occupancy %.3f (naive %.3f); mean detection per visit %.3f", psi_mean, naive, p_mean),
   sprintf("- Visits without detection needed for 95%% confidence of absence: %d", visits)
 )), file.path(output_dir, "gof_report.md"), useBytes = TRUE)
+write_run_metadata(output_dir, "occupancy_analysis.R",
+  inputs = list(detection_history = dh_file, site_covariates = sc_file, candidate_models = cand_file, obs_covariates = obs_file),
+  parameters = list(sites = n_sites, occasions = ncol(dh), candidate_models = as.list(setNames(paste(cand$p_formula, cand$psi_formula), cand$name)),
+                    models_fitted = names(fits)[ok], scaling = lapply(scaling, as.list), criterion = if (use_q) "QAICc" else "AICc",
+                    c_hat = c_hat, best_model = best_name, nsim = nsim, seed = seed),
+  packages = "unmarked")
 log_info("Outputs written to: %s", output_dir)

@@ -3,7 +3,7 @@
 
 # Usage: Rscript run_ensemble_sdm.R <params_yaml> <output_dir>
 # Fit MaxEnt + BRT + RF ensemble SDM with spatial block cross-validation.
-# Requires: terra, sf, maxnet, gbm, randomForest, yaml, ggplot2; uses blockCV if installed.
+# Requires: terra, sf, maxnet, gbm, randomForest, yaml, ggplot2; uses blockCV and jsonlite if installed.
 # params.yaml keys: see skills/reproducible-ecology-pipeline/resources/params-yaml-template.yaml
 
 # ── Inline logger ─────────────────────────────────────────────────────────────
@@ -478,6 +478,25 @@ summary_df <- data.frame(
 )
 write.csv(summary_df, file.path(output_dir, "prediction_summary.csv"), row.names = FALSE)
 log_info("Written: prediction_summary.csv")
+
+seed_of <- function(k) p$random_seeds[[k]] %||% p$random_seeds$global %||% 42
+write_run_metadata(output_dir, "run_ensemble_sdm.R",
+  inputs = list(params = params_f, occurrences = occ_path, background = bg_path, predictors_stack = pred_tif,
+                selected_predictors = if (file.exists(sel_pred_f)) sel_pred_f),
+  parameters = list(
+    presences = nrow(occ_env), background = nrow(bg_env), predictors = selected_preds, points_crs = points_crs,
+    algorithms = active_algos, cv_method = cv_label, cv_folds = cv_k,
+    cv_block_size_km = if (cv_method == "spatial_block") size_km,
+    maxnet = if ("maxent" %in% active_algos) list(regularization_multiplier = maxnet_rm, feature_classes = maxnet_fc),
+    brt = if ("brt" %in% active_algos) list(n_trees = brt_trees, learning_rate = brt_lr, tree_complexity = brt_depth,
+                                            bag_fraction = brt_bag),
+    random_forest = if ("rf" %in% active_algos) list(n_trees = rf_ntree, min_node_size = rf_node),
+    ensemble_method = ensemble_method, ensemble_weights = as.list(ens_weights),
+    threshold_method = threshold_method, threshold = threshold,
+    seeds = list(global = seed_of("global"), background_sampling = seed_of("background_sampling"),
+                 spatial_cv = seed_of("spatial_cv"))),
+  packages = c("terra", unname(c(maxent = "maxnet", brt = "gbm", rf = "randomForest")[active_algos]),
+               if (grepl("blockCV", cv_label)) "blockCV"))
 log_info("Suitable area: %.0f km2 (%.2f%% of study extent)", suitable_km2, pct_suitable)
 
 # ── 12. Variable importance ────────────────────────────────────────────────────

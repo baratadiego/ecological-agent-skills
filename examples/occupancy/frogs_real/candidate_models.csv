@@ -1,0 +1,6 @@
+name,p_formula,psi_formula
+null,~1,~1
+date,~date + I(date^2),~1
+temperature,~temperature,~1
+date_temperature,~date + I(date^2) + temperature,~1
+time_of_night,~minutes + I(minutes^2),~1
