@@ -1,5 +1,7 @@
 # Worked Example: Giant Anteater SDM — Cerrado Biome
 
+> **Unverified numbers.** The data and model outputs behind the figures below are not archived in this repository, so they cannot be verified. Treat them as illustrations of the workflow and the output format: do not cite them or use them as reference values.
+
 **Workflow:** run-sdm-study  
 **Species:** Myrmecophaga tridactyla (giant anteater)  
 **Study area:** Cerrado biome + 200 km buffer  

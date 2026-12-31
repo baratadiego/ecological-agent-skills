@@ -45,7 +45,7 @@ requests>=2.32,<3.0
 # ── Ecology / occurrence data ─────────────────────────────────────────────────
 pymannkendall>=1.4,<2.0
 scikit-bio>=0.6,<1.0
-elapid>=1.1,<2.0
+elapid>=1.0,<2.0
 
 # ── Occurrence data download ──────────────────────────────────────────────────
 pygbif>=0.6.3          # GBIF API — must be >= 0.6.3 to avoid name_backbone bug

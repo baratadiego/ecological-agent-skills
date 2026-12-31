@@ -5,6 +5,9 @@
 Covers: predict_distribution.py, sdm_pipeline.py, prepare_future_layers (data checks)
 """
 import os
+import subprocess
+import sys
+from pathlib import Path
 import pytest
 
 SKILL_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "skills",
@@ -64,3 +67,16 @@ def test_output_files_named_correctly():
     pattern = re.compile(r'^[a-z0-9_]+\.(tif|csv|png|md)$')
     for f in outputs:
         assert pattern.match(f), f"Filename does not follow snake_case convention: {f}"
+
+
+def test_sdm_pipeline_exits_nonzero_when_input_data_is_missing(tmp_path):
+    """A run without data must not look like a success to the calling workflow."""
+    root = Path(__file__).resolve().parents[2]
+    r = subprocess.run(
+        [sys.executable, str(root / "skills/species-distribution-modeling/scripts/sdm_pipeline.py"),
+         str(root / "skills/reproducible-ecology-pipeline/resources/params-yaml-template.yaml"),
+         str(tmp_path / "out")],
+        cwd=tmp_path, capture_output=True, text=True, encoding="utf-8",
+        env={**os.environ, "MPLBACKEND": "Agg", "PYTHONUTF8": "1"})
+    assert "Input file not found" in r.stdout, r.stdout + r.stderr
+    assert r.returncode == 1

@@ -171,14 +171,17 @@ def compute_pc(G: nx.Graph, total_area: float) -> float:
 def patch_importance(patches: list[dict], dmax: float,
                      iic_full: float, pc_full: float,
                      total_area: float) -> list[dict]:
-    """Compute dIIC and dPC for each patch by leave-one-out."""
+    """Compute dIIC and dPC for each patch by leave-one-out.
+
+    total_area stays fixed: removing a patch does not shrink the landscape, so
+    both indices keep the same denominator (Saura & Pascual-Hortal 2007).
+    """
     results = []
     for i, target in enumerate(patches):
         remaining = [p for j, p in enumerate(patches) if j != i]
-        ta_i = sum(p["area"] for p in remaining)
         G_i  = build_graph(remaining, dmax)
-        iic_i = compute_iic(G_i, ta_i)
-        pc_i  = compute_pc(G_i, ta_i)
+        iic_i = compute_iic(G_i, total_area)
+        pc_i  = compute_pc(G_i, total_area)
         diic = (iic_full - iic_i) / iic_full * 100 if iic_full > 0 else 0
         dpc  = (pc_full  - pc_i)  / pc_full  * 100 if pc_full  > 0 else 0
         results.append({"patch_id": target["id"],

@@ -1,5 +1,7 @@
 # Worked Example: Forest Loss Time Series — Oil Palm Expansion in Borneo
 
+> **Unverified numbers.** The data and model outputs behind the figures below are not archived in this repository, so they cannot be verified. Treat them as illustrations of the workflow and the output format: do not cite them or use them as reference values.
+
 **Workflow:** assess-ecological-impact
 **System:** Tropical rainforest of Borneo (Malaysia: Sabah/Sarawak; Indonesia: Kalimantan)
 **Disturbance:** Oil palm concession establishment (2008--2012)

@@ -5,7 +5,12 @@
 Covers: glm_pipeline.py
 """
 import pytest
+import csv
 import math
+import os
+import subprocess
+import sys
+from pathlib import Path
 
 
 def test_response_variable_is_numeric():
@@ -50,3 +55,54 @@ def test_p_value_in_range():
     """p-value must be in [0, 1]."""
     p = 0.032
     assert 0 <= p <= 1, f"p-value out of range: {p}"
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Tests that run the real script
+# ─────────────────────────────────────────────────────────────────────────────
+
+ROOT = Path(__file__).resolve().parents[2]
+GLM = ROOT / "skills/biostatistics-workbench/scripts/glm_pipeline.py"
+DATA = ROOT / "tests" / "data"
+
+
+def _run_glm(tmp_path, *args):
+    pytest.importorskip("statsmodels")
+    return subprocess.run([sys.executable, str(GLM), *map(str, args)], cwd=tmp_path,
+                          capture_output=True, text=True, encoding="utf-8",
+                          env={**os.environ, "MPLBACKEND": "Agg", "PYTHONUTF8": "1"})
+
+
+def _table(out):
+    with open(out / "model_selection.csv", newline="", encoding="utf-8") as fh:
+        return {r["label"]: r for r in csv.DictReader(fh)}
+
+
+def test_glm_default_predictors_still_work(tmp_path):
+    r = _run_glm(tmp_path, DATA / "richness_data.csv", "richness", tmp_path / "out")
+    assert r.returncode == 0, r.stdout
+    assert set(_table(tmp_path / "out")) == {"null", "model1", "model2", "model3"}
+
+
+def test_glm_accepts_custom_predictors_and_binary_response(tmp_path):
+    r = _run_glm(tmp_path, DATA / "points_with_env.csv", "pa",
+                 "--predictors", "bio1,bio12", tmp_path / "out")
+    assert r.returncode == 0, r.stdout
+    assert "[ERROR]" not in r.stdout
+    table = _table(tmp_path / "out")
+    assert table["model2"]["formula"] == "pa ~ bio1 + bio12"
+    assert "Binomial" in (tmp_path / "out" / "best_model_summary.txt").read_text(encoding="utf-8")
+
+
+def test_glm_fails_when_no_default_predictor_exists(tmp_path):
+    """Must not silently report an intercept-only model as a success."""
+    r = _run_glm(tmp_path, DATA / "points_with_env.csv", "pa", tmp_path / "out")
+    assert r.returncode == 1
+    assert "--predictors" in r.stdout
+
+
+def test_glm_fails_on_unknown_predictor(tmp_path):
+    r = _run_glm(tmp_path, DATA / "points_with_env.csv", "pa",
+                 "--predictors", "bio1,nope", tmp_path / "out")
+    assert r.returncode == 1
+    assert "nope" in r.stdout

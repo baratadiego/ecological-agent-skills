@@ -85,7 +85,7 @@ dependencies:
     # Python ecology (not on conda-forge)
     - pymannkendall>=1.4,<2
     - scikit-bio>=0.6,<1
-    - elapid>=1.1,<2         # MaxEnt; requires Python <=3.12 (mesonpy build)
+    - elapid>=1.0,<2         # MaxEnt; requires Python <=3.12 (mesonpy build)
 
     # ── Occurrence data download ───────────────────────────────────────
     - pygbif>=0.6.3,<1       # must be >=0.6.3 (earlier versions have API bug)

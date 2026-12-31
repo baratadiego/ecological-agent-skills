@@ -1,5 +1,7 @@
 # Worked Example: Koala SDM with Climate Change Projections
 
+> **Unverified numbers.** The data and model outputs behind the figures below are not archived in this repository, so they cannot be verified. Treat them as illustrations of the workflow and the output format: do not cite them or use them as reference values.
+
 **Workflow:** run-sdm-study
 **Species:** Phascolarctos cinereus (koala)
 **Study area:** Eastern Australia (Queensland, New South Wales, Victoria, South Australia)
@@ -12,7 +14,7 @@
 
 | Dataset | Source | Records |
 |---------|--------|---------|
-| GBIF occurrence | doi:10.15468/dl.xxxxx | 18,500 raw |
+| GBIF occurrence | GBIF download (placeholder, no DOI) | 18,500 raw |
 | Atlas of Living Australia | ala.org.au | 42,300 raw |
 | **Total raw** | — | **60,800** |
 | After deduplication | — | 28,400 |

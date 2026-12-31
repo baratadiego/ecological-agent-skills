@@ -95,3 +95,21 @@ test_that("PERMANOVA detects group effect", {
                            permutations = 199)
   expect_lt(result$`Pr(>F)`[1], 0.05)
 })
+
+# Runs the real script (not a re-implementation) on the repository fixture,
+# whose species matrix carries a text 'group' column.
+test_that("community_analysis.R runs on a matrix with a non-numeric column", {
+  for (pkg in c("vegan", "ggplot2", "dplyr")) skip_if_not_installed(pkg)
+  root <- normalizePath(file.path(DATA_DIR, "..", ".."))
+  out  <- tempfile("community_")
+  log  <- suppressWarnings(system2(
+    file.path(R.home("bin"), "Rscript"),
+    shQuote(c(file.path(root, "skills/community-ecology-ordination/scripts/community_analysis.R"),
+              file.path(root, "tests/data/species_site_matrix.csv"),
+              file.path(root, "tests/data/site_metadata.csv"), out)),
+    stdout = TRUE, stderr = TRUE))
+  expect_null(attr(log, "status"))
+  expect_true(any(grepl("Dropping non-numeric columns", log)))
+  div <- read.csv(file.path(out, "diversity_metrics.csv"))
+  expect_equal(nrow(div), 30)
+})

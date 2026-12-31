@@ -1,5 +1,7 @@
 # Worked Example: Arctic Tundra Vegetation — NDVI Greening, Community Shifts and Temperature Anomalies
 
+> **Unverified numbers.** The data and model outputs behind the figures below are not archived in this repository, so they cannot be verified. Treat them as illustrations of the workflow and the output format: do not cite them or use them as reference values.
+
 **Workflow:** analyze-community-structure + environmental-time-series
 **System:** Arctic tundra vegetation, Greenland and northern Canada
 **Sites:** 5 study regions spanning High Arctic (CAVM zones A--C) and Low Arctic (zones D--E)

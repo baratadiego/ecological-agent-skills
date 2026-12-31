@@ -59,6 +59,15 @@ tryCatch({
   stop(e)
 })
 
+# Drop any non-numeric columns (e.g. a 'group' label left in the species matrix):
+# grouping belongs in the metadata file. Same behaviour as community_analysis.py.
+non_numeric <- names(sp)[!vapply(sp, is.numeric, logical(1))]
+if (length(non_numeric) > 0) {
+  log_warn("Dropping non-numeric columns from species matrix: %s (grouping metadata belongs in the metadata file)",
+           paste(non_numeric, collapse = ", "))
+  sp <- sp[, !names(sp) %in% non_numeric, drop = FALSE]
+}
+
 log_info("Sites: %d | Species: %d", nrow(sp), ncol(sp))
 
 if (any(sp < 0, na.rm = TRUE)) {

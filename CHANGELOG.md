@@ -6,7 +6,8 @@ Format: [version] — date — description
 ## [Unreleased] — Post-3.2.1 quality pass
 
 Follow-ups on the v3.2.1 post-release analysis plan. No skill API changes;
-no scientific output changes for runnable scripts.
+**two scripts now give different numbers**: patch importance (dIIC/dPC) in
+`landscape-connectivity`, and `glm_pipeline.py` with a 0/1 response.
 
 ### Added — Infrastructure
 - **`tests/verify_env.sh`** + **`tests/verify_env.py`** + **`tests/verify_env.R`** — Functional geospatial smoke test covering imports, GDAL/GEOS/PROJ bindings, vector reprojection + GPKG round-trip, and rasterio/terra reproject against the `bio1.tif` fixture. Exit code 1 on any functional failure.
@@ -20,7 +21,17 @@ no scientific output changes for runnable scripts.
 - **`docs/theoretical-foundations.md` §11** — Rank-transformation as an opt-in complement to the AUC-weighted ensemble (references: Marmion 2009, Crimmins 2013, Hao 2019). Current default behavior is unchanged; implementation sketch provided for users who need discrimination-only aggregation.
 - **`CLAUDE.md`** — Documented `make verify-env` as the recommended first step, the `LC_ALL=C.UTF-8` caveat for Git Bash on Windows, Python 3.14 skbio/biom limitation, and the fact that regression fixtures are synthetic.
 
+### Changed — Version wording
+- **`INSTALL.md`, `whittaker_biome_sdm_example.md`** — Requirements now read "R 4+" and "Python 3.11+" instead of exact versions. The environment files, lockfile and CI keep their pins.
+
 ### Fixed
+- **`connectivity_analysis.py`, `connectivity_metrics.R`** — dIIC and dPC divided by the area left after removing each patch, so values were wrong and could be negative. Both now keep the landscape area fixed. Recompute any patch ranking made with earlier versions.
+- **`connectivity_metrics.R`** — Stopped with an error on current `igraph` (`weighted = FALSE`, `algorithm = "bfs"`).
+- **`glm_pipeline.py`** — Added `--predictors a,b,c`; a 0/1 response now uses a Binomial family. It exits 1 when no model with predictors can be fitted, instead of reporting the null model as a success.
+- **`community_analysis.R`** — Drops non-numeric columns from the species matrix with a warning, as the Python version does. It used to stop on the repository's own fixture.
+- **`sdm_pipeline.py`** — Exits 1 when input data are missing or invalid (was 0).
+- **`requirements.txt`, `environment.yaml`, `environment-python.yaml`** — Required `elapid>=1.1`, which does not exist; now `>=1.0,<2.0`.
+- **Worked examples** — All 14 examples and `docs/global-examples-index.md` now state that their numeric results are unverified (no archived data or outputs) and must not be cited. Placeholder GBIF DOIs are labelled as such, and the DOI in the wolf example was removed because it does not exist in GBIF, doi.org or DataCite.
 - **Raster fixture gitignore hole** — `*.tif` rule was silently blocking `tests/data/rasters/{bio1,bio12,landcover}.tif` and the regression reference raster from being committed. Fresh clones had broken fixtures; added explicit whitelists.
 - **`tests/lint_skill_md.sh`** — Replaced brittle exact-match heading check with synonym-aware matcher (reads `tests/allowed_headings.json`).
 - **`tests/ci_check.sh` job name** — GitHub Actions job renamed from `Structural integrity (585 checks)` (stale) to `Structural integrity` (avoids re-drift as checks grow).

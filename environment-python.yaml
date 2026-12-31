@@ -55,7 +55,7 @@ dependencies:
   pip:
     - pymannkendall>=1.4,<2
     - scikit-bio>=0.6,<1
-    - elapid>=1.1,<2         # MaxEnt; requires Python <=3.12
+    - elapid>=1.0,<2         # MaxEnt; requires Python <=3.12
 
     # Occurrence data
     - pygbif>=0.6.3,<1

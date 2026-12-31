@@ -386,7 +386,7 @@ declare -A SKILL_SCRIPTS
 SKILL_SCRIPTS["ecological-data-foundation/py"]="python:skills/ecological-data-foundation/scripts/clean_occurrences.py:tests/data/occurrences_raw.csv $TMP_DIR/ecological-data-foundation"
 
 # --- biostatistics-workbench ---
-SKILL_SCRIPTS["biostatistics-workbench/py"]="python:skills/biostatistics-workbench/scripts/glm_pipeline.py:tests/data/points_with_env.csv pa $TMP_DIR/biostatistics-workbench"
+SKILL_SCRIPTS["biostatistics-workbench/py"]="python:skills/biostatistics-workbench/scripts/glm_pipeline.py:tests/data/points_with_env.csv pa --predictors bio1,bio12,NDVI $TMP_DIR/biostatistics-workbench"
 
 # --- community-ecology-ordination ---
 SKILL_SCRIPTS["community-ecology-ordination/py"]="python:skills/community-ecology-ordination/scripts/community_analysis.py:tests/data/species_site_matrix.csv tests/data/site_metadata.csv $TMP_DIR/community-ecology-ordination"

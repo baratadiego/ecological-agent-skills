@@ -5,9 +5,14 @@
 """
 glm_pipeline.py
 Fit candidate GLMs, check assumptions, model selection.
-Usage: python glm_pipeline.py <data_csv> <response_var> <output_dir>
+Usage: python glm_pipeline.py <data_csv> <response_var> <output_dir> [--predictors a,b,c]
+
+Candidate models are nested in the order given: null, a, a + b, a + b + c.
+Without --predictors, whichever of group, elevation and forest_cover exist are used.
+Family: Binomial for a 0/1 response, otherwise Negative Binomial.
 Requires: pandas, numpy, statsmodels, scipy, matplotlib, seaborn
 """
+import argparse
 import logging
 import sys
 from datetime import datetime
@@ -51,6 +56,31 @@ def vif_check(df: pd.DataFrame, predictors: list) -> pd.DataFrame:
         "VIF": [variance_inflation_factor(X.values, i+1) for i in range(len(predictors))]
     }).sort_values("VIF", ascending=False)
     return vif_data
+
+DEFAULT_PREDICTORS = ["group", "elevation", "forest_cover"]
+
+
+def build_candidates(data: pd.DataFrame, response: str, predictors: list) -> dict:
+    """Nested candidate formulas: null, then one more predictor each time."""
+    def term(col):
+        name = col if col.isidentifier() else f"Q({col!r})"
+        return name if pd.api.types.is_numeric_dtype(data[col]) else f"C({name})"
+
+    lhs = response if response.isidentifier() else f"Q({response!r})"
+    terms = [term(p) for p in predictors]
+    candidates = {"null": f"{lhs} ~ 1"}
+    for i in range(1, len(terms) + 1):
+        candidates[f"model{i}"] = f"{lhs} ~ " + " + ".join(terms[:i])
+    return candidates
+
+
+def choose_family(response: pd.Series):
+    """Return (family, name, reason) for the response."""
+    if set(response.dropna().unique()) <= {0, 1}:
+        return sm.families.Binomial(), "Binomial", "response is binary (0/1)"
+    return (sm.families.NegativeBinomial(), "NegativeBinomial",
+            "count response variable; NB handles overdispersion")
+
 
 def fit_candidates(data: pd.DataFrame, response: str, candidates: dict, family) -> list:
     results = []
@@ -96,9 +126,14 @@ def diagnostic_plots(model, label: str, output_dir: Path) -> None:
     plt.close()
 
 def main():
-    data_file    = sys.argv[1] if len(sys.argv) > 1 else "data/processed/data.csv"
-    response_var = sys.argv[2] if len(sys.argv) > 2 else "richness"
-    output_dir   = Path(sys.argv[3]) if len(sys.argv) > 3 else Path("outputs/stats")
+    parser = argparse.ArgumentParser(description="Fit and compare candidate GLMs")
+    parser.add_argument("data_csv", nargs="?", default="data/processed/data.csv")
+    parser.add_argument("response_var", nargs="?", default="richness")
+    parser.add_argument("output_dir", nargs="?", default="outputs/stats")
+    parser.add_argument("--predictors", default=None,
+                        help="Comma-separated predictor columns, in order of entry")
+    args = parser.parse_intermixed_args()
+    data_file, response_var, output_dir = args.data_csv, args.response_var, Path(args.output_dir)
 
     log_step(1, "Validate inputs and load data")
     if not Path(data_file).exists():
@@ -146,24 +181,36 @@ def main():
         logger.warning(log_warn_msg, response_var, n_missing, 100 * n_missing / len(dat))
 
     log_step(2, "Define candidate models and family")
-    # --- Define your candidate models here ---
-    candidates = {
-        "null":    f"{response_var} ~ 1",
-        "model1":  f"{response_var} ~ C(group)",
-        "model2":  f"{response_var} ~ C(group) + elevation",
-        "model3":  f"{response_var} ~ C(group) + elevation + forest_cover",
-    }
-    family = sm.families.NegativeBinomial()
-    log_decision("family", "NegativeBinomial", "count response variable; NB handles overdispersion")
-    log_decision("n_candidates", len(candidates), "null + 3 increasingly complex models for AIC comparison")
+    if args.predictors is None:
+        predictors = [p for p in DEFAULT_PREDICTORS if p in dat.columns and p != response_var]
+        why = "default predictors found in the data"
+    else:
+        predictors = [p.strip() for p in args.predictors.split(",") if p.strip()]
+        why = "given with --predictors"
+    unknown = [p for p in predictors if p not in dat.columns]
+    if unknown or not predictors:
+        logger.error(
+            "No usable predictors. Not found in the data: %s\n"
+            "Probable cause: the data has none of the default columns %s, or a name is misspelled\n"
+            "Check: pass --predictors with names from: %s\n"
+            "Previous skill: data-cleaning",
+            unknown or "none given", DEFAULT_PREDICTORS, list(dat.columns)
+        )
+        sys.exit(1)
+    log_decision("predictors", predictors, why)
+
+    candidates = build_candidates(dat, response_var, predictors)
+    family, family_name, family_why = choose_family(dat[response_var])
+    log_decision("family", family_name, family_why)
+    log_decision("n_candidates", len(candidates), "null + nested models of increasing complexity for AIC comparison")
 
     log_step(3, "Fit candidate models")
     logger.info("Fitting candidate models:")
     results = fit_candidates(dat, response_var, candidates, family)
 
-    if not results:
+    if not any(r["label"] != "null" for r in results):
         logger.error(
-            "No models converged successfully.\n"
+            "No model with predictors could be fitted.\n"
             "Probable cause: insufficient data or predictors with NA in all rows\n"
             "Check: data completeness and candidate formulas\n"
             "Previous skill: data-cleaning"

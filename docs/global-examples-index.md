@@ -2,6 +2,8 @@
 
 Complete inventory of all worked examples in the ecological-agent-skills repository, with geographic and thematic coverage analysis.
 
+> The numeric results in these examples have no archived data or model outputs in this repository and cannot be verified. Treat them as illustrative: do not cite them or use them as reference values.
+
 ---
 
 ## Example Inventory

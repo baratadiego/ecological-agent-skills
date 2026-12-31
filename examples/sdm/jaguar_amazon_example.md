@@ -1,5 +1,7 @@
 # Worked Example: Jaguar SDM in the Amazon
 
+> **Unverified numbers.** The data and model outputs behind the figures below are not archived in this repository, so they cannot be verified. Treat them as illustrations of the workflow and the output format: do not cite them or use them as reference values.
+
 **Workflow:** run-sdm-study  
 **Species:** Panthera onca (jaguar)  
 **Study area:** Brazilian Amazon biome  
@@ -11,7 +13,7 @@
 
 | Dataset | Source | Records |
 |---------|--------|---------|
-| GBIF occurrence | doi:10.15468/dl.xxxxx | 1,247 raw |
+| GBIF occurrence | GBIF download (placeholder, no DOI) | 1,247 raw |
 | SpeciesLink | specieslink.net | 89 raw |
 | Field data 2019–2023 | Own collection | 34 raw |
 | **Total after cleaning** | — | **423** |

@@ -1,5 +1,7 @@
 # Worked Example: Grey Wolf SDM & Recolonization Projection in Western Europe
 
+> **Unverified numbers.** The data and model outputs behind the figures below are not archived in this repository, so they cannot be verified. Treat them as illustrations of the workflow and the output format: do not cite them or use them as reference values.
+
 **Workflow:** run-sdm-study
 **Species:** Canis lupus (grey wolf)
 **Study area:** Western Europe (Italy, France, Germany, Spain, Poland + neighbouring countries)
@@ -12,7 +14,7 @@
 
 | Dataset | Source | Records |
 |---------|--------|---------|
-| GBIF occurrence (Italy, France, Germany, Spain, Poland) | doi:10.15468/dl.yy7k4w | 8,412 raw |
+| GBIF occurrence (Italy, France, Germany, Spain, Poland) | GBIF download (placeholder, no DOI) | 8,412 raw |
 | EuroLargeCarnivores monitoring database | eurolargecarnivores.eu | 2,103 raw |
 | Field data 2018--2024 (GPS collars + camera traps) | Own collection / collaborators | 340 raw |
 | **Total after cleaning** | -- | **3,214** |

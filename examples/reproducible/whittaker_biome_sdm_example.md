@@ -1,9 +1,11 @@
 # Fully Reproducible SDM Example: Red Fox (*Vulpes vulpes*)
 
+> **Unverified reference values.** The code is meant to be run, but no archived run supports the expected values below, so they cannot be verified. Treat them as rough guidance, report your own results, and do not cite these.
+
 **Purpose:** End-to-end species distribution model that any ecologist can replicate with R and internet access.
 **Estimated total runtime:** ~25 minutes on a modern laptop.
 **Species:** *Vulpes vulpes* (red fox) — Holarctic distribution, 50,000+ GBIF records.
-**Requirements:** R >= 4.3, packages listed below.
+**Requirements:** R 4+, packages listed below.
 
 ---
 
@@ -364,18 +366,18 @@ Expected package versions (minimum):
 
 | Package | Version |
 |---------|---------|
-| R | >= 4.3.0 |
-| terra | >= 1.7.0 |
-| sf | >= 1.0.0 |
-| ENMeval | >= 2.0.0 |
-| maxnet | >= 0.1.4 |
-| geodata | >= 0.6.0 |
-| CoordinateCleaner | >= 3.0.0 |
-| spThin | >= 0.2.0 |
-| rgbif | >= 3.7.0 |
-| enmSdmX | >= 1.1.0 |
-| dplyr | >= 1.1.0 |
-| ggplot2 | >= 3.4.0 |
+| R | 4+ |
+| terra | 1.7+ |
+| sf | 1.0+ |
+| ENMeval | 2.0+ |
+| maxnet | 0.1+ |
+| geodata | 0.6+ |
+| CoordinateCleaner | 3.0+ |
+| spThin | 0.2+ |
+| rgbif | 3.7+ |
+| enmSdmX | 1.1+ |
+| dplyr | 1.1+ |
+| ggplot2 | 3.4+ |
 
 ---
 
@@ -399,7 +401,7 @@ Expected package versions (minimum):
 ## References
 
 - Fick, S.E. & Hijmans, R.J. (2017). WorldClim 2: new 1-km spatial resolution climate surfaces for global land areas. *International Journal of Climatology*, 37(12), 4302–4315. doi:10.1002/joc.5086
-- GBIF.org (2026). GBIF Occurrence Download. doi:10.15468/dl.example
+- GBIF.org (2026). GBIF Occurrence Download. doi:10.15468/dl.xxxxxx (replace with your own download DOI)
 - Muscarella, R., Galante, P.J., Soley-Guardia, M., et al. (2014). ENMeval: an R package for conducting spatially independent evaluations and estimating optimal model complexity for Maxent ecological niche models. *Methods in Ecology and Evolution*, 5, 1198–1205. doi:10.1111/2041-210X.12261
 - Phillips, S.J., Anderson, R.P. & Schapire, R.E. (2006). Maximum entropy modeling of species geographic distributions. *Ecological Modelling*, 190(3–4), 231–259. doi:10.1016/j.ecolmodel.2005.03.026
 - Roberts, D.R., Bahn, V., Ciuti, S., et al. (2017). Cross-validation strategies for data with temporal, spatial, hierarchical, or phylogenetic structure. *Ecography*, 40(8), 913–929. doi:10.1111/ecog.02881
