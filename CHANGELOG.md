@@ -33,7 +33,7 @@ patch importance (dIIC/dPC) in `landscape-connectivity`, `glm_pipeline.py`, and 
 - **Two examples with real data** — `examples/sdm/bradypus_real` and `examples/occupancy/frogs_real`. `make examples` (also in CI) runs them from scratch, compares the results with `expected.csv` and runs the exported package. The 14 older examples keep their notice.
 
 ### Added — A test of whether the skills help
-- **`benchmark/simulated/`** — An agent solves two analyses with known answers, with and without the skills, and code gives the score. Tested without calling a model; no result yet.
+- **`benchmark/simulated/`** — An agent solves two analyses with known answers, with and without the skills, and code gives the score. Tested without calling a model; no result yet. The workflow `benchmark.yml` runs it on GitHub, only when started by hand.
 
 ### Added — Agents find and use the scripts
 - **All 17 `SKILL.md`** — New `## Scripts` section with the exact command, purpose and output files of every script. CI fails if a script is not cited, if a cited one does not exist, or if a command differs from the script's `Usage:` line. Several R headers held two `Usage:` lines that contradicted each other; the wrong ones are gone.

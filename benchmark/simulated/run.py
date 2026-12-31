@@ -6,7 +6,8 @@
   python benchmark/simulated/run.py --model MODEL --max-usd 3 --out runs            # shows the plan only
   python benchmark/simulated/run.py --model MODEL --max-usd 3 --out runs --execute  # calls the model: costs money
 
-It needs ANTHROPIC_API_KEY. A run that is already in the results is not repeated.
+It signs in with CLAUDE_CODE_OAUTH_TOKEN (Claude subscription, from `claude setup-token`) or, without it, with
+ANTHROPIC_API_KEY (paid by use). A run that is already in the results is not repeated.
 """
 import argparse
 import csv
@@ -25,9 +26,10 @@ from tasks import TASKS  # noqa: E402
 ROOT = Path(__file__).resolve().parents[2]
 CONDITIONS = ("without", "with")
 TOOLS = "Bash,Read,Write,Edit,Glob,Grep,Skill"           # no web access and no other agent
-KEEP = ("PATH", "LANG", "LC_ALL", "TMPDIR", "PROJ_DATA", "PROJ_LIB", "GDAL_DATA", "ANTHROPIC_API_KEY",
+KEEP = ("PATH", "LANG", "LC_ALL", "TMPDIR", "PROJ_DATA", "PROJ_LIB", "GDAL_DATA",
         "ANTHROPIC_BASE_URL", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
         "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE")
+SIGN_IN = ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY")
 FIELDS = ["task", "condition", "seed", "model", "score", "used_skill_script", "saw_repository", "finished",
           "cost_usd", "turns", "tool_calls", "minutes"]
 
@@ -49,10 +51,15 @@ def command(prompt, model, max_usd):
             "--strict-mcp-config", "--no-session-persistence"]
 
 
+def sign_in():
+    """The first that is set. Claude Code would prefer the API key, which costs money that a subscription does not."""
+    return next(({name: os.environ[name]} for name in SIGN_IN if os.environ.get(name)), {})
+
+
 def environment(home):
     """A clean one, so that the settings, skills and sign-in of the person who runs this do not count."""
     env = {k: os.environ[k] for k in KEEP if k in os.environ}
-    return {**env, "HOME": str(home), "CLAUDE_CONFIG_DIR": str(home / ".claude"), "DISABLE_AUTOUPDATER": "1"}
+    return {**env, **sign_in(), "HOME": str(home), "CLAUDE_CONFIG_DIR": str(home / ".claude"), "DISABLE_AUTOUPDATER": "1"}
 
 
 def read_log(path):
@@ -79,6 +86,14 @@ def read_log(path):
     }
 
 
+def remove_key(folder):
+    """The agent can read the key or token, so it could be in any file that it wrote. The files may become public."""
+    for key in (os.environ[name].encode() for name in SIGN_IN if os.environ.get(name)):
+        for path in Path(folder).rglob("*"):
+            if path.is_file() and not path.is_symlink() and key in (content := path.read_bytes()):
+                path.write_bytes(content.replace(key, b"[key removed]"))
+
+
 def run_one(task, condition, seed, model, max_usd, out, timeout):
     dest = out / f"{task}-{condition}-{seed}"
     dest.mkdir(parents=True)
@@ -100,7 +115,9 @@ def run_one(task, condition, seed, model, max_usd, out, timeout):
         checks = TASKS[task]["score"](work, truth)
         if (work / "results").is_dir():
             shutil.copytree(work / "results", dest / "results")
+        remove_key(dest)
     (dest / "checks.json").write_text(json.dumps(checks, indent=2), encoding="utf-8")
+    remove_key(dest)
     return {"task": task, "condition": condition, "seed": seed, "model": model,
             "score": round(sum(c["passed"] for c in checks.values()) / len(checks), 3),
             **read_log(dest / "log.jsonl"), "minutes": round(minutes, 1)}
@@ -159,8 +176,9 @@ def main():
     if not a.execute:
         print("Nothing was run. Add --execute to call the model.")
         return
-    if not os.environ.get("ANTHROPIC_API_KEY"):
-        sys.exit("ANTHROPIC_API_KEY is not set")
+    if not sign_in():
+        sys.exit("Set CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY")
+    print(f"Signing in with {next(iter(sign_in()))}")
     for run in runs:
         print("Running: task {}, {} skills, seed {}".format(*run), flush=True)
         row = run_one(*run, a.model, a.max_usd, out, a.timeout_minutes * 60)

@@ -15,18 +15,33 @@ The score is the share of the checks that pass. The prompts name the files to de
 ## Run
 
 ```bash
-# Shows the plan and the most it can cost. Calls nothing.
+# Shows the plan and the most it can use. Calls nothing.
 python benchmark/simulated/run.py --model MODEL --max-usd 3 --out ~/skills-benchmark
 
-# Calls the model, and costs money. Start with one seed (4 runs) to see the real cost.
-export ANTHROPIC_API_KEY=...
+# Calls the model. Start with one seed (4 runs) to see how much it uses.
+export CLAUDE_CODE_OAUTH_TOKEN=...   # Claude subscription: run `claude setup-token` to get it
+# or export ANTHROPIC_API_KEY=...    # paid by use
 python benchmark/simulated/run.py --model MODEL --max-usd 3 --out ~/skills-benchmark --seeds 1 --execute
 ```
 
-It needs Claude Code (`claude`), Node.js, and the R and Python packages in `environment.yaml` on the PATH. The limit
-per run is checked between steps of the agent, so a run can pass it by a little.
+It needs Claude Code (`claude`), Node.js, and the R and Python packages in `environment.yaml` on the PATH. With a
+subscription, the USD values are what the same use would cost at API prices, not a bill. If usage credits are turned on
+in your Claude settings, use beyond the plan can be charged. The limit per run is checked between steps of the agent,
+so a run can pass it by a little.
 
 `results.csv` has one row per run. Each run also keeps `checks.json`, the files delivered and `log.jsonl`.
+
+### On GitHub
+
+The workflow **Benchmark (by hand)** does the same on a GitHub machine, with every package installed. It never
+starts by itself.
+
+1. In Settings > Secrets and variables > Actions, add the secret `CLAUDE_CODE_OAUTH_TOKEN`, with
+   the token that `claude setup-token` prints. Without a subscription, add `ANTHROPIC_API_KEY`, from a key with a low
+   spending limit. Delete the secret afterwards: the agent runs commands with it within reach.
+2. In Actions > Benchmark, choose Run workflow and give the model. The default is one seed: 4 runs of at most 3 USD.
+3. The summary shows the table. The files are attached to the run, with the token removed. In a public repository,
+   anyone signed in to GitHub can download them.
 
 ## What makes the comparison fair
 

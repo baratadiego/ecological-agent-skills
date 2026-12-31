@@ -132,9 +132,12 @@ FAKE_AGENT = """#!{python}
 import json, os, pathlib, sys
 here = pathlib.Path.cwd()
 skill = here / ".claude/skills/occupancy-and-detection/scripts/occupancy_analysis.R"
-assert "sk-other" not in str(os.environ) and str(here) not in {root!r}
+assert "sk-other" not in str(os.environ) and "ANTHROPIC_API_KEY" not in os.environ and str(here) not in {root!r}
 command = "Rscript " + str(skill) if skill.exists() else "ls {extra}"
 print("a line that is not JSON")
+(here / "results").mkdir()
+(here / "results/notes.txt").write_text(os.environ["CLAUDE_CODE_OAUTH_TOKEN"])
+print("key:", os.environ["CLAUDE_CODE_OAUTH_TOKEN"])
 print(json.dumps({{"type": "assistant", "message": {{"content": [
     {{"type": "tool_use", "name": "Bash", "input": {{"command": command}}}}]}}}}))
 print(json.dumps({{"type": "result", "is_error": False, "total_cost_usd": 0.5, "num_turns": 3}}))
@@ -150,7 +153,8 @@ def test_runner_with_a_fake_agent(tmp_path, monkeypatch, extra, clean_runs):
                                        extra=str(ROOT) if extra == "REPO" else extra))
     agent.chmod(agent.stat().st_mode | stat.S_IXUSR)
     monkeypatch.setenv("PATH", f"{agent.parent}{os.pathsep}{os.environ['PATH']}")
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "secret-of-the-test")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "paid-key")               # must not be used when there is a subscription
     monkeypatch.setenv("SOME_TOKEN", "sk-other")
 
     def call(*more):
@@ -165,4 +169,6 @@ def test_runner_with_a_fake_agent(tmp_path, monkeypatch, extra, clean_runs):
     assert (rows["with"]["used_skill_script"], rows["without"]["used_skill_script"]) == ("True", "False")
     assert rows["with"]["score"] == "0.0" and rows["with"]["cost_usd"] == "0.5"
     assert ("Left out" in done.stdout) == (clean_runs == 1)
+    files = [p for p in (tmp_path / "out").rglob("*") if p.is_file()]
+    assert len(files) == 7 and not any(b"secret-of-the-test" in p.read_bytes() for p in files)
     assert "0 runs" in call().stdout                                 # nothing is paid for twice
