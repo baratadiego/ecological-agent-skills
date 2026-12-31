@@ -32,6 +32,9 @@ patch importance (dIIC/dPC) in `landscape-connectivity`, `glm_pipeline.py`, and 
 - **`run_metadata.json`** — Written by `run_ensemble_sdm.R`, `sdm_pipeline.py` and `occupancy_analysis.R`: settings really used, seeds, versions and input checksums.
 - **Two examples with real data** — `examples/sdm/bradypus_real` and `examples/occupancy/frogs_real`. `make examples` (also in CI) runs them from scratch, compares the results with `expected.csv` and runs the exported package. The 14 older examples keep their notice.
 
+### Added — A test of whether the skills help
+- **`benchmark/simulated/`** — An agent solves two analyses with known answers, with and without the skills, and code gives the score. Tested without calling a model; no result yet.
+
 ### Added — Agents find and use the scripts
 - **All 17 `SKILL.md`** — New `## Scripts` section with the exact command, purpose and output files of every script. CI fails if a script is not cited, if a cited one does not exist, or if a command differs from the script's `Usage:` line. Several R headers held two `Usage:` lines that contradicted each other; the wrong ones are gone.
 - **`maturity: core | experimental`** — In `SKILL.md`, `SKILL_INDEX.json` and `CATALOG.md`. Core: `ecological-data-foundation`, `species-distribution-modeling`, `occupancy-and-detection`. The other 14 carry a notice at the top.

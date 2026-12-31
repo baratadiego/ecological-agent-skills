@@ -40,6 +40,6 @@ Version: Unreleased
 | Test type | Count |
 |-----------|-------|
 | CI structural checks | 770 |
-| Python unit tests (pytest) | 26 files |
+| Python unit tests (pytest) | 27 files |
 | R unit tests (testthat) | 25 files |
 | Agent smoke test cases | 15 |
