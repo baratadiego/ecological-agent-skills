@@ -84,7 +84,6 @@ jobs:
         working-directory: tests/python
         run: |
           pytest . -v --tb=short \
-            --ignore=test_download_sources.py \
             -p no:warnings
         env:
           PYTHONPATH: ${{ github.workspace }}/skills

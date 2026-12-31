@@ -6,8 +6,9 @@ Format: [version] — date — description
 ## [Unreleased] — Post-3.2.1 quality pass
 
 Follow-ups on the v3.2.1 post-release analysis plan. No skill API changes;
-**some scripts now give different numbers**: `run_ensemble_sdm.R`, patch importance (dIIC/dPC) in
-`landscape-connectivity`, and `glm_pipeline.py` with a 0/1 response.
+**some scripts now give different numbers**: the SDM scripts (R and Python), `occupancy_analysis.R`,
+patch importance (dIIC/dPC) in `landscape-connectivity`, `glm_pipeline.py`, and thinning in
+`clean_occurrences`.
 
 ### Added — Infrastructure
 - **`tests/verify_env.sh`** + **`tests/verify_env.py`** + **`tests/verify_env.R`** — Functional geospatial smoke test covering imports, GDAL/GEOS/PROJ bindings, vector reprojection + GPKG round-trip, and rasterio/terra reproject against the `bio1.tif` fixture. Exit code 1 on any functional failure.
@@ -24,7 +25,18 @@ Follow-ups on the v3.2.1 post-release analysis plan. No skill API changes;
 ### Changed — Versions
 - **`requirements.txt`, `environment.yaml`, `environment-python.yaml`, CI, devcontainer** — Only minimum versions are required now (R 4+, i.e. 4.1 or newer; Python 3.11 to 3.13). `renv.lock` still records exact versions, as a lockfile must.
 
+### Changed — Core scripts
+- **`run_ensemble_sdm.R`** — Obeys `threshold_method`, `ensemble_method`, `cv_method` and `cv_block_size_km` from `params.yaml`, and stops on values it does not know. Without `blockCV` it builds its own spatial blocks instead of falling back to random folds. Ensemble weights used to score a fold come from the other folds only. Areas use the true size of each cell. Longitude/latitude points are reprojected to the raster's CRS. The report names the validation and weights really used.
+- **`predict_distribution.R`, `project_scenarios.R`** — Use the thresholds of the fitted model (they used the 10th percentile of the projected map), match layers by name, and compute the full MESS of Elith et al. (2010). Both always ended with an error after writing their outputs.
+- **`sdm_pipeline.py`** — Now a full counterpart of the R script: spatial block cross-validation (it always used random folds), paths from `params.yaml`, MaxEnt through `elapid` when installed, ensemble, maps, importance and report. `predict_distribution.py` projects the `ensemble_models.pkl` it writes.
+- **`occupancy_analysis.R`** — Fitted only the null model. It now fits candidate models from a CSV, accepts detection covariates per visit, matches sites by ID, and writes AICc/QAICc weights, `covariate_effects.csv` and a goodness-of-fit report (MacKenzie and Bailey 2004). `occupancy_analysis.py` states that it computes naive occupancy only.
+- **`clean_occurrences.{py,R}`** — Thinning uses real distances in km (`--thin-km` in Python, third argument in R), a fixed seed, and the largest of several random sets, as in spThin. Degrees still work in Python, with a warning. The Python version no longer merges two species recorded at the same place, and writes `qa_report.md` in UTF-8. The R report counted flagged records twice.
+- **`glm_pipeline.py`** — Estimates the negative binomial dispersion for each model (it was fixed at 1), uses a Gaussian family for responses that are not counts, and fits all models to the same rows.
+- **`params-yaml-template.yaml`** — Lists the input files and the accepted values. Defaults are now `P10` and `weighted_mean_AUC`.
+
 ### Fixed
+- **`power_analysis_baci.R`** — Ended with an error after writing its outputs.
+- **`test_download_sources.py`** — Left fake packages loaded, so CI skipped it. It now cleans up and runs with the other tests.
 - **`run_ensemble_sdm.R`** — Silently dropped the first predictor before fitting, then stopped at the threshold step. It also ignored `random_forest`, failed on the lists used in the parameter template, and stopped during cross-validation whenever `blockCV` was installed. Do not use results from earlier versions.
 - **`environment.yaml`, `environment-python.yaml`** — Were invalid YAML and asked for packages that conda-forge does not have (`soundfile`, `r-geodata`), so conda could not create either environment.
 - **`validate_sdm.py`, `compute_acoustic_indices.py`, `community_analysis.py`** — Work with NumPy 2 and pandas 3.

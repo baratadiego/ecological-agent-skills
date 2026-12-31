@@ -106,3 +106,26 @@ def test_glm_fails_on_unknown_predictor(tmp_path):
                  "--predictors", "bio1,nope", tmp_path / "out")
     assert r.returncode == 1
     assert "nope" in r.stdout
+
+
+def test_glm_estimates_negative_binomial_dispersion(tmp_path):
+    """With alpha fixed at 1, a real effect in mildly overdispersed counts was missed or misweighted."""
+    np = pytest.importorskip("numpy")
+    rng = np.random.default_rng(5)
+    x = rng.normal(size=300)
+    mu, alpha = np.exp(1.5 + 0.12 * x), 0.2
+    y = rng.negative_binomial(1 / alpha, 1 / (1 + alpha * mu))
+    data = tmp_path / "counts.csv"
+    data.write_text("n,x\n" + "\n".join(f"{a},{b}" for a, b in zip(y, x)))
+    r = _run_glm(tmp_path, data, "n", tmp_path / "out", "--predictors", "x")
+    assert r.returncode == 0, r.stdout
+    t = _table(tmp_path / "out")
+    assert 0.1 < float(t["model1"]["alpha"]) < 0.35
+    assert float(t["null"]["deltaAIC"]) > 2
+
+
+def test_glm_uses_gaussian_for_continuous_response(tmp_path):
+    data = tmp_path / "d.csv"
+    data.write_text("v,x\n" + "\n".join(f"{-1 + 0.5 * i + (i % 3) * 0.1},{i}" for i in range(30)))
+    r = _run_glm(tmp_path, data, "v", tmp_path / "out", "--predictors", "x")
+    assert r.returncode == 0 and "family = Gaussian" in r.stdout, r.stdout

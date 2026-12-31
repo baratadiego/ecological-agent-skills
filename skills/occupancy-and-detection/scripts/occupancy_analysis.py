@@ -4,9 +4,9 @@
 
 """
 occupancy_analysis.py
-Single-season occupancy analysis scaffold.
-For full occupancy modelling in Python, interface with JAGS or use pyoccupancy.
-This script demonstrates data formatting and naive occupancy computation.
+Naive occupancy only: share of sites with a detection, and detections per occasion.
+It does NOT estimate detection probability, so it underestimates occupancy whenever the
+species can be missed. It does not replace occupancy_analysis.R, which fits the models.
 Usage: python occupancy_analysis.py <detection_history_csv> <output_dir>
 Requires: pandas, numpy
 """

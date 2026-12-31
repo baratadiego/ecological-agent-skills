@@ -17,19 +17,19 @@ dir.create("logs", recursive = TRUE, showWarnings = FALSE)
 
 suppressPackageStartupMessages({
   library(terra)
-  library(dismo)
 })
+
+this_file <- sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1])
+source(file.path(dirname(gsub("~+~", " ", this_file, fixed = TRUE)), "sdm_common.R"))
 
 # ── Arguments ─────────────────────────────────────────────────────────────────
 args             <- commandArgs(trailingOnly = TRUE)
 model_rds        <- if (length(args) >= 1) args[1] else stop("model_rds required")
 predictor_tif    <- if (length(args) >= 2) args[2] else stop("predictor_stack_tif required")
 output_dir       <- if (length(args) >= 3) args[3] else "outputs/predictions"
-threshold_method <- if (length(args) >= 4) args[4] else "MaxTSS"
+threshold_method <- if (length(args) >= 4) args[4] else NA  # default: the one chosen when fitting
 scenario_label   <- if (length(args) >= 5) args[5] else "current"
 
-log_decision("threshold_method", threshold_method,
-             "MaxTSS balances sensitivity and specificity; P10 is more conservative; MTP is permissive")
 log_decision("scenario_label", scenario_label, "Label embedded in output filenames")
 
 # ── Precondition checks ───────────────────────────────────────────────────────
@@ -55,145 +55,68 @@ predictors <- tryCatch(rast(predictor_tif), error = function(e) {
 log_info("Model loaded: class = %s", class(model_obj)[1])
 log_info("Predictor stack: %d layers, CRS = %s", nlyr(predictors), crs(predictors, describe = TRUE)$name)
 
-# Detect ensemble (list of models) vs single model
-is_ensemble <- is.list(model_obj) && !inherits(model_obj, "MaxEnt")
-log_decision("is_ensemble", is_ensemble,
-             "Ensemble if model_rds is a named list with $models and $auc_weights")
+# run_ensemble_sdm.R saves a list with $models; a single fitted model also works
+is_ensemble <- !is.null(model_obj$models)
+models  <- if (is_ensemble) model_obj$models else list(model = model_obj)
+weights <- (if (is_ensemble) model_obj$auc_weights else NULL) %||%
+           setNames(rep(1 / length(models), length(models)), names(models))
+log_decision("ensemble_weights", paste(sprintf("%s = %.3f", names(weights), weights), collapse = ", "),
+             "weights saved with the model; equal if none were saved")
 
-# ── Step 2: Reproject predictors if needed ────────────────────────────────────
-log_step(2, "Checking and aligning CRS / resolution")
-if (is_ensemble) {
-  ref_model <- model_obj$models[[1]]
-} else {
-  ref_model <- model_obj
+# ── Step 2: Check predictors ──────────────────────────────────────────────────
+log_step(2, "Checking predictor layers")
+needed <- if (is_ensemble) model_obj$predictors %||% names(model_obj$training_data) else NULL
+absent <- setdiff(needed, names(predictors))
+if (length(absent) > 0) {
+  log_error("Predictor stack lacks layers used by the model: %s\nCheck: layer names of %s\nPrevious skill: geoprocessing-for-ecology",
+            paste(absent, collapse = ", "), predictor_tif)
+  stop("Missing predictor layers: ", paste(absent, collapse = ", "))
 }
+if (!is.null(needed)) predictors <- predictors[[needed]]
 
 # ── Step 3: Generate suitability predictions ──────────────────────────────────
 log_step(3, "Predicting suitability")
-
-predict_single <- function(mod, preds) {
-  cls <- class(mod)[1]
-  log_info("Predicting with model class: %s", cls)
-  if (cls == "maxnet") {
-    suppressPackageStartupMessages(library(maxnet))
-    pred_df <- as.data.frame(preds, na.rm = FALSE)
-    p        <- predict(mod, pred_df, type = "cloglog")
-    r        <- preds[[1]]; values(r) <- p
-    return(r)
-  } else if (cls %in% c("gbm", "BRT")) {
-    suppressPackageStartupMessages(library(gbm))
-    pred_df <- as.data.frame(preds, na.rm = FALSE)
-    p        <- predict.gbm(mod, pred_df, n.trees = mod$n.trees, type = "response")
-    r        <- preds[[1]]; values(r) <- p
-    return(r)
-  } else if (cls == "randomForest") {
-    suppressPackageStartupMessages(library(randomForest))
-    pred_df <- as.data.frame(preds, na.rm = FALSE)
-    p        <- predict(mod, pred_df, type = "prob")[, 2]
-    r        <- preds[[1]]; values(r) <- p
-    return(r)
-  } else {
-    # Generic predict (MaxEnt, etc.)
-    tryCatch(
-      predict(mod, predictors),
-      error = function(e) {
-        log_error("Failed in generic prediction: %s\nProbable cause: model class not supported.\nCheck: model_obj is one of the supported typesuportados (maxnet, gbm, randomForest).", conditionMessage(e))
-        stop(e)
-      }
-    )
-  }
-}
-
-if (is_ensemble) {
-  log_info("Ensemble prediction: %d models", length(model_obj$models))
-  suit_stack <- tryCatch({
-    preds_list <- lapply(model_obj$models, predict_single, preds = predictors)
-    rast(preds_list)
-  }, error = function(e) {
-    log_error("Failed ensemble prediction: %s\nProbable cause: incompatible models.\nCheck: all models were trained with the same predictors.", conditionMessage(e))
-    stop(e)
-  })
-
-  weights <- if (!is.null(model_obj$auc_weights)) model_obj$auc_weights else
-             rep(1 / nlyr(suit_stack), nlyr(suit_stack))
-  log_decision("ensemble_weights", paste(round(weights, 3), collapse = ","),
-               "AUC-based weights from model object; uniform if not available")
-
-  suit_mean <- app(suit_stack, fun = function(x) weighted.mean(x, weights, na.rm = TRUE))
-  suit_sd   <- app(suit_stack, fun = function(x) sd(x,   na.rm = TRUE))
-  log_info("Ensemble uncertainty (mean SD across pixels): %.4f",
-           mean(values(suit_sd), na.rm = TRUE))
-
+pred <- tryCatch(predict_ensemble_raster(models, weights, predictors), error = function(e) {
+  log_error("Prediction failed: %s\nCheck: the stack has the same predictors as the model.", conditionMessage(e))
+  stop(e)
+})
+suit_mean <- pred$mean
+if (length(models) > 1) {
   unc_file <- file.path(output_dir, paste0("uncertainty_", scenario_label, ".tif"))
-  writeRaster(suit_sd, unc_file, overwrite = TRUE)
+  writeRaster(pred$sd, unc_file, overwrite = TRUE)
   log_info("Uncertainty raster saved: %s", unc_file)
-} else {
-  suit_mean <- predict_single(ref_model, predictors)
 }
-
 suit_file <- file.path(output_dir, paste0("suitability_", scenario_label, ".tif"))
 writeRaster(suit_mean, suit_file, overwrite = TRUE)
 log_info("Suitability raster saved: %s", suit_file)
 
 # ── Step 4: Threshold to binary map ───────────────────────────────────────────
-log_step(4, paste("Binarising with threshold method:", threshold_method))
-
-# Look for training presence values (from model object)
-threshold_val <- NA_real_
-if (!is.null(model_obj$threshold_values)) {
-  tv <- model_obj$threshold_values
-  threshold_val <- switch(threshold_method,
-    MaxTSS = tv["MaxTSS"],
-    P10    = tv["P10"],
-    MTP    = tv["MTP"],
-    {
-      log_warn("Threshold method '%s' not found; falling back to MaxTSS", threshold_method)
-      tv["MaxTSS"]
-    }
-  )
-} else {
-  # Fallback: use quantile of suitability (P10 approximation)
-  threshold_val <- quantile(values(suit_mean), 0.10, na.rm = TRUE)
-  log_warn("No threshold_values in model object; using 10th percentile of suitability map (%.4f)", threshold_val)
+log_step(4, "Applying threshold")
+tv <- if (is_ensemble) model_obj$threshold_values else NULL
+if (is.null(tv)) {
+  log_error("The model file has no thresholds from the training presences, so no binary map can be made.\nCheck: refit with the current run_ensemble_sdm.R.\nPrevious skill: species-distribution-modeling")
+  stop("No threshold_values in model file.")
 }
-log_decision("threshold_value", round(threshold_val, 4),
-             paste("Derived via", threshold_method, "from model or suitability distribution"))
+if (is.na(threshold_method)) threshold_method <- model_obj$threshold_method %||% "P10"
+if (!threshold_method %in% names(tv)) {
+  log_error("Unknown threshold method '%s'. Use one of: %s", threshold_method, paste(names(tv), collapse = ", "))
+  stop("Unknown threshold method: ", threshold_method)
+}
+threshold_val <- unname(tv[threshold_method])
+log_decision("threshold", sprintf("%.4f", threshold_val), paste(threshold_method, "from the training presences"))
 
-binary_map <- suit_mean >= threshold_val
+binary_map <- ifel(suit_mean >= threshold_val, 1L, 0L)
 bin_file   <- file.path(output_dir, paste0("binary_", scenario_label, ".tif"))
 writeRaster(binary_map, bin_file, overwrite = TRUE, datatype = "INT1U")
 log_info("Binary map saved: %s (threshold = %.4f)", bin_file, threshold_val)
 
 # ── Step 5: MESS analysis ──────────────────────────────────────────────────────
 log_step(5, "Computing MESS (multivariate environmental similarity surface)")
-mess_map <- tryCatch({
-  # Use training data ranges stored in model object
-  if (!is.null(model_obj$training_ranges)) {
-    ranges  <- model_obj$training_ranges
-    pred_df <- as.data.frame(predictors, na.rm = FALSE)
-    # Simplified MESS proxy: binary in-range check per variable (not Elith et al. 2010 full MESS).
-    # This underestimates novelty since it ignores the degree of extrapolation.
-    in_range <- mapply(function(col, nm) {
-      col >= ranges[nm, "min"] & col <= ranges[nm, "max"]
-    }, pred_df, names(pred_df), SIMPLIFY = FALSE)
-    in_range_r <- rast(lapply(in_range, function(v) {
-      r <- predictors[[1]]; values(r) <- as.integer(v); r
-    }))
-    app(in_range_r, mean, na.rm = TRUE)  # fraction of vars in range (1 = fully novel = 0)
-  } else {
-    # Use dismo::mess if available
-    suppressPackageStartupMessages(library(dismo))
-    if (!is.null(model_obj$training_data)) {
-      mess(predictors, model_obj$training_data)
-    } else {
-      log_warn("No training_ranges or training_data in model; MESS not computed.")
-      NULL
-    }
-  }
-}, error = function(e) {
-  log_warn("MESS computation failed: %s. Skipping MESS output.", conditionMessage(e))
-  NULL
-})
+mess_map <- if (is_ensemble && !is.null(model_obj$training_data)) {
+  mess_raster(predictors, model_obj$training_data)
+} else {
+  log_warn("No training_data in model file; MESS not computed."); NULL
+}
 
 if (!is.null(mess_map)) {
   mess_file <- file.path(output_dir, paste0("mess_", scenario_label, ".tif"))
@@ -211,26 +134,15 @@ if (!is.null(mess_map)) {
 # ── Step 6: Summary CSV ────────────────────────────────────────────────────────
 log_step(6, "Computing prediction summary statistics")
 
-total_cells    <- sum(!is.na(values(suit_mean)))
-suitable_cells <- sum(values(binary_map) == 1, na.rm = TRUE)
-if (terra::is.lonlat(suit_mean)) {
-  # Geographic CRS: approximate cell area at centroid latitude
-  mid_lat <- mean(ext(suit_mean)[3:4])
-  cell_area_km2 <- prod(res(suit_mean)) * (111.32 * cos(mid_lat * pi / 180)) * 111.32
-  log_info("CRS is geographic (degrees). Approximating cell area at lat %.1f: %.4f km2", mid_lat, cell_area_km2)
-} else {
-  cell_area_km2 <- prod(res(suit_mean)) / 1e6  # projected CRS in metres
-}
-area_total_km2 <- total_cells    * cell_area_km2
-area_suit_km2  <- suitable_cells * cell_area_km2
+area <- suitable_area(suit_mean, binary_map)
 
 summary_df <- data.frame(
   scenario          = scenario_label,
   threshold_method  = threshold_method,
   threshold_value   = round(threshold_val, 4),
-  total_area_km2    = round(area_total_km2, 1),
-  suitable_area_km2 = round(area_suit_km2, 1),
-  pct_suitable      = round(100 * suitable_cells / total_cells, 2),
+  total_area_km2    = round(area$total_km2, 1),
+  suitable_area_km2 = round(area$suitable_km2, 1),
+  pct_suitable      = round(area$pct, 2),
   mean_suitability  = round(mean(values(suit_mean), na.rm = TRUE), 4),
   stringsAsFactors  = FALSE
 )
@@ -238,7 +150,7 @@ summary_df <- data.frame(
 sum_file <- file.path(output_dir, "prediction_summary.csv")
 write.csv(summary_df, sum_file, row.names = FALSE)
 log_info("Summary: suitable area = %.1f km2 (%.1f%% of %.1f km2 total)",
-         area_suit_km2, summary_df$pct_suitable, area_total_km2)
+         area$suitable_km2, area$pct, area$total_km2)
 log_info("Prediction summary saved: %s", sum_file)
 
-log_step(7, "Done — all outputs written to: %s", output_dir)
+log_step(7, sprintf("Done — all outputs written to: %s", output_dir))

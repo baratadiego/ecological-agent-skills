@@ -19,6 +19,9 @@ suppressPackageStartupMessages({
   library(terra)
 })
 
+this_file <- sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1])
+source(file.path(dirname(gsub("~+~", " ", this_file, fixed = TRUE)), "sdm_common.R"))
+
 # ── Arguments ─────────────────────────────────────────────────────────────────
 args              <- commandArgs(trailingOnly = TRUE)
 model_rds         <- if (length(args) >= 1) args[1] else stop("model_rds required")
@@ -47,8 +50,9 @@ model_obj <- tryCatch(readRDS(model_rds), error = function(e) {
   log_error("Failed to read model RDS: %s\nProbable cause: corrupted file.\nCheck: Rscript generated the model with saveRDS().", conditionMessage(e))
   stop(e)
 })
-is_ensemble <- is.list(model_obj) && !inherits(model_obj, "MaxEnt")
-log_info("Model class: %s | ensemble: %s", class(model_obj)[1], is_ensemble)
+if (is.null(model_obj$models)) stop("model_rds must be the ensemble_models.rds written by run_ensemble_sdm.R")
+needed <- model_obj$predictors %||% names(model_obj$training_data)
+log_info("Ensemble of: %s", paste(names(model_obj$models), collapse = ", "))
 
 # ── Step 2: Get threshold ─────────────────────────────────────────────────────
 log_step(2, "Resolving binary threshold")
@@ -58,33 +62,12 @@ if (!is.null(threshold_from_csv) && file.exists(threshold_from_csv)) {
   threshold_val <- sum_df$threshold_value[1]
   log_info("Threshold loaded from CSV: %.4f", threshold_val)
 } else if (!is.null(model_obj$threshold_values)) {
-  threshold_val <- model_obj$threshold_values["MaxTSS"]
-  log_info("Threshold from model (MaxTSS): %.4f", threshold_val)
+  method        <- model_obj$threshold_method %||% "P10"
+  threshold_val <- unname(model_obj$threshold_values[method])
+  log_info("Threshold from model (%s): %.4f", method, threshold_val)
 } else {
-  log_warn("No threshold source available; binary maps will use P10 of each scenario map")
-}
-
-# ── Helper: predict from one stack ────────────────────────────────────────────
-predict_stack <- function(mod, preds) {
-  cls <- class(mod)[1]
-  if (cls == "maxnet") {
-    suppressPackageStartupMessages(library(maxnet))
-    pred_df <- as.data.frame(preds, na.rm = FALSE)
-    p       <- predict(mod, pred_df, type = "cloglog")
-    r       <- preds[[1]]; values(r) <- p; return(r)
-  } else if (cls %in% c("gbm", "BRT")) {
-    suppressPackageStartupMessages(library(gbm))
-    pred_df <- as.data.frame(preds, na.rm = FALSE)
-    p       <- predict.gbm(mod, pred_df, n.trees = mod$n.trees, type = "response")
-    r       <- preds[[1]]; values(r) <- p; return(r)
-  } else if (cls == "randomForest") {
-    suppressPackageStartupMessages(library(randomForest))
-    pred_df <- as.data.frame(preds, na.rm = FALSE)
-    p       <- predict(mod, pred_df, type = "prob")[, 2]
-    r       <- preds[[1]]; values(r) <- p; return(r)
-  } else {
-    return(predict(mod, preds))
-  }
+  log_error("No threshold available: refit with the current run_ensemble_sdm.R, or give prediction_summary.csv as the 4th argument.")
+  stop("No threshold source.")
 }
 
 # ── Step 3: Find scenario stacks ──────────────────────────────────────────────
@@ -119,15 +102,8 @@ for (i in seq_along(tif_files)) {
   if (is.null(preds)) { results[[i]] <- NULL; next }
 
   suit <- tryCatch({
-    if (is_ensemble) {
-      preds_list <- lapply(model_obj$models, predict_stack, preds = preds)
-      suit_stack <- rast(preds_list)
-      w <- if (!is.null(model_obj$auc_weights)) model_obj$auc_weights else
-           rep(1 / nlyr(suit_stack), nlyr(suit_stack))
-      app(suit_stack, function(x) weighted.mean(x, w, na.rm = TRUE))
-    } else {
-      predict_stack(model_obj, preds)
-    }
+    if (length(setdiff(needed, names(preds))) > 0) stop("missing layers: ", paste(setdiff(needed, names(preds)), collapse = ", "))
+    predict_ensemble_raster(model_obj$models, model_obj$auc_weights, if (is.null(needed)) preds else preds[[needed]])$mean
   }, error = function(e) {
     log_error("Failed projecting scenario %s: %s\nCheck: stack has the same predictors as the model.", lbl, conditionMessage(e))
     NULL
@@ -139,24 +115,26 @@ for (i in seq_along(tif_files)) {
   writeRaster(suit, suit_file, overwrite = TRUE)
 
   # Binary map
-  thr_use <- if (!is.na(threshold_val)) threshold_val else
-             quantile(values(suit), 0.10, na.rm = TRUE)
-  binary  <- suit >= thr_use
+  thr_use <- threshold_val
+  binary  <- ifel(suit >= thr_use, 1L, 0L)
   bin_file <- file.path(output_dir, paste0("binary_", lbl, ".tif"))
   writeRaster(binary, bin_file, overwrite = TRUE, datatype = "INT1U")
 
   # Area stats
-  suitable_cells <- sum(values(binary) == 1, na.rm = TRUE)
-  total_cells    <- sum(!is.na(values(suit)))
-  cell_area_km2  <- prod(res(suit)) / 1e6
+  area <- suitable_area(suit, binary)
+  # Share of the area where at least one predictor is outside the training range
+  novel <- if (is.null(model_obj$training_data)) NA else
+    100 * global(mess_raster(preds[[needed]], model_obj$training_data) < 0, "mean", na.rm = TRUE)[1, 1]
+  if (!is.na(novel) && novel > 20) log_warn("%s: %.1f%% of the area is outside the training conditions (MESS < 0).", lbl, novel)
 
   results[[i]] <- data.frame(
     scenario          = lbl,
     threshold_used    = round(thr_use, 4),
-    suitable_area_km2 = round(suitable_cells * cell_area_km2, 1),
-    total_area_km2    = round(total_cells    * cell_area_km2, 1),
-    pct_suitable      = round(100 * suitable_cells / total_cells, 2),
+    suitable_area_km2 = round(area$suitable_km2, 1),
+    total_area_km2    = round(area$total_km2, 1),
+    pct_suitable      = round(area$pct, 2),
     mean_suitability  = round(mean(values(suit), na.rm = TRUE), 4),
+    pct_novel_climate = round(novel, 2),
     stringsAsFactors  = FALSE
   )
 
@@ -217,4 +195,4 @@ tryCatch({
   log_warn("ggplot2 summary plot failed: %s. Skipping.", conditionMessage(e))
 })
 
-log_step(8, "Done — all scenario projections in: %s", output_dir)
+log_step(8, sprintf("Done — all scenario projections in: %s", output_dir))

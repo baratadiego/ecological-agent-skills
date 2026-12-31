@@ -158,6 +158,8 @@ echo ""
 # ─────────────────────────────────────────────────────────────────────────────
 echo "--- Section 5: R script quality ---"
 
+# *_common.R and *_common.py hold functions shared by the scripts of a skill. They are
+# never run directly, so the script rules (main guard, logger, error handling) skip them.
 SCRIPT_COUNT=0
 while IFS= read -r -d '' rfile; do
   SCRIPT_COUNT=$((SCRIPT_COUNT + 1))
@@ -176,7 +178,7 @@ while IFS= read -r -d '' rfile; do
   else
     fail "R script missing suppressPackageStartupMessages: $relpath"
   fi
-done < <(find skills/*/scripts/ -name "*.R" -type f -print0 2>/dev/null)
+done < <(find skills/*/scripts/ -name "*.R" ! -name "*_common.R" -type f -print0 2>/dev/null)
 
 echo ""
 
@@ -201,7 +203,7 @@ while IFS= read -r -d '' pyfile; do
   else
     fail "Python script missing 'if __name__ == \"__main__\"': $relpath"
   fi
-done < <(find skills/*/scripts/ -name "*.py" -type f -print0 2>/dev/null)
+done < <(find skills/*/scripts/ -name "*.py" ! -name "*_common.py" -type f -print0 2>/dev/null)
 
 echo ""
 
@@ -442,7 +444,7 @@ while IFS= read -r -d '' rfile; do
   else
     fail "R script missing log_ calls: $relpath"
   fi
-done < <(find skills/*/scripts/ -name "*.R" -type f -print0 2>/dev/null)
+done < <(find skills/*/scripts/ -name "*.R" ! -name "*_common.R" -type f -print0 2>/dev/null)
 
 while IFS= read -r -d '' pyfile; do
   relpath="${pyfile#$REPO_ROOT/}"
@@ -451,7 +453,7 @@ while IFS= read -r -d '' pyfile; do
   else
     fail "Python script missing logging. calls: $relpath"
   fi
-done < <(find skills/*/scripts/ -name "*.py" -type f -print0 2>/dev/null)
+done < <(find skills/*/scripts/ -name "*.py" ! -name "*_common.py" -type f -print0 2>/dev/null)
 
 echo ""
 
@@ -467,7 +469,7 @@ while IFS= read -r -d '' rfile; do
   else
     fail "R script missing tryCatch: $relpath"
   fi
-done < <(find skills/*/scripts/ -name "*.R" -type f -print0 2>/dev/null)
+done < <(find skills/*/scripts/ -name "*.R" ! -name "*_common.R" -type f -print0 2>/dev/null)
 
 while IFS= read -r -d '' pyfile; do
   relpath="${pyfile#$REPO_ROOT/}"
@@ -476,7 +478,7 @@ while IFS= read -r -d '' pyfile; do
   else
     fail "Python script missing except clause: $relpath"
   fi
-done < <(find skills/*/scripts/ -name "*.py" -type f -print0 2>/dev/null)
+done < <(find skills/*/scripts/ -name "*.py" ! -name "*_common.py" -type f -print0 2>/dev/null)
 
 echo ""
 

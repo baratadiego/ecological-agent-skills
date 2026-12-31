@@ -5,18 +5,24 @@
 """
 clean_occurrences.py
 Standard occurrence cleaning pipeline using Python.
-Usage: python clean_occurrences.py <input_csv> <output_dir> [thin_deg]
+Usage: python clean_occurrences.py <input_csv> <output_dir> [--thin-km KM] [--thin-reps 10] [--seed 42]
 
 Arguments:
     input_csv  : Raw occurrence CSV (output of download_from_gbif.py)
     output_dir : Directory for cleaned output files
-    thin_deg   : Grid-cell thinning resolution in decimal degrees (optional).
-                 One record is kept per cell. E.g. 0.1 (~11 km), 0.2 (~22 km).
+    --thin-km  : Minimum distance between records of a species, in km (optional).
                  Default: no thinning.
+    --thin-reps, --seed : repetitions (the largest set is kept) and random seed.
 
-Requires: pandas, numpy
+A third positional number is still read as decimal degrees, but is deprecated:
+it is converted to km at the Equator (1 degree = 111.32 km).
+
+Outputs: data_clean.csv, flagged_records.csv, thinned_records.csv (if thinning), qa_report.md
+
+Requires: pandas, numpy; scipy for thinning
 """
 
+import argparse
 import logging
 import sys
 from datetime import datetime
@@ -119,7 +125,7 @@ def flag_coordinate_issues(df: pd.DataFrame,
 
 
 def remove_exact_duplicates(df: pd.DataFrame,
-                             cols=("scientificName","decimalLatitude","decimalLongitude","eventDate")
+                             cols=("species","scientificName","decimalLatitude","decimalLongitude","eventDate")
                              ) -> pd.DataFrame:
     cols_present = [c for c in cols if c in df.columns]
     log_decision(
@@ -152,7 +158,7 @@ def check_temporal(df: pd.DataFrame, date_col="eventDate") -> pd.DataFrame:
     return df
 
 
-def write_outputs(df: pd.DataFrame, output_dir: Path) -> None:
+def write_outputs(df: pd.DataFrame, output_dir: Path, thinned=None, thin_km=None) -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
     clean   = df[df["QA_status"] == "OK"]
     flagged = df[df["QA_status"] != "OK"]
@@ -162,6 +168,9 @@ def write_outputs(df: pd.DataFrame, output_dir: Path) -> None:
         logger.info("Written: %s", output_dir / "data_clean.csv")
         flagged.to_csv(output_dir / "flagged_records.csv", index=False)
         logger.info("Written: %s", output_dir / "flagged_records.csv")
+        if thinned is not None:
+            thinned.to_csv(output_dir / "thinned_records.csv", index=False)
+            logger.info("Written: %s", output_dir / "thinned_records.csv")
     except OSError as e:
         logger.error(
             "Failed to write output files to '%s': %s\n  Probable cause: no write permission in directory.\n  Previous skill: ecological-data-foundation",
@@ -173,15 +182,16 @@ def write_outputs(df: pd.DataFrame, output_dir: Path) -> None:
     flag_counts = flagged["QA_status"].value_counts().to_dict()
     lines = [
         "# QA Report — Occurrence Cleaning",
-        f"- Raw records: {len(df):,}",
+        f"- Raw records: {len(df) + (0 if thinned is None else len(thinned)):,}",
         f"- Clean records: {len(clean):,}",
         f"- Flagged records: {len(flagged):,}",
+        *([] if thinned is None else [f"- Removed by thinning to {thin_km:g} km: {len(thinned):,}"]),
         "",
         "## Flag Counts",
     ] + [f"- `{k}`: {v}" for k, v in flag_counts.items()]
 
     try:
-        (output_dir / "qa_report.md").write_text("\n".join(lines))
+        (output_dir / "qa_report.md").write_text("\n".join(lines), encoding="utf-8")
         logger.info("Written: %s", output_dir / "qa_report.md")
     except OSError as e:
         logger.error(
@@ -200,28 +210,67 @@ def write_outputs(df: pd.DataFrame, output_dir: Path) -> None:
     logger.info("Outputs saved to: %s", output_dir)
 
 
-def spatial_thin(df: pd.DataFrame, thin_deg: float,
+EARTH_RADIUS_KM = 6371.0088
+
+
+def spatial_thin(df: pd.DataFrame, thin_km: float, reps: int = 10, seed: int = 42,
                  lat_col: str = "decimalLatitude",
                  lon_col: str = "decimalLongitude") -> pd.DataFrame:
-    """Grid-cell thinning: keep one record per cell of size thin_deg x thin_deg."""
-    df = df.copy()
-    df["_cell_lon"] = (df[lon_col] / thin_deg).astype(int)
-    df["_cell_lat"] = (df[lat_col] / thin_deg).astype(int)
-    thinned = df.drop_duplicates(subset=["_cell_lon", "_cell_lat"])
-    thinned = thinned.drop(columns=["_cell_lon", "_cell_lat"])
-    return thinned
+    """Keep records at least thin_km apart (method of spThin, Aiello-Lammens et al. 2015).
+
+    Repeatedly drops the record with most neighbours closer than thin_km, breaking
+    ties at random, and returns the largest set found in `reps` repetitions.
+    Species are thinned separately if the data have a species column.
+    """
+    from scipy.spatial import cKDTree
+
+    rng = np.random.default_rng(seed)
+    species = next((c for c in ("species", "scientificName") if c in df.columns), None)
+    groups = df.groupby(species, sort=True, dropna=False) if species else [(None, df)]
+    kept = []
+    for _, g in groups:
+        g = g.drop_duplicates(subset=[lat_col, lon_col])     # same place: distance 0
+        lat, lon = np.radians(g[lat_col].to_numpy(float)), np.radians(g[lon_col].to_numpy(float))
+        xyz = np.column_stack([np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)])
+        chord = 2 * np.sin(min(thin_km / EARTH_RADIUS_KM, np.pi) / 2)
+        near = cKDTree(xyz).query_ball_point(xyz, chord * (1 - 1e-9))
+        near = [np.array([k for k in n if k != i], int) for i, n in enumerate(near)]
+        n_near = np.array([len(n) for n in near])
+        best = None
+        for _ in range(reps if n_near.any() else 1):
+            left, count = np.ones(len(g), bool), n_near.copy()
+            while count.max(initial=0) > 0:
+                out = rng.choice(np.flatnonzero(count == count.max()))
+                left[out] = False
+                count[near[out]] -= 1
+                count[~left] = 0
+            if best is None or left.sum() > best.sum():
+                best = left
+        kept.append(g[best])
+    return pd.concat(kept).sort_index() if kept else df
 
 
 def main():
     logger.info("Script: clean_occurrences.py | Skill: %s", SKILL_NAME)
 
-    input_file = sys.argv[1] if len(sys.argv) > 1 else "data/raw/occurrences.csv"
-    output_dir = Path(sys.argv[2]) if len(sys.argv) > 2 else Path("data/processed")
-    thin_deg   = float(sys.argv[3]) if len(sys.argv) > 3 else None
+    parser = argparse.ArgumentParser(description="Clean occurrence records")
+    parser.add_argument("input_csv", nargs="?", default="data/raw/occurrences.csv")
+    parser.add_argument("output_dir", nargs="?", default="data/processed")
+    parser.add_argument("thin_deg", nargs="?", type=float, help="deprecated: use --thin-km")
+    parser.add_argument("--thin-km", type=float)
+    parser.add_argument("--thin-reps", type=int, default=10)
+    parser.add_argument("--seed", type=int, default=42)
+    args = parser.parse_args()
+    input_file, output_dir, thin_km = args.input_csv, Path(args.output_dir), args.thin_km
+    if args.thin_deg and thin_km is None:
+        thin_km = args.thin_deg * 111.32
+        logger.warning("Thinning in degrees is deprecated. Using %.1f km; next time pass --thin-km.", thin_km)
+    if (thin_km is not None and thin_km <= 0) or args.thin_reps < 1:
+        parser.error("--thin-km must be above 0 and --thin-reps at least 1")
 
     logger.info("Input file : %s", input_file)
     logger.info("Output dir : %s", output_dir)
-    logger.info("Thin deg   : %s", thin_deg or "disabled")
+    logger.info("Thinning   : %s", f"{thin_km:g} km" if thin_km else "disabled")
 
     # Input precondition check
     if not Path(input_file).exists():
@@ -233,11 +282,8 @@ def main():
 
     log_decision("input_file", input_file, "path provided as argv[1] or default")
     log_decision("output_dir", str(output_dir), "path provided as argv[2] or default")
-    if thin_deg:
-        log_decision(
-            "thin_deg", thin_deg,
-            "grid-cell spatial thinning — keeps one record per cell; reduces spatial autocorrelation bias in SDMs",
-        )
+    if thin_km:
+        log_decision("thin_km", thin_km, "minimum distance between records; reduces sampling bias in SDMs")
 
     log_step(1, "Load raw occurrence data")
     df = load(input_file)
@@ -287,27 +333,17 @@ def main():
         )
         raise
 
-    if thin_deg:
-        log_step(6, f"Spatial thinning ({thin_deg} deg grid cells)")
-        n_before = int((df["QA_status"] == "OK").sum())
-        try:
-            clean_part  = df[df["QA_status"] == "OK"].copy()
-            flagged_part = df[df["QA_status"] != "OK"].copy()
-            clean_part = spatial_thin(clean_part, thin_deg)
-            df = pd.concat([clean_part, flagged_part], ignore_index=True)
-            n_after = int((df["QA_status"] == "OK").sum())
-            logger.info(
-                "Spatial thinning (%g deg): %d -> %d clean records (%d removed)",
-                thin_deg, n_before, n_after, n_before - n_after,
-            )
-        except Exception as e:
-            logger.error(
-                "Spatial thinning failed: %s\n  Skipping thinning step.\n  Previous skill: ecological-data-foundation",
-                e,
-            )
+    thinned = None
+    if thin_km:
+        log_step(6, f"Spatial thinning ({thin_km:g} km, best of {args.thin_reps} repetitions, seed {args.seed})")
+        ok = df[df["QA_status"] == "OK"]
+        kept = spatial_thin(ok, thin_km, args.thin_reps, args.seed)
+        thinned = ok.drop(kept.index)
+        df = df.drop(thinned.index)
+        logger.info("Spatial thinning: %d -> %d clean records", len(ok), len(kept))
 
     log_step(7, "Write output files and QA report")
-    write_outputs(df, output_dir)
+    write_outputs(df, output_dir, thinned, thin_km)
 
 
 if __name__ == "__main__":

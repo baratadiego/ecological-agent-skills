@@ -271,4 +271,4 @@ md_file <- file.path(output_dir, "minimum_n_recommendation.md")
 writeLines(rec_lines, md_file)
 log_info("Recommendation report saved: %s", md_file)
 
-log_step(8, "Done — power analysis outputs in: %s", output_dir)
+log_step(8, sprintf("Done — power analysis outputs in: %s", output_dir))

@@ -16,6 +16,13 @@ random_seeds:
   bootstrap: 42
 
 data:
+  # Input files read by the SDM scripts (paths relative to the project root)
+  occurrences: "data/processed/occ_thinned.csv"            # presences: decimalLongitude, decimalLatitude
+  background: "data/processed/background.csv"              # background points, same columns
+  predictors_stack: "data/processed/predictors_stack.tif"  # one layer per predictor
+  selected_predictors: "outputs/selected_predictors.txt"   # one name per line; all layers if absent
+  points_with_env: "data/processed/points_with_env.csv"    # sdm_pipeline.py only, when there is no raster
+  # points_crs: "EPSG:4326"   # only if the points are not in longitude/latitude
   occurrence_source: "GBIF download YYYY-MM-DD"
   occurrence_doi: "https://doi.org/10.15468/dl.XXXXX"
   predictor_source: "WorldClim v2.1"
@@ -49,16 +56,16 @@ modeling:
     - maxnet
     - brt
     - random_forest
-  cv_method: "spatial_block"
+  cv_method: "spatial_block"        # spatial_block | random (overstates performance)
   cv_folds: 5
-  cv_block_size_km: 300
+  cv_block_size_km: 300             # should exceed the range of spatial autocorrelation
   background_n: 10000
   background_method: "random_within_M"
   collinearity_vif_threshold: 5
   collinearity_r_threshold: 0.70
   primary_metric: "TSS"
-  threshold_method: "MaxTSS"
-  ensemble_method: "weighted_mean_TSS"
+  threshold_method: "P10"           # P10 | MTP | MaxTSS (needs true absences)
+  ensemble_method: "weighted_mean_AUC"  # weighted_mean_AUC | weighted_mean_TSS | mean
 
 hyperparameters:
   maxnet:

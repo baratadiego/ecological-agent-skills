@@ -34,14 +34,15 @@ def make_stub(name: str):
     return mod
 
 
-def inject_stubs(*names: str) -> None:
-    for name in names:
-        if name not in sys.modules:
-            sys.modules[name] = make_stub(name)
+def inject_stubs(*names: str) -> list:
+    added = [n for n in names if n not in sys.modules]
+    for name in added:
+        sys.modules[name] = make_stub(name)
+    return added
 
 
 def load_module(script_path: Path, mod_name: str):
-    inject_stubs(
+    stubs = inject_stubs(
         "pyinaturalist", "robis", "rredlist", "requests",
         "cdsapi", "pystac_client", "stackstac", "planetary_computer",
         "rasterio", "rasterio.mask", "shapely", "shapely.wkt",
@@ -54,6 +55,8 @@ def load_module(script_path: Path, mod_name: str):
         spec.loader.exec_module(mod)
     finally:
         sys.exit = original_exit
+        for name in stubs:        # leave no fake package behind for the other test files
+            sys.modules.pop(name, None)
     return mod
 
 

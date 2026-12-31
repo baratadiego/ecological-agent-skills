@@ -1,7 +1,12 @@
 # ecological-agent-skills / Copyright (C) 2026 Francisco Diego Barros Barata
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Usage: Rscript clean_occurrences.R <raw_occurrences.csv> <output_dir> [country_code]
+# Usage: Rscript clean_occurrences.R <raw_occurrences.csv> <output_dir> [thin_km] [seed]
+#
+#   thin_km  minimum distance between records of a species, in km (default: no thinning)
+#   seed     random seed for thinning (default 42)
+# Outputs: data_clean.csv, flagged_records.csv, thinned_records.csv (if thinning), qa_report.md
+# Requires: dplyr, readr, CoordinateCleaner, janitor
 
 # ── Inline logger ─────────────────────────────────────────────────────────────
 SKILL_NAME <- "ecological-data-foundation"
@@ -13,9 +18,29 @@ log_step <- function(n, d) log_info("-- STEP %d: %s", n, d)
 log_decision <- function(v, val, why) log_info("DECISION | %s = %s | %s", v, val, why)
 dir.create("logs", recursive=TRUE, showWarnings=FALSE)
 
-# Standard occurrence cleaning pipeline
-# Usage: Rscript clean_occurrences.R <input_csv> <output_dir>
-# Requires: dplyr, readr, CoordinateCleaner, taxize, janitor
+# Keep records at least thin_km apart (method of spThin, Aiello-Lammens et al. 2015):
+# drop the record with most close neighbours, ties at random, until none is too close;
+# keep the largest set found in `reps` repetitions. Returns the row numbers kept.
+spatial_thin <- function(lon, lat, thin_km, reps = 10) {
+  first <- which(!duplicated(cbind(lon, lat)))        # same place: distance 0
+  lo <- lon[first] * pi / 180; la <- lat[first] * pi / 180
+  near <- lapply(seq_along(first), function(i) {
+    h <- sin((la - la[i]) / 2)^2 + cos(la) * cos(la[i]) * sin((lo - lo[i]) / 2)^2
+    setdiff(which(2 * 6371.0088 * asin(pmin(1, sqrt(h))) < thin_km * (1 - 1e-9)), i)
+  })
+  best <- integer(0)
+  for (r in seq_len(reps)) {
+    left <- rep(TRUE, length(first)); count <- lengths(near)
+    while (any(count > 0)) {
+      top <- which(count == max(count)); out <- top[sample.int(length(top), 1)]
+      left[out] <- FALSE
+      count[near[[out]]] <- count[near[[out]]] - 1L
+      count[!left] <- 0L
+    }
+    if (sum(left) > length(best)) best <- first[left]
+  }
+  best
+}
 
 suppressPackageStartupMessages({
   library(dplyr)
@@ -27,6 +52,9 @@ suppressPackageStartupMessages({
 args <- commandArgs(trailingOnly = TRUE)
 input_file  <- ifelse(length(args) >= 1, args[1], "data/raw/occurrences.csv")
 output_dir  <- ifelse(length(args) >= 2, args[2], "data/processed")
+thin_km     <- if (length(args) >= 3) suppressWarnings(as.numeric(args[3])) else NULL
+thin_seed   <- if (length(args) >= 4) as.integer(args[4]) else 42L
+if (!is.null(thin_km) && (is.na(thin_km) || thin_km <= 0)) stop("thin_km must be a number above 0, not: ", args[3])
 
 log_info("Script: clean_occurrences.R | Skill: %s", SKILL_NAME)
 log_info("Input file : %s", input_file)
@@ -180,11 +208,26 @@ if (nrow(clean) < 30) {
   )
 }
 
-# ── 6. Write outputs ───────────────────────────────────────────────────────
-log_step(6, "Write output files")
+# ── 6. Spatial thinning ────────────────────────────────────────────────────
+thinned <- NULL
+if (!is.null(thin_km)) {
+  log_step(6, sprintf("Spatial thinning (%g km, seed %d)", thin_km, thin_seed))
+  log_decision("thin_km", thin_km, "minimum distance between records; reduces sampling bias in SDMs")
+  set.seed(thin_seed)
+  kept <- unlist(lapply(split(seq_len(nrow(clean)), clean$species), function(i) {
+    i[spatial_thin(clean$decimal_longitude[i], clean$decimal_latitude[i], thin_km)]
+  }))
+  thinned <- clean[setdiff(seq_len(nrow(clean)), kept), ]
+  log_info("Spatial thinning: %d -> %d clean records", nrow(clean), length(kept))
+  clean <- clean[sort(kept), ]
+}
+
+# ── 7. Write outputs ───────────────────────────────────────────────────────
+log_step(7, "Write output files")
 tryCatch({
   write_csv(clean,   file.path(output_dir, "data_clean.csv"))
   write_csv(flagged, file.path(output_dir, "flagged_records.csv"))
+  if (!is.null(thinned)) write_csv(thinned, file.path(output_dir, "thinned_records.csv"))
   log_info("Written: %s", file.path(output_dir, "data_clean.csv"))
   log_info("Written: %s", file.path(output_dir, "flagged_records.csv"))
 }, error = function(e) {
@@ -195,16 +238,18 @@ tryCatch({
   stop(e)
 })
 
-# ── 7. QA report ──────────────────────────────────────────────────────────
-log_step(7, "Generate QA report")
+# ── 8. QA report ──────────────────────────────────────────────────────────
+log_step(8, "Generate QA report")
 tryCatch({
   report <- c(
     "# QA Report — Occurrence Cleaning",
     "",
     paste("- Input file:", input_file),
-    paste("- Raw records:", nrow(raw) + nrow(flagged)),
+    paste("- Raw records:", n_before_na),
+    paste("- Without coordinates:", n_removed_na),
     paste("- Exact duplicates removed:", n_dup),
     paste("- Records flagged by CoordinateCleaner:", nrow(flagged)),
+    if (!is.null(thinned)) sprintf("- Removed by thinning to %g km: %d", thin_km, nrow(thinned)),
     paste("- Clean records written:", nrow(clean)),
     "",
     "## Flag Counts",
@@ -217,7 +262,7 @@ tryCatch({
     if (n_fail > 0) report <- c(report, paste0("- `", fc, "`: ", n_fail))
   }
 
-  writeLines(report, file.path(output_dir, "qa_report.md"))
+  writeLines(enc2utf8(report), file.path(output_dir, "qa_report.md"), useBytes = TRUE)
   log_info("Written: %s", file.path(output_dir, "qa_report.md"))
 }, error = function(e) {
   log_error(
