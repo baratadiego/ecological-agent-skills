@@ -120,8 +120,8 @@ test_that("power at effect_size=0 is approximately equal to alpha", {
   n_eff   <- 10 * 4
   d       <- 1e-6
   z_alpha <- qnorm(1 - alpha / 2)
-  z_beta  <- d * sqrt(n_eff / 2) - z_alpha
-  power   <- pnorm(z_beta)
+  shift   <- d * sqrt(n_eff / 2)
+  power   <- pnorm(shift - z_alpha) + pnorm(-shift - z_alpha)  # two-sided: both tails
   expect_lt(abs(power - alpha), 0.02)
 })
 

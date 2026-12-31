@@ -35,7 +35,7 @@ test_that("sum of elasticities equals 1", {
   # Compute sensitivity and elasticity
   evec_right <- Re(eigen(A)$vectors[, which.max(Re(eigen(A)$values))])
   evec_left  <- Re(eigen(t(A))$vectors[, which.max(Re(eigen(t(A))$values))])
-  S <- outer(evec_right, evec_left) / sum(evec_right * evec_left)
+  S <- outer(evec_left, evec_right) / sum(evec_right * evec_left)
   E <- (A / lam) * S
   expect_lt(abs(sum(E) - 1.0), 0.01)  # sum ≈ 1
 })

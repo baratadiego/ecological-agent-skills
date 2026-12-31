@@ -73,7 +73,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install pytest pytest-cov
           pip install pandas numpy scipy scikit-learn statsmodels
-          pip install pygbif>=0.6.3 requests pymannkendall
+          pip install 'pygbif>=0.6.3' requests pymannkendall pyyaml
           # geospatial — wheels available on GH Actions ubuntu (no system libs needed)
           pip install geopandas rasterio shapely pyproj fiona rasterstats
           # optional extras — skip if build fails (e.g. elapid on Python 3.12+)
@@ -112,9 +112,16 @@ jobs:
           r-version: 'release'
           use-public-rspm: true
 
+      - name: Install geospatial system libs (required by terra/sf/units)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgdal-dev libgeos-dev libproj-dev libudunits2-dev
+
       - name: Install R packages
         run: |
           Rscript -e "install.packages(c('testthat', 'dplyr', 'readr', 'vegan', 'lme4'))"
+          # needed by the tests that run the real scripts; those tests skip without them
+          Rscript -e "install.packages(c('terra', 'sf', 'igraph', 'maxnet', 'gbm', 'randomForest', 'dismo', 'blockCV', 'yaml', 'ggplot2', 'tidyr', 'corrplot', 'unmarked'))"
 
       - name: Run R tests
         run: Rscript tests/r/run_all_tests.R

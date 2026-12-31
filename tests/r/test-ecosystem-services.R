@@ -6,11 +6,16 @@
 library(testthat)
 
 test_that("tradeoff_analysis input validation — missing file errors gracefully", {
-  expect_error(
-    source(system.file("skills/ecosystem-services-assessment/scripts/tradeoff_analysis.R",
-                       package = ".")),
-    NA  # no error expected on source; argument validation tested below
-  )
+  for (pkg in c("dplyr", "ggplot2", "corrplot", "tidyr")) skip_if_not_installed(pkg)
+  root <- normalizePath(if (dir.exists("skills")) "." else file.path("..", ".."))
+  script <- file.path(root, "skills/ecosystem-services-assessment/scripts/tradeoff_analysis.R")
+  d <- tempfile("es_"); dir.create(d)
+  old <- setwd(d); on.exit(setwd(old))  # the script writes a logs/ folder where it runs
+  log <- suppressWarnings(system2(file.path(R.home("bin"), "Rscript"),
+                                  shQuote(c(script, "no_such_file.csv", "out")),
+                                  stdout = TRUE, stderr = TRUE))
+  expect_equal(attr(log, "status"), 1L)
+  expect_true(any(grepl("Input not found: no_such_file.csv", log, fixed = TRUE)))
 })
 
 test_that("ES summary table has required columns", {

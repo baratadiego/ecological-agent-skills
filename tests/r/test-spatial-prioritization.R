@@ -38,7 +38,7 @@ test_that("feature representation check computes correctly", {
     target       = c(0.30, 0.30, 0.30)
   )
   rep_df$target_met <- rep_df$relative_held >= rep_df$target
-  expect_equal(sum(rep_df$target_met), 2L)   # sp_a and sp_c meet target
+  expect_equal(rep_df$feature[rep_df$target_met], "sp_a")  # sp_c (0.28) is below 0.30
   expect_false(rep_df$target_met[2])          # sp_b does not meet target
 })
 

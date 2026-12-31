@@ -6,8 +6,8 @@
 # Run: testthat::test_file("tests/r/test-ecological-data-foundation.R")
 library(testthat)
 
-DATA_DIR <- file.path(dirname(dirname(rstudioapi::getActiveDocumentContext()$path)), "data")
-# Fallback for non-RStudio
+# Works from tests/r (where testthat runs) and from the project root
+DATA_DIR <- file.path("..", "data")
 if (!dir.exists(DATA_DIR)) DATA_DIR <- file.path("tests", "data")
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
