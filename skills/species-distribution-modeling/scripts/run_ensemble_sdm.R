@@ -214,6 +214,9 @@ cv_folds <- tryCatch({
   )
 })
 
+# blockCV returns each fold as an unnamed list: training indices, then test indices.
+folds_list <- lapply(cv_folds$folds_list, function(f) list(train = f[[1]], test = f[[2]]))
+cv_k       <- length(folds_list)
 log_info("Cross-validation folds ready: %d folds", cv_k)
 
 # ── 6. Hyperparameters ────────────────────────────────────────────────────────
@@ -264,7 +267,6 @@ compute_tss <- function(pred_1, pred_0) {
 # ── 8. Cross-validation loop ──────────────────────────────────────────────────
 log_step(8, "Fit models with cross-validation (MaxEnt, BRT, RF)")
 
-folds_list <- cv_folds$folds_list
 cv_results <- vector("list", cv_k)
 
 for (fold_i in seq_len(cv_k)) {
@@ -379,7 +381,8 @@ algo_aucs <- algo_aucs[!is.na(algo_aucs)]
 if (length(algo_aucs) > 0 && sum(algo_aucs) > 0) {
   auc_weights <- algo_aucs / sum(algo_aucs)
 } else {
-  auc_weights <- setNames(rep(1 / length(active_algos), length(active_algos)), active_algos)
+  log_error("No algorithm could be evaluated in any fold.\nProbable cause: too few presences per fold, or all folds hold a single class.\nCheck: cv_folds in params.yaml and the warnings above.\nPrevious skill: species-distribution-modeling")
+  stop("Cross-validation produced no valid AUC.")
 }
 log_decision("ensemble_weighting", "AUC-weighted",
              "Weights proportional to mean CV AUC per algorithm — avoids mixing incompatible output scales equally")

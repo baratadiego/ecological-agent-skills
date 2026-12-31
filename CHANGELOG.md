@@ -25,7 +25,7 @@ Follow-ups on the v3.2.1 post-release analysis plan. No skill API changes;
 - **`requirements.txt`, `environment.yaml`, `environment-python.yaml`, CI, devcontainer** — Only minimum versions are required now (R 4+, i.e. 4.1 or newer; Python 3.11 to 3.13). `renv.lock` still records exact versions, as a lockfile must.
 
 ### Fixed
-- **`run_ensemble_sdm.R`** — Silently dropped the first predictor before fitting, then stopped at the threshold step. It also ignored `random_forest` and failed on the lists used in the parameter template. Do not use results from earlier versions.
+- **`run_ensemble_sdm.R`** — Silently dropped the first predictor before fitting, then stopped at the threshold step. It also ignored `random_forest`, failed on the lists used in the parameter template, and stopped during cross-validation whenever `blockCV` was installed. Do not use results from earlier versions.
 - **`environment.yaml`, `environment-python.yaml`** — Were invalid YAML and asked for packages that conda-forge does not have (`soundfile`, `r-geodata`), so conda could not create either environment.
 - **`validate_sdm.py`, `compute_acoustic_indices.py`, `community_analysis.py`** — Work with NumPy 2 and pandas 3.
 - **`README.md`, `bin/install.mjs`** — Correct environment name in `conda activate`, and correct workflow and script counts.
