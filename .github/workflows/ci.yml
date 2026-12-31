@@ -100,7 +100,6 @@ jobs:
   r-tests:
     name: R unit tests (testthat)
     runs-on: ubuntu-latest
-    continue-on-error: true
 
     steps:
       - name: Checkout
