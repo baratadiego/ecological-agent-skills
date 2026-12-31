@@ -118,6 +118,21 @@ test_that("a projected raster works with longitude/latitude points, and settings
   expect_true(any(grepl("random k-fold CV, not spatial", report)))
 })
 
+test_that("cv_blocks decides who makes the folds, whatever is installed", {
+  need_sdm_packages()
+  sim <- simulate_species()
+  quick <- function(blocks) function(p) { p$modeling$algorithms <- list("random_forest"); p$modeling$cv_blocks <- blocks; p }
+  res <- fit(sim, quick("internal"))
+  expect_success(res$log)
+  report <- readLines(file.path(res$out, "sdm_report.md"), encoding = "UTF-8")
+  expect_true(any(grepl("km square blocks, presences balanced", report)))
+  res <- fit(sim, quick("blockCV"))
+  if (requireNamespace("blockCV", quietly = TRUE)) expect_success(res$log) else {
+    expect_false(is.null(attr(res$log, "status")))
+    expect_true(any(grepl("cv_blocks: blockCV", res$log)))
+  }
+})
+
 test_that("an unknown threshold method stops the script", {
   need_sdm_packages()
   res <- fit(simulate_species(), function(p) { p$modeling$threshold_method <- "bogus"; p })

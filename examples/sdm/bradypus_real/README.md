@@ -27,8 +27,8 @@ Needs R with `dismo`, `terra`, `sf`, `maxnet`, `gbm`, `randomForest`, `yaml`, `g
 | Suitable area (million km2) | 5.28 |
 | Suitable part of the area (%) | 39.95 |
 
-These numbers came from the commands above, without blockCV installed. With blockCV the folds differ and so do the
-numbers, slightly. `tests/run_examples.sh` runs the example in CI and fails if they leave the tolerance in
+These numbers came from the commands above. `cv_blocks: internal` in `params.yaml` keeps the folds the same whether or
+not blockCV is installed: with blockCV, the AUC of random forest alone was 0.68 instead of 0.62. `tests/run_examples.sh` runs the example in CI and fails if they leave the tolerance in
 `expected.csv`.
 
 ## What to notice

@@ -73,6 +73,8 @@ threshold_method <- one_of(p$modeling$threshold_method %||% "P10", THRESHOLD_MET
 ensemble_method  <- one_of(p$modeling$ensemble_method %||% "weighted_mean_AUC",
                            c("weighted_mean_AUC", "weighted_mean_TSS", "mean"),
                            "modeling.ensemble_method")
+cv_blocks        <- one_of(p$modeling$cv_blocks %||% "auto", c("auto", "internal", "blockCV"),
+                           "modeling.cv_blocks")
 cv_method        <- one_of(p$modeling$cv_method %||% "spatial_block",
                            c("spatial_block", "random"), "modeling.cv_method")
 
@@ -241,7 +243,7 @@ if (cv_method == "spatial_block") {
   }
   log_decision("cv_block_size_km", round(size_km, 1), "blocks keep nearby points in the same fold (Roberts et al. 2017)")
 
-  folds_list <- if (requireNamespace("blockCV", quietly = TRUE)) tryCatch({
+  folds_list <- if (cv_blocks == "blockCV" || (cv_blocks == "auto" && requireNamespace("blockCV", quietly = TRUE))) tryCatch({
     cv <- blockCV::cv_spatial(
       x = sf::st_as_sf(all_pts, coords = c("x", "y"), crs = terra::crs(stack_sel)),
       column = "pa", r = stack_sel[[1]], k = cv_k, size = size_km * 1000,
@@ -252,6 +254,7 @@ if (cv_method == "spatial_block") {
     if (!all(has_both)) stop("a fold has no presences or no background")
     fl
   }, error = function(e) { log_warn("blockCV::cv_spatial could not be used: %s", conditionMessage(e)); NULL })
+  if (is.null(folds_list) && cv_blocks == "blockCV") stop("cv_blocks: blockCV was requested, but its folds could not be made. See the warning above.")
 
   if (!is.null(folds_list)) {
     cv_label <- sprintf("spatial block CV (blockCV::cv_spatial, %.0f km blocks; Valavi et al. 2019)", size_km)

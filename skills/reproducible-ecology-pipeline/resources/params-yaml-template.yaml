@@ -60,6 +60,7 @@ modeling:
   cv_method: "spatial_block"        # spatial_block | random (overstates performance)
   cv_folds: 5
   cv_block_size_km: 300             # should exceed the range of spatial autocorrelation
+  cv_blocks: "auto"                 # auto (blockCV if installed) | internal | blockCV; the folds differ, so fix it to repeat an analysis
   background_n: 10000
   background_method: "random_within_M"  # record only; clip the predictors to the calibration area (M) first
   collinearity_vif_threshold: 5

@@ -11,7 +11,7 @@ wording and the links to scripts are ours.
 |---|---|---|
 | 1 | Sampling bias and thinning | third argument of `clean_occurrences.R`, `--thin-km` in Python |
 | 2 | Calibration area and background | polygon given to `stack_and_extract`; `modeling.background_n`, `data.background` |
-| 3 | Validation folds | `modeling.cv_method`, `cv_folds`, `cv_block_size_km` |
+| 3 | Validation folds | `modeling.cv_method`, `cv_folds`, `cv_block_size_km`, `cv_blocks` (R) |
 | 4 | Model complexity | `tune_maxnet.R`; `hyperparameters.maxnet` |
 | 5 | Evaluation metrics | `cv_performance.csv`, `validate_sdm` |
 | 6 | Meaning of the output, and threshold | `modeling.threshold_method` |
@@ -66,6 +66,8 @@ the model will be transferred (Roberts et al. 2017; Muscarella et al. 2014).
 - Set `cv_block_size_km` above the range of spatial autocorrelation of the model residuals or, failing that, of the
   predictors (Roberts et al. 2017; Valavi et al. 2019). The scripts do not estimate this range. They shrink blocks that
   are too large for the study area, with a warning.
+- In R, `cv_blocks: auto` uses blockCV when it is installed and the script's own square blocks otherwise. The folds, and
+  so the metrics, differ. Write `internal` or `blockCV` when others must get your numbers.
 - A test set collected independently is still better than any partition.
 
 **References.** Muscarella et al. 2014; Roberts et al. 2017; Valavi et al. 2019.

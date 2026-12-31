@@ -113,7 +113,7 @@ jobs:
       - name: Install geospatial system libs (required by terra/sf/units)
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgdal-dev libgeos-dev libproj-dev libudunits2-dev
+          sudo apt-get install -y libgdal-dev libgeos-dev libproj-dev libudunits2-dev libglpk-dev  # libglpk: igraph
 
       - name: Install R packages
         run: |

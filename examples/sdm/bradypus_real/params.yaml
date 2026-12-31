@@ -6,6 +6,7 @@ data:
 modeling:
   algorithms: [maxnet, brt, random_forest]
   cv_method: spatial_block
+  cv_blocks: internal          # same folds with or without blockCV installed
   cv_folds: 5
   cv_block_size_km: 500
   background_n: 5000
