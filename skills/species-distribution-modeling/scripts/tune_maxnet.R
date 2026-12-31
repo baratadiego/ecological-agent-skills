@@ -90,7 +90,7 @@ if (all(is.na(res$AICc))) fail("No model has a valid AICc: too few presences for
 # ── 3. Selection ──────────────────────────────────────────────────────────────
 log_step(3, "Select by omission rate and AICc")
 or_max <- 0.15; daicc_max <- 2
-log_decision("rule", "OR10 <= 0.15 and delta_AICc < 2", "low omission, then parsimony (Warren & Seifert 2011)")
+log_decision("rule", "OR10 <= 0.15 and delta_AICc < 2", "low omission and low AICc (Warren & Seifert 2011; Cobos et al. 2019)")
 good <- which(res$OR10 <= or_max & res$delta_AICc < daicc_max)
 rule <- "OR10 <= 0.15 and delta_AICc < 2"
 if (length(good) == 0) {

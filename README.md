@@ -4,17 +4,17 @@
 [![Version](https://img.shields.io/badge/version-3.2.1-informational)](CHANGELOG.md)
 [![Skills](https://img.shields.io/badge/skills-17-blue)](CATALOG.md)
 [![Workflows](https://img.shields.io/badge/workflows-14-blue)](#workflows-14)
-[![CI checks](https://img.shields.io/badge/CI%20checks-680-brightgreen)](tests/ci_check.sh)
-[![SKILL.md lint](https://img.shields.io/badge/SKILL.md%20lint-204%2F204-brightgreen)](tests/lint_skill_md.sh)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 
 Teach your AI agent to do rigorous ecology.
 
-**ecological-agent-skills** is a structured instruction library that turns any AI coding agent into a quantitative ecology assistant — capable of cleaning occurrence data, fitting species distribution models, estimating occupancy, assessing landscape connectivity, running population viability analyses, and designing reserve networks, all with built-in decision logic, reproducibility tracking, and validated R/Python scripts.
+**ecological-agent-skills** is a structured instruction library that turns any AI coding agent into a quantitative ecology assistant — capable of cleaning occurrence data, fitting species distribution models, estimating occupancy, assessing landscape connectivity, running population viability analyses, and designing reserve networks, all with built-in decision logic, reproducibility guidance, and R/Python scripts.
+
+**Maturity.** Three skills are *core*: data cleaning, species distribution modeling and occupancy. Their scripts are tested end to end against data with a known answer. The other 14 are *experimental*: the guidance is usable, but check each result against an independent source. See [CATALOG.md](CATALOG.md).
 
 Works with Claude Code, Gemini CLI, Cursor, GitHub Copilot, and any agent that reads Markdown.
 
-**17 modular skills** | **14 multi-step workflows** | **66 R/Python scripts** | **14 worked examples across 6 continents**
+**17 modular skills** | **14 multi-step workflows** | **66 R/Python scripts** | **14 illustrative examples (unverified numbers)**
 
 ---
 
@@ -59,7 +59,7 @@ Use the species-distribution-modeling skill to build a MaxEnt model
 for Panthera onca in the Amazon biome using WorldClim v2.1 predictors.
 ```
 
-**That's it.** The agent reads the skill instructions, follows the decision points, runs the R/Python scripts, and produces validated outputs with full reproducibility tracking.
+**That's it.** The agent reads the skill instructions, follows the decision points, runs the R/Python scripts, and records its decisions. Review the outputs before you use them.
 
 **Pick a starting workflow:**
 
@@ -289,7 +289,7 @@ See [`docs/global-examples-index.md`](docs/global-examples-index.md) for full de
 
 | Document | Description |
 |----------|-------------|
-| [`docs/theoretical-foundations.md`](docs/theoretical-foundations.md) | Citable justifications for 10 methodological decisions with primary references |
+| [`docs/theoretical-foundations.md`](docs/theoretical-foundations.md) | Reasons and primary references for the main methodological decisions |
 | [`docs/global-examples-index.md`](docs/global-examples-index.md) | Inventory of all 14 examples with geographic and taxonomic coverage |
 | [`docs/comparison-with-alternatives.md`](docs/comparison-with-alternatives.md) | Comparison vs. Wallace, biomod2, kuenm, ENMTML, SDMtoolbox, Zonation, Vortex |
 | [`CATALOG.md`](CATALOG.md) | Skill-level metadata: inputs, outputs, trigger keywords, workflow linkages |
@@ -322,7 +322,7 @@ ecological-agent-skills/
 ├── templates/                    ← reusable prompts, reports, checklists
 ├── examples/                     ← 14 worked examples (6 continents)
 ├── docs/                         ← theoretical foundations, comparisons
-├── tests/                        ← pytest + testthat + 680 CI checks
+├── tests/                        ← pytest + testthat + structural checks
 │   ├── ci_check.sh               ← structural integrity checker
 │   ├── python/                   ← 19 pytest test files
 │   ├── r/                        ← 18 testthat test files

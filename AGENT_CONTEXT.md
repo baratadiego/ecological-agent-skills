@@ -2,7 +2,7 @@
 
 This file is written for AI agents, not humans.
 Read this file first before performing any task in this repository.
-Do not skip sections. Every rule here is enforced at runtime.
+Do not skip sections. Nothing enforces these rules at runtime: following them is up to you.
 
 ---
 

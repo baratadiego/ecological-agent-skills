@@ -16,7 +16,7 @@ Reference document justifying the methodological decisions embedded in the ecolo
 
 **When random CV is still acceptable**: When occurrence data are spatially uniform (e.g., systematic grid surveys) and SAC range is negligible relative to study area extent. In practice, this is rare for opportunistic occurrence data.
 
-**Repository implementation**: `skills/predictive-modeling-best-practices/scripts/spatial_cv.py` and `spatial_cv.R`; block size is set to the SAC range estimated via variogram or Moran's I.
+**Repository implementation**: `run_ensemble_sdm.R` and `sdm_pipeline.py` (`modeling.cv_block_size_km`), `tune_maxnet.R`, and `skills/predictive-modeling-best-practices/scripts/spatial_cv.py`. The user sets the block size; no script estimates the SAC range.
 
 ---
 
@@ -30,11 +30,11 @@ Reference document justifying the methodological decisions embedded in the ecolo
 
 **Supporting reference**: Thuiller, W., Lafourcade, B., Engler, R. & Araújo, M.B. (2009). BIOMOD — a platform for ensemble forecasting of species distributions. *Ecography*, 32, 369–373. doi:10.1111/j.1600-0587.2008.05742.x
 
-**Weighting guidance**: TSS-weighted ensemble outperforms equal-weight when model performance varies substantially (TSS range > 0.15 among algorithms). Equal-weight is safer when all models perform similarly and sample size is small (n < 50 presences).
+**Weighting guidance**: Weights matter only when the algorithms differ clearly in cross-validated performance. When they perform alike, or presences are few and the weights are therefore uncertain, equal weights (`ensemble_method: mean`) are the simpler choice. An ensemble does not always beat a well-tuned single model (Hao et al. 2019, Section 11).
 
 **Aggregation note**: Section 11 discusses how to *combine* the weighted predictions — weighted mean of raw scores (repo default) versus rank-transformation before weighting (opt-in complement for heterogeneously-calibrated ensembles).
 
-**Repository implementation**: `skills/species-distribution-modeling/SKILL.md` Step 7; ensemble weights are computed from spatial CV metrics stored in validation outputs. The fitted ensemble uses AUC-weighted averaging in `scripts/run_ensemble_sdm.R` (pixel-level: `pred_mat %*% w` with `w = auc / sum(auc)`).
+**Repository implementation**: `skills/species-distribution-modeling/SKILL.md` Step 7; ensemble weights are computed from spatial CV metrics stored in validation outputs. The fitted ensemble uses AUC-weighted averaging in `scripts/run_ensemble_sdm.R`.
 
 ---
 
@@ -48,9 +48,9 @@ Reference document justifying the methodological decisions embedded in the ecolo
 
 **Supporting reference**: Cobos, M.E., Peterson, A.T., Barve, N. & Osorio-Olvera, L. (2019). kuenm: an R package for detailed development of ecological niche models using Maxent. *PeerJ*, 7, e6281. doi:10.7717/peerj.6281
 
-**How to calculate**: Implemented via `ntbox::pROC()`, `enmSdmX::evalSDM()`, or `ENMeval::calc.pROC()`. Ratio of partial AUC (model) to partial AUC (random) yields the AUC ratio; values > 1.0 indicate better-than-random prediction within the tolerance region.
+**How to calculate**: Implemented in the `kuenm` and `ntbox` packages. Ratio of partial AUC (model) to partial AUC (random) yields the AUC ratio; values > 1.0 indicate better-than-random prediction within the tolerance region.
 
-**Repository implementation**: `skills/model-validation-and-uncertainty/SKILL.md` validation metrics section.
+**Repository implementation**: None of the scripts computes the partial ROC. `skills/model-validation-and-uncertainty/SKILL.md` lists it among the metrics to consider.
 
 ---
 
@@ -81,7 +81,7 @@ Reference document justifying the methodological decisions embedded in the ecolo
 **When to use Jaccard**: Presence/absence data where abundance is unreliable or unavailable.
 **When to use Aitchison**: Compositional data (proportions summing to 1) after CLR transformation, common in microbiome and eDNA metabarcoding studies.
 
-**Repository implementation**: `skills/community-ecology-ordination/SKILL.md`; distance matrix computation in `scripts/ordination.R`.
+**Repository implementation**: `skills/community-ecology-ordination/SKILL.md`; distance matrix computation in `scripts/community_analysis.{R,py}`.
 
 ---
 
@@ -93,7 +93,7 @@ Reference document justifying the methodological decisions embedded in the ecolo
 
 **Primary reference**: Jaeger, J.A.G. (2000). Landscape division, splitting index, and effective mesh size: new measures of landscape fragmentation. *Landscape Ecology*, 15(2), 115–130. doi:10.1023/A:1008129329289
 
-**Repository implementation**: `skills/ecological-impact-assessment/scripts/fragmentation_analysis.R` and `.py`.
+**Repository implementation**: `skills/ecological-impact-assessment/scripts/fragmentation_analysis.py`.
 
 ---
 
@@ -107,7 +107,7 @@ Reference document justifying the methodological decisions embedded in the ecolo
 
 **Supporting reference**: Saura, S. & Torné, J. (2009). Conefor Sensinode 2.2: a software package for quantifying the importance of habitat patches for landscape connectivity. *Environmental Modelling & Software*, 24(1), 135–139. doi:10.1016/j.envsoft.2008.05.005
 
-**Repository implementation**: `skills/landscape-connectivity/SKILL.md`; `scripts/connectivity_analysis.R` computes IIC, PC, and dPC for patch prioritization.
+**Repository implementation**: `skills/landscape-connectivity/SKILL.md`; `scripts/connectivity_metrics.R` and `connectivity_analysis.py` compute IIC, PC, and dPC for patch prioritization.
 
 ---
 
@@ -121,7 +121,7 @@ Reference document justifying the methodological decisions embedded in the ecolo
 
 **Supporting reference**: Warren, D.L. & Seifert, S.N. (2011). Ecological niche modeling in Maxent: the importance of model complexity and the performance of model selection criteria. *Ecological Applications*, 21(2), 335–342. doi:10.1890/10-1171.1
 
-**Repository implementation**: `skills/species-distribution-modeling/SKILL.md` threshold selection step; model outputs include OR10 and MTP thresholds for comparison.
+**Repository implementation**: `skills/species-distribution-modeling/SKILL.md` threshold selection step; `modeling.threshold_method` accepts `P10`, `MTP` and `MaxTSS`, and the fitted model stores the three values.
 
 ---
 
@@ -135,7 +135,7 @@ Reference document justifying the methodological decisions embedded in the ecolo
 
 **Supporting reference**: Muscarella, R., Galante, P.J., Soley-Guardia, M., et al. (2014). ENMeval: an R package for conducting spatially independent evaluations and estimating optimal model complexity for Maxent ecological niche models. *Methods in Ecology and Evolution*, 5, 1198–1205. doi:10.1111/2041-210X.12261
 
-**Repository implementation**: `skills/species-distribution-modeling/resources/maxent-calibration-guide.md`; calibration script in `scripts/`.
+**Repository implementation**: `skills/species-distribution-modeling/resources/maxent-calibration-guide.md`; `scripts/tune_maxnet.R`.
 
 ---
 
@@ -190,7 +190,7 @@ Rank-transformation preserves each model's discrimination while neutralizing cal
 
 **Trade-off**: Rank-transformed ensembles lose the absolute-probability interpretation. Thresholds derived from training presences (OR10, MTP, max-TSS) are no longer directly comparable across ensemble runs with different prediction grids, because `rank / N` depends on the cell count `N`. When reporting ranks, always report the threshold percentile alongside the rank score.
 
-**Repository implementation**: Current default in `skills/species-distribution-modeling/scripts/run_ensemble_sdm.R` is AUC-weighted raw-score averaging (committed as the v3.2.1 fix replacing the earlier unweighted `rowMeans`). Rank-transformation is documented as an opt-in complement; an implementation sketch is:
+**Repository implementation**: Current default in `skills/species-distribution-modeling/scripts/run_ensemble_sdm.R` is AUC-weighted raw-score averaging. Rank-transformation is documented as an opt-in complement; an implementation sketch is:
 
 ```r
 # Pseudocode — add between algorithm-level predictions and the weighted mean
@@ -198,7 +198,25 @@ rank_mat <- apply(pred_mat, 2, function(v) rank(v, na.last = "keep") / sum(!is.n
 ens_rank <- as.numeric(rank_mat %*% w)   # same AUC weights as before
 ```
 
-Users who need rank-ensemble output today can apply this transformation post-hoc to the stacked per-algorithm predictions saved by `run_ensemble_sdm.R` (object `pred_mat` in the returned list). A first-class `--aggregation {mean,rank}` flag is tracked as future work rather than retrofitted here, to avoid changing the default behavior that downstream thresholding relies on.
+The fitted models in `ensemble_models.rds` give the per-algorithm predictions that this needs. A first-class `--aggregation {mean,rank}` flag is tracked as future work rather than retrofitted here, to avoid changing the default behavior that downstream thresholding relies on.
+
+---
+
+## 12. Decisions of a Species Distribution Model
+
+[`sdm-decision-guide.md`](../skills/species-distribution-modeling/resources/sdm-decision-guide.md) covers each decision
+in the order of the workflow, with why, how, references and the setting that controls it. It follows the layout and
+much of the bibliography of the guidance texts of Wallace (Kass et al. 2018).
+
+| Decision | Main references |
+|---|---|
+| Sampling bias and thinning | Kadmon et al. 2004; Veloz 2009; Phillips et al. 2009; Boria et al. 2014; Varela et al. 2014; Aiello-Lammens et al. 2015 |
+| Calibration area and background | Anderson & Raza 2010; Barve et al. 2011; Acevedo et al. 2012 |
+| Validation folds | Muscarella et al. 2014; Roberts et al. 2017; Valavi et al. 2019 |
+| Model complexity | Warren & Seifert 2011; Merow et al. 2013; Kass et al. 2021 |
+| Evaluation metrics | Boyce et al. 2002; Hirzel et al. 2006; Lobo et al. 2008; Peterson et al. 2008 |
+| Meaning of the output, and threshold | Merow et al. 2013; Yackulic et al. 2013; Phillips et al. 2017 |
+| Transfer to other places or times | Williams & Jackson 2007; Fitzpatrick & Hargrove 2009; Elith et al. 2010; Anderson 2013 |
 
 ---
 
@@ -207,18 +225,20 @@ Users who need rank-ensemble output today can apply this transformation post-hoc
 When using ecological-agent-skills in a publication, cite as:
 
 ```
-[Your Name] (2026). ecological-agent-skills: A modular skill library for
+Barata, F.D.B. (2026). ecological-agent-skills: A modular skill library for
 quantitative ecology with AI agent integration. Version [X.Y.Z].
-https://github.com/[user]/ecological-agent-skills
+https://github.com/baratadiego/ecological-agent-skills
 ```
 
 In the Methods section, reference specific methodological justifications:
 
-> "Spatial cross-validation block size was set to exceed the species' SAC range following Roberts et al. (2017); model ensemble was TSS-weighted following Araújo & New (2007). Full methodological justifications are documented in the theoretical-foundations companion document (https://github.com/[user]/ecological-agent-skills/blob/main/docs/theoretical-foundations.md)."
+> "Spatial cross-validation block size was set to exceed the species' SAC range following Roberts et al. (2017); the ensemble was weighted by cross-validated AUC, following the ensemble approach of Araújo & New (2007). Full methodological justifications are documented in the theoretical-foundations companion document (https://github.com/baratadiego/ecological-agent-skills/blob/main/docs/theoretical-foundations.md)."
 
 ---
 
 ## References (consolidated)
+
+References of Section 12 are in the decision guide, with their DOIs.
 
 - Araújo, M.B. & New, M. (2007). *Trends in Ecology & Evolution*, 22, 42–47. doi:10.1016/j.tree.2006.09.010
 - Barve, N. et al. (2011). *Ecological Modelling*, 222, 1810–1819. doi:10.1016/j.ecolmodel.2011.02.011
@@ -228,6 +248,7 @@ In the Methods section, reference specific methodological justifications:
 - Hao, T. et al. (2019). *Diversity and Distributions*, 25, 839–852. doi:10.1111/ddi.12892
 - Jaeger, J.A.G. (2000). *Landscape Ecology*, 15, 115–130. doi:10.1023/A:1008129329289
 - Legendre, P. & Legendre, L. (2012). *Numerical Ecology*, 3rd edn. Elsevier.
+- Kass, J.M. et al. (2018). *Methods in Ecology and Evolution*, 9, 1151–1156. doi:10.1111/2041-210X.12945
 - Marmion, M. et al. (2009). *Diversity and Distributions*, 15, 59–69. doi:10.1111/j.1472-4642.2008.00491.x
 - Muscarella, R. et al. (2014). *Methods in Ecology and Evolution*, 5, 1198–1205. doi:10.1111/2041-210X.12261
 - Peterson, A.T. et al. (2008). *Ecological Modelling*, 213, 63–72. doi:10.1016/j.ecolmodel.2007.11.008

@@ -158,6 +158,7 @@ are written by the agent, not by a script.
 
 ## Resources
 
+- `resources/sdm-decision-guide.md` — each decision with why, how and references; read it before Step 1
 - `resources/sdm-checklist.md` — SDM reporting checklist (based on ODMAP protocol)
 - `resources/calibration-area-guide.md` — M area selection methods
 - `resources/algorithm-comparison.md` — algorithm strengths and limitations

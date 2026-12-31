@@ -49,18 +49,19 @@ in calibration but fail completely in independent validation.
 
 | Criterion | What it measures | Threshold / rule |
 |---|---|---|
-| **OR10** (Omission Rate at 10%) | Whether the model omits 10% of training points at the selected threshold | Must be ≤ expected omission rate (0.10); lower is better |
+| **OR10** (Omission Rate at 10%) | Share of the test presences below the threshold that leaves out 10% of the training presences | Must be ≤ expected omission rate (0.10); lower is better |
 | **AICc** | Model complexity-penalised fit (Akaike Information Criterion, corrected) | Select model(s) with lowest AICc; models within delta_AICc < 2 are equivalent |
 | **Partial ROC** | AUC computed only over the biologically relevant part of the ROC curve | Ratio > 1 (compared to random); higher is better |
 | **AUC (train)** | Training set AUC | Supplementary only — not a selection criterion |
 
-**Peterson et al. 2008** showed that omission rate is a more ecologically meaningful
-criterion than AUC for evaluating niche model performance.
+**Peterson et al. 2008** argued that errors of omission deserve more weight than AUC gives them when
+only presences are known, and proposed the partial ROC.
 DOI: [10.1016/j.ecolmodel.2007.11.008](https://doi.org/10.1016/j.ecolmodel.2007.11.008)
 
-**Warren & Seifert 2011** introduced the OR_AICc approach: select models with low
-omission rate AND low AICc to balance predictive accuracy and parsimony.
-DOI: [10.1890/10-1171.1](https://doi.org/10.1890/10-1171.1)
+**Warren & Seifert 2011** showed that AICc selects the regularisation better than AUC does.
+DOI: [10.1890/10-1171.1](https://doi.org/10.1890/10-1171.1). **Cobos et al. 2019** (kuenm) combine it with the
+omission rate. `tune_maxnet.R` keeps the models with OR10 ≤ 0.15 and delta_AICc < 2 and takes the lowest OR10.
+DOI: [10.7717/peerj.6281](https://doi.org/10.7717/peerj.6281)
 
 ### OR_AICc selection rule (recommended)
 
@@ -98,13 +99,13 @@ FC = c("L", "LQ", "LQH")
 | CRAN installable | No (manual download) | **Yes** |
 | Calibration parallelism | Yes (via Java threads) | Yes (via `parallel` package) |
 | Output metrics | OR, AUC, AICc, pROC | OR, AUC, AICc |
-| Partial ROC | Built-in | Separate `ENMeval::eval.stats()` |
+| Partial ROC | Built-in | Not included; use `kuenm` or a `user.eval` function |
 | Reproducibility | Depends on MaxEnt version | Fully reproducible in R |
 | Recommended for this repo | No | **Yes** |
 
 **Why ENMeval in this repo:**
 - No Java dependency → simpler CI, reproducible environments
-- `maxnet` produces identical predictions to MaxEnt (Phillips et al. 2017)
+- `maxnet` fits the same model as MaxEnt through `glmnet` (Phillips et al. 2017); predictions are close, not identical
 - `ENMeval >= 2.0` provides a standardised, tidy interface
 - Easily integrated with `terra` and `sf` pipelines
 
@@ -128,8 +129,8 @@ Overfitted: very low OR10 (memorised training data) + moderate validation AUC
 Underfitted: OR10 > 0.15 (misses known occurrences)
 ```
 
-When reading the plot: **prioritise OR10 first, then AUC**. A model with OR10 = 0.08
-and AUC = 0.82 is better than OR10 = 0.02 and AUC = 0.91 (the latter is likely overfitted).
+When reading the plot: **prioritise OR10 first, then AUC**. A model with a low OR10
+and a higher validation AUC beats one with a better training AUC only. Compare both on the test folds.
 
 ### Quick-reference checklist
 
@@ -145,16 +146,18 @@ and AUC = 0.82 is better than OR10 = 0.02 and AUC = 0.91 (the latter is likely o
 
 ## 6. R Code Example
 
+Run `tune_maxnet.R` instead of writing this code: it adds the background, the selection rule and the report. The
+example shows what it does inside.
+
 ```r
 suppressPackageStartupMessages(library(ENMeval))
 suppressPackageStartupMessages(library(terra))
 
 # Load data
-occ  <- read.csv("tests/data/points_with_env.csv")
-env  <- rast("data/predictors/env_stack.tif")
+occ  <- read.csv("data/processed/occurrences_clean.csv")
+env  <- rast("data/processed/predictors_stack.tif")
 
 occ_pts  <- occ[, c("decimalLongitude", "decimalLatitude")]
-env_vals <- as.data.frame(extract(env, occ_pts))
 
 # Background points (10,000 random within study area)
 bg <- spatSample(env, size = 10000, method = "random",
@@ -206,6 +209,6 @@ best <- res[res$or.10p.avg <= 0.15 & res$delta.AICc < 2, ]
 |---|---|
 | Peterson et al. 2008. Ecol. Model. 213: 63–72 | [10.1016/j.ecolmodel.2007.11.008](https://doi.org/10.1016/j.ecolmodel.2007.11.008) |
 | Warren & Seifert 2011. Ecol. Apps. 21: 335–342 | [10.1890/10-1171.1](https://doi.org/10.1890/10-1171.1) |
-| Phillips et al. 2017. Ecography 40: 913–922 (maxnet) | [10.1111/ecog.03049](https://doi.org/10.1111/ecog.03049) |
+| Phillips et al. 2017. Ecography 40: 887–893 (maxnet) | [10.1111/ecog.03049](https://doi.org/10.1111/ecog.03049) |
 | Muscarella et al. 2014. Meth. Ecol. Evol. (ENMeval v1) | [10.1111/2041-210X.12261](https://doi.org/10.1111/2041-210X.12261) |
 | Kass et al. 2021. Meth. Ecol. Evol. (ENMeval v2) | [10.1111/2041-210X.13628](https://doi.org/10.1111/2041-210X.13628) |

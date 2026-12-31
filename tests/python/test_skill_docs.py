@@ -52,3 +52,16 @@ def test_maturity_is_the_same_everywhere(skill):
 def test_commands_in_workflows_exist(workflow):
     for path in re.findall(r"(?:Rscript|python|bash) (skills/\S+)", read(workflow)):
         assert (ROOT / path).exists(), path
+
+
+DOCS = sorted((ROOT / "docs").glob("*.md")) + sorted((ROOT / "skills/species-distribution-modeling/resources").glob("*.md"))
+
+
+@pytest.mark.parametrize("doc", DOCS, ids=lambda p: p.name)
+def test_documents_cite_only_files_that_exist(doc):
+    text = doc.read_text(encoding="utf-8")
+    known = {p.name for p in ROOT.glob("skills/*/scripts/*")} | {p.name for p in (ROOT / "tests").rglob("*")}
+    cited = set(re.findall(r"scripts/(\w+\.(?:R|py))\b", text))
+    assert not cited - known, f"scripts that do not exist: {sorted(cited - known)}"
+    links = [x.split("#")[0] for x in re.findall(r"\]\((?!https?:|mailto:|#)([^)\s]+)\)", text)]
+    assert not [x for x in links if x and not (doc.parent / x).exists()]

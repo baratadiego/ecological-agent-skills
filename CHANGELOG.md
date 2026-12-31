@@ -16,9 +16,11 @@ patch importance (dIIC/dPC) in `landscape-connectivity`, `glm_pipeline.py`, and 
 - **`.github/workflows/ci.yml`** — New `verify-env` job that installs the Python + R geospatial stack on `ubuntu-latest` and runs `tests/verify_env.sh` on every push/PR.
 - **Regression reference baseline** — `tests/regression/run_regression_tests.sh` now covers 35 checks (was 25). Added fixtures `tests/data/carbon_pools.csv` and `tests/data/patches.csv`; enabled previously-commented `landscape-connectivity`, `fragmentation_analysis`, and `ecological-impact-assessment` cases; stripped `Date:`/`Time:` from text diffs to eliminate statsmodels timestamp drift.
 - **`tests/allowed_headings.json`** — Declarative synonym map for the SKILL.md linter (`Decision Points` / `Key Decisions` / `Key Decisions to Document`, etc.) to prevent regressions of the "Key Decisions to Document" false-positive class.
-- **6 quality badges in `README.md`** — CI (dynamic via GitHub Actions), version, skills, workflows, CI checks, and SKILL.md lint count.
+- **Badges in `README.md`** — CI (dynamic via GitHub Actions), version, skills, workflows.
 
 ### Added — Documentation
+- **`sdm-decision-guide.md`** — Seven decisions of a species distribution model, each with why, how, references and the setting that controls it. The layout and most of the bibliography follow the guidance texts of Wallace (Kass et al. 2018). Every DOI was resolved at doi.org.
+- **Claims corrected** — "validated scripts", "dual R+Python for every script", "the only repository", "enforced at runtime", hand-written check counts, the licence and the algorithms in the comparison table, and outputs that no script produces (partial ROC, SAC range, `pred_mat`). `theoretical-foundations.md` no longer cites scripts that do not exist.
 - **`docs/theoretical-foundations.md` §11** — Rank-transformation as an opt-in complement to the AUC-weighted ensemble (references: Marmion 2009, Crimmins 2013, Hao 2019). Current default behavior is unchanged; implementation sketch provided for users who need discrimination-only aggregation.
 - **`CLAUDE.md`** — Documented `make verify-env` as the recommended first step, the `LC_ALL=C.UTF-8` caveat for Git Bash on Windows, Python 3.14 skbio/biom limitation, and the fact that regression fixtures are synthetic.
 
