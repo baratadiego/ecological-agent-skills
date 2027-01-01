@@ -32,60 +32,25 @@ DOI: [10.1016/j.ecolmodel.2013.04.011](https://doi.org/10.1016/j.ecolmodel.2013.
 
 ### What MOP measures
 
-MOP computes, for each projection pixel, the proportion of calibration points that
-fall *closer* (in multivariate Euclidean space) than the projection pixel itself.
+For each projection cell, MOP takes the mean distance, in standardised predictor space, to the nearest 10% of the
+calibration cells. `extrapolation_risk` writes it as `1 - distance / largest distance`:
 
-- **Scale:** 0 to 1
-- **MOP = 1:** pixel is well within calibration environmental range
-- **MOP = 0:** strict extrapolation — the pixel is more extreme than *all* calibration points in at least one predictor dimension
-- **MOP = 0.1:** only 10% of calibration points are environmentally similar
+- **MOP = 0:** strict extrapolation. At least one predictor is outside the range seen in calibration.
+- **MOP above 0:** every predictor is in range. Higher values are closer to the calibration conditions.
+
+The division by the largest distance makes values above 0 **relative to one projection**. They show where, within a map,
+predictions are least supported. Do not compare them between scenarios, and do not read 0.25 or 0.50 as general limits.
+To compare scenarios, use the share of the area in strict extrapolation (MOP = 0, the same cells as MESS < 0).
 
 ### Interpretation
 
 | MOP value | Interpretation | Action |
 |---|---|---|
-| > 0.75 | Safe interpolation | Interpret predictions normally |
-| 0.50 – 0.75 | Moderate novelty | Report with caution |
-| 0.25 – 0.50 | High novelty | Flag in figure caption |
-| < 0.25 | Very high novelty | Strong caveat; consider masking |
 | = 0 | Strict extrapolation | Mask in publication figures |
+| Above 0, low | In range, but far from most calibration conditions | Show the MOP map beside the prediction |
+| High | Close to the calibration conditions | Interpret predictions normally |
 
-### R implementation (terra)
-
-```r
-# MOP function using terra (no Java required)
-calc_mop <- function(train_stack, proj_stack, prop = 0.1) {
-  suppressPackageStartupMessages(library(terra))
-
-  # Extract calibration values
-  cal_vals <- as.data.frame(train_stack, na.rm = TRUE)
-  proj_vals <- as.data.frame(proj_stack, na.rm = TRUE)
-  n_cal <- nrow(cal_vals)
-  n_vars <- ncol(cal_vals)
-
-  # For each projection pixel, compute proportion of calibration points
-  # that are "closer" (Euclidean distance in scaled predictor space)
-  cal_scaled <- scale(cal_vals)
-  center <- attr(cal_scaled, "scaled:center")
-  sdev   <- attr(cal_scaled, "scaled:scale")
-
-  proj_scaled <- sweep(sweep(proj_vals, 2, center, "-"), 2, sdev, "/")
-
-  mop_vals <- apply(proj_scaled, 1, function(px) {
-    if (any(is.na(px))) return(NA)
-    d_px_to_cal <- sqrt(rowSums(sweep(cal_scaled, 2, px, "-")^2))
-    d_cal_centroid <- sqrt(rowSums(cal_scaled^2))
-    # proportion of calibration points less extreme than projection pixel
-    sum(d_cal_centroid < quantile(d_px_to_cal, prop)) / n_cal
-  })
-
-  # Place back into raster
-  mop_rast <- proj_stack[[1]]
-  values(mop_rast) <- mop_vals
-  names(mop_rast) <- "MOP"
-  return(mop_rast)
-}
-```
+Use `scripts/extrapolation_risk.R` or `scripts/extrapolation_risk.py`; both use the same formulas.
 
 ---
 
@@ -178,7 +143,7 @@ mess_rast <- mess(proj_stack, ref_pts, full = FALSE)
 |---|---|---|---|---|---|
 | **MOP** | Overall proximity to calibration cloud | 0–1 (continuous) | No | `terra` (custom) | No |
 | **ExDet** | Univariate (NT1) and combinatorial (NT2) extrapolation | Continuous (negative=NT1, 0–1=NT2) | Yes | Custom / `ntbox` | No |
-| **MESS** | Multivariate similarity | Continuous (negative=novel) | No | `dismo` | No |
+| **MESS** | Multivariate similarity | Continuous (negative=novel) | No | `dismo`, or the script | No |
 
 **Recommendation for publication:**
 - **Minimum:** always compute MOP; mask MOP = 0 pixels in figures
@@ -193,15 +158,16 @@ mess_rast <- mess(proj_stack, ref_pts, full = FALSE)
    suitability maps without showing MOP alongside them.
 2. **Mask MOP = 0 pixels in publication figures.** Use `terra::mask()` with the
    MOP layer thresholded at 0.
-3. **Report the % of projection area with MOP < 0.25** in the methods section.
-4. If > 30% of the area has MOP < 0.25, add an explicit caveat in the abstract
-   or results section.
-5. For climate change projections, MOP to future periods tends to increase with
-   more extreme SSPs and longer time horizons — always report SSP-specific MOP.
+3. **Report the % of projection area with MOP = 0** in the methods section.
+4. If it is large, add an explicit caveat in the abstract or results section.
+5. Strict extrapolation tends to grow with more extreme SSPs and longer time
+   horizons: report it for each SSP.
 
 ### Concern thresholds
 
-| % area with MOP < 0.25 | Recommended action |
+These limits are rules of thumb, not published thresholds.
+
+| % area with MOP = 0 | Recommended action |
 |---|---|
 | < 10% | Note in methods, no figure modification needed |
 | 10–30% | Report in results; add caption noting extrapolation zones |
@@ -221,8 +187,7 @@ mess_rast <- mess(proj_stack, ref_pts, full = FALSE)
 - **Not separating NT1 from NT2 when temperatures exceed calibration range:** for
   climate change projections where temperature strictly exceeds historical range,
   NT1 extrapolation is certain — ExDet makes this explicit.
-- **Masking too aggressively:** masking all MOP < 0.5 may remove large fractions
-  of a species' current range. Use MOP = 0 as the primary mask.
+- **Masking too aggressively:** masking low values above 0 removes cells that are in range. Use MOP = 0 as the primary mask.
 
 ---
 

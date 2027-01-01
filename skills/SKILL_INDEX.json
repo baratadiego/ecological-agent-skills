@@ -217,7 +217,7 @@
       "skill_id": "ecological-impact-assessment",
       "display_name": "Ecological Impact Assessment",
       "version": "1.0.0",
-      "maturity": "experimental",
+      "maturity": "core",
       "domain": [
         "BACI",
         "impact assessment",
@@ -265,14 +265,14 @@
       "decision_points": {
         "n_sites_min_per_group": 5,
         "n_time_periods_min": 3,
-        "action_if_baci_ns": "compute post-hoc power; report effect size with CI",
+        "action_if_baci_ns": "report effect size with CI; do not compute power from the observed effect",
         "action_if_permdisp_significant": "report PERMDISP alongside PERMANOVA; discuss heterogeneity"
       },
       "skill_md_path": "skills/ecological-impact-assessment/SKILL.md",
       "primary_script_r": "skills/ecological-impact-assessment/scripts/baci_analysis.R",
       "primary_script_py": "skills/ecological-impact-assessment/scripts/fragmentation_analysis.py",
       "preferred_language": "R",
-      "preferred_language_reason": "R baci_analysis.R is fully implemented; Python script covers only fragmentation (complementary, not equivalent)"
+      "preferred_language_reason": "baci_analysis and the power analysis exist in R and Python; the R BACI is a mixed model, the Python one a GEE. Fragmentation is in Python only"
     },
     {
       "skill_id": "ecosystem-services-assessment",
@@ -489,7 +489,7 @@
       "skill_id": "model-validation-and-uncertainty",
       "display_name": "Model Validation and Uncertainty",
       "version": "1.0.0",
-      "maturity": "experimental",
+      "maturity": "core",
       "domain": [
         "model validation",
         "AUC",
@@ -550,7 +550,7 @@
       "decision_points": {
         "auc_min_acceptable": 0.7,
         "tss_min_acceptable": 0.4,
-        "mop_zero_pct_warning_threshold": 30,
+        "mop_zero_pct_warning_threshold": 10,
         "action_if_auc_below": "revise predictors; expand calibration grid; report as unreliable",
         "action_if_mop_zero_exceeds_threshold": "restrict projection extent; add explicit caveats"
       },
@@ -558,7 +558,7 @@
       "primary_script_r": "skills/model-validation-and-uncertainty/scripts/validate_sdm.R",
       "primary_script_py": "skills/model-validation-and-uncertainty/scripts/validate_model.py",
       "preferred_language": "R",
-      "preferred_language_reason": "R validate_sdm.R and extrapolation_risk.R are fully implemented with dismo::mess() and MESS/MOP metrics; Python script is partial"
+      "preferred_language_reason": "Equivalent in R and Python: same formulas and outputs. validate_model.py adds the ROC curve"
     },
     {
       "skill_id": "occupancy-and-detection",

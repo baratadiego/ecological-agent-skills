@@ -79,7 +79,7 @@ IF n_clean < n_min_occurrences:
 ### Step 5 — Extrapolation Risk Check
 
 - Run `extrapolation_risk.R` comparing training stack vs. full study area projection
-- Record `pct_mop_zero` (% area with MOP = 0) and `pct_mop_low` (% area with MOP < 0.25)
+- Record `pct_mop_zero` (% area with MOP = 0). Do not compare MOP values above 0 between species: they are relative to each projection
 - Flag `severe_extrapolation = pct_mop_zero > 0.40`
 
 ---

@@ -12,11 +12,11 @@ A quick-reference index for all 17 skills. Each row summarises the skill's domai
 | 2 | [geoprocessing-for-ecology](#2-geoprocessing-for-ecology) | Spatial analysis | 1 | experimental |
 | 3 | [biostatistics-workbench](#3-biostatistics-workbench) | Statistics | 1 | experimental |
 | 4 | [predictive-modeling-best-practices](#4-predictive-modeling-best-practices) | ML / modeling | 1 | experimental |
-| 5 | [model-validation-and-uncertainty](#5-model-validation-and-uncertainty) | Evaluation | 2 | experimental |
+| 5 | [model-validation-and-uncertainty](#5-model-validation-and-uncertainty) | Evaluation | 2 | core |
 | 6 | [species-distribution-modeling](#6-species-distribution-modeling) | SDM / ENM | 2 | core |
 | 7 | [occupancy-and-detection](#7-occupancy-and-detection) | Occupancy models | 3 | core |
 | 8 | [community-ecology-ordination](#8-community-ecology-ordination) | Community ecology | 3 | experimental |
-| 9 | [ecological-impact-assessment](#9-ecological-impact-assessment) | Impact & pressure | 2 | experimental |
+| 9 | [ecological-impact-assessment](#9-ecological-impact-assessment) | Impact & pressure | 2 | core |
 | 10 | [environmental-time-series](#10-environmental-time-series) | Time series | 2 | experimental |
 | 11 | [ecosystem-services-assessment](#11-ecosystem-services-assessment) | ES valuation | 3 | experimental |
 | 12 | [reproducible-ecology-pipeline](#12-reproducible-ecology-pipeline) | Reproducibility | 1 | experimental |

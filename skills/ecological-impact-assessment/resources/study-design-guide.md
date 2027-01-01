@@ -99,17 +99,19 @@ The time between consecutive survey occasions must balance:
 
 ## 5. How to Estimate Variance for Power Analysis
 
-A variance estimate (σ²) is required to convert effect size to Cohen's d. Three approaches:
+Two variances set the power: between surveys of one site (`variance_estimate`), and between sites in the true
+before-after change (`change_variance`). More surveys reduce only the effect of the first. Three approaches:
 
 ### Option A: From pilot data (preferred)
 ```r
-# Compute pooled within-site, within-period variance from at least 5 sites × 2 occasions
+# At least 5 sites × 2 periods × 2 occasions, without an impact between the periods
 pilot_data <- read.csv("pilot_sites.csv")   # columns: site, period, y (response)
 # Mixed model to extract residual variance
 library(lme4)
-mod    <- lmer(y ~ (1 | site) + (1 | period), data = pilot_data)
-sigma2 <- sigma(mod)^2   # residual (within-site) variance
-cat("Variance estimate:", sigma2, "\n")
+mod <- lmer(y ~ period + (1 | site) + (1 | site:period), data = pilot_data)
+v   <- as.data.frame(VarCorr(mod))
+cat("variance_estimate:", v$vcov[v$grp == "Residual"], "\n")
+cat("change_variance:  ", 2 * v$vcov[v$grp == "site:period"], "\n")
 ```
 
 ### Option B: From literature
@@ -123,14 +125,16 @@ Search for studies with the same response variable (e.g., bird abundance, fish C
 | Fish CPUE | 0.8–2.0 | 64–400 |
 | Macroinvertebrate richness | 0.2–0.4 | 4–16 |
 
-### Option C: Conservative default
-Use σ² = 1.0, which means the effect_size argument to `power_analysis_baci.R` is directly Cohen's d (fully standardised).
+### Option C: No data
+Use σ² = 1.0, which puts the effect size in units of the SD between surveys. Repeat the analysis with a
+`change_variance` above 0: its default, 0, is optimistic.
 
 ---
 
 ## 6. Ecologically Relevant Effect Sizes by Impact Type
 
-Use these as starting points when no pilot data are available. Cohen's d values are for the BACI interaction term (difference-in-differences).
+Rough starting points when no pilot data are available. The values were not checked against the sources listed.
+They are for the BACI interaction term (difference in differences), in SDs between surveys.
 
 | Impact type | Typical detectable effect (d) | Response variable | Source |
 |------------|------------------------------|-------------------|--------|
@@ -143,7 +147,7 @@ Use these as starting points when no pilot data are available. Cohen's d values 
 | **Protected area establishment** | 0.2–0.5 | Large mammal density (10–15 yr lag) | Craigie et al. (2010) |
 | **Ecological restoration** | 0.3–0.6 | Vegetation cover, bird diversity | Benayas et al. (2009) |
 
-**Note:** Larger Cohen's d values require fewer sites to detect; smaller values (d < 0.3) may require n > 20 sites per group and render BACI impractical without landscape-scale monitoring programs.
+**Note:** With 4 surveys per site, 80% power needs 17 sites per group for an effect of 1.0, 26 for 0.8 and 64 for 0.5, even when all sites change alike. Small effects are out of reach of most BACI studies.
 
 ---
 

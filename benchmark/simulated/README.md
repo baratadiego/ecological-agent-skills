@@ -8,9 +8,11 @@ answer is known and code gives the score. Nobody grades by hand.
 | Date | Tasks | Model | Runs | Without skills | With skills |
 |---|---|---|---|---|---|
 | 2026-12-31 | `sdm`, `occupancy` | Claude Opus | 1 per task and condition | 1.00 in both | 1.00 in both, at 1.6 to 2.2 times the cost |
+| 2027-01-01 | `sdm_bias`, `sdm_future`, `occupancy_detection` | Claude Opus | 1 per task and condition | 1.00 in all | 1.00 in all, at 1.2 to 2.7 times the cost |
 
-**The skills did not improve the score.** The model solves these two tasks perfectly by itself, so they cannot show a
-difference. The three hard tasks were written after this result and have not been run yet.
+**The skills did not improve the score.** The model avoided every trap by itself, so there is no evidence that the
+skills make this model more correct. They cost more. In both SDM tasks of the second run, the agent read the skills and
+then wrote its own code. One run per task cannot exclude a small difference, and other models were not tested.
 
 ## Tasks
 

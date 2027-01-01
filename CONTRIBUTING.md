@@ -98,7 +98,12 @@ Update `CHANGELOG.md` for every release.
 
 1. **Who can release:** Any maintainer with push access to the main branch.
 2. **When to release:** After completing a planned phase (minor/major) or after accumulating meaningful fixes (patch).
-3. **How to release:** Follow `RELEASE_CHECKLIST.md` step by step. Do not skip the CI or regression test steps.
+3. **How to release:**
+   1. Run `make test` and `make examples`. Everything must pass, in CI too.
+   2. Close the `[Unreleased]` section of `CHANGELOG.md` with the version and the date.
+   3. Put the same version in `package.json`, `CITATION.cff` and the README badge, and run `bash tests/generate_stats.sh`.
+   4. Tag `main`: `git tag -a vX.Y.Z -m "Release vX.Y.Z: description"`, then `git push origin vX.Y.Z`.
+   5. Create the GitHub release from the tag, then run `npm publish`.
 4. **Version numbering:** See the table below.
 5. **Backward compatibility:** Changes to `SKILL.md` Inputs, Outputs, or Steps that would break existing workflow invocations require a **major** version bump for both the skill and the repository.
 

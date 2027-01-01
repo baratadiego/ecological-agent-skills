@@ -4,26 +4,35 @@
 # Usage: python baci_analysis.py <data_csv> <response_var> <output_dir>
 #
 # Arguments:
-#   data_csv     : CSV with columns site, period, treatment, and the response variable
+#   data_csv     : CSV with columns site, period (before/after), treatment (control/impact) and the response.
+#                  Optional column year (number): tests whether the trends before the impact were parallel.
 #   response_var : Name of the response column (default: 'abundance')
 #   output_dir   : Directory for outputs (created if absent)
 #
 # Outputs:
-#   baci_results.csv  - BACI interaction coefficient, SE, z, p-value
-#   baci_plot.png     - Control vs Impact, Before vs After interaction plot
+#   baci_results.csv         - BACI interaction: estimate, SE, 95% CI, p-value and, for counts, ratio of change
+#   parallel_trends.csv      - Difference between the trends before the impact (only with year)
+#   baci_plot.png            - Control vs Impact, Before vs After (means of the sites)
 #   residual_diagnostics.png - Residual diagnostic plots
 #
-# Requires: numpy, pandas, statsmodels, matplotlib
+# Model: generalized estimating equations grouped by site. Surveys of one site are repeated measures, not
+# replicates, so the standard errors come from the variation between sites (Mancl & DeRouen 2001) and the
+# tests have (sites - 2) degrees of freedom. Counts: Poisson mean with a log link; other values: Gaussian.
+#
+# Requires: numpy, pandas, scipy, statsmodels, matplotlib
 
-import sys
-import os
 import logging
-import numpy as np
-import pandas as pd
-import statsmodels.formula.api as smf
-import matplotlib.pyplot as plt
+import os
+import sys
 
-# -- Inline logger ------------------------------------------------------------
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+import statsmodels.api as sm  # noqa: E402
+from scipy import stats  # noqa: E402
+
 SKILL_NAME = "ecological-impact-assessment"
 logging.basicConfig(
     level=logging.INFO,
@@ -31,305 +40,142 @@ logging.basicConfig(
     datefmt="%Y-%m-%d %H:%M:%S",
 )
 logger = logging.getLogger(SKILL_NAME)
-os.makedirs("logs", exist_ok=True)
+LEVELS = {"period": ("before", "after"), "treatment": ("control", "impact")}
 
 
-def log_decision(variable: str, value: str, reason: str) -> None:
+def log_decision(variable, value, reason):
     """Log a methodological decision."""
     logger.info("DECISION | %s = %s | %s", variable, value, reason)
 
 
+def fail(message):
+    logger.error("%s\nPrevious skill: ecological-sampling-design or field collection.", message)
+    sys.exit(1)
+
+
+def load(data_file, response):
+    """Read and check the table. Anything that cannot be understood stops the script."""
+    if not os.path.isfile(data_file):
+        fail(f"Input not found: {data_file}")
+    dat = pd.read_csv(data_file)
+    missing = {"site", "period", "treatment", response} - set(dat.columns)
+    if missing:
+        fail(f"Required columns missing: {', '.join(sorted(missing))}")
+    for column, levels in LEVELS.items():
+        dat[column] = dat[column].astype(str).str.strip().str.lower()
+        unknown = sorted(set(dat[column]) - set(levels))
+        if unknown:
+            fail(f"Unknown values in '{column}': {', '.join(unknown)}. Use {' or '.join(levels)}.")
+    if not pd.api.types.is_numeric_dtype(dat[response]):
+        fail(f"Column '{response}' is not numeric.")
+    n_na = int(dat[response].isna().sum())
+    if n_na:
+        logger.warning("%d rows without '%s' were left out.", n_na, response)
+        dat = dat[dat[response].notna()]
+    both = dat.groupby("site")["treatment"].nunique()
+    if (both > 1).any():
+        fail(f"Sites in both treatments: {', '.join(map(str, both[both > 1].index))}. Give each site its own name.")
+    if dat.groupby(["period", "treatment"]).ngroups < 4:
+        fail("A BACI needs data before and after, in control and impact sites.")
+    once = dat.groupby("site")["period"].nunique()
+    if (once < 2).any():
+        logger.warning("Sites without data in one of the periods: %s", ", ".join(map(str, once[once < 2].index)))
+    return dat.sort_values("site", kind="stable").reset_index(drop=True)
+
+
+def fit_interaction(dat, response, a, b, count):
+    """Estimate of a:b in response ~ a * b, with errors from the variation between sites."""
+    X = pd.DataFrame({"const": 1.0, "a": a, "b": b, "ab": a * b}, index=dat.index).astype(float)
+    result = sm.GEE(dat[response].astype(float), X, groups=dat["site"],
+                    family=sm.families.Poisson() if count else sm.families.Gaussian()).fit(cov_type="bias_reduced")
+    sites = dat.groupby("treatment")["site"].nunique()
+    df = int(sites.sum()) - 2
+    est, se = float(result.params["ab"]), float(result.bse["ab"])
+    if sites.min() < 2:
+        logger.warning("Only one site in a treatment: the effect cannot be told from a difference between "
+                       "two sites. No standard error or p-value is given.")
+        se = np.nan
+    half = stats.t.ppf(0.975, df) * se if df > 0 else np.nan
+    row = {"estimate": est, "std_error": se, "statistic": est / se, "df": df,
+           "p_value": 2 * stats.t.sf(abs(est / se), df) if df > 0 else np.nan, "ci_low": est - half, "ci_high": est + half}
+    for name, value in (("ratio", est), ("ratio_low", est - half), ("ratio_high", est + half)):
+        row[name] = np.exp(value) if count else np.nan
+    row.update(family="poisson (log)" if count else "gaussian", n_sites_control=int(sites["control"]),
+               n_sites_impact=int(sites["impact"]))
+    return row, result
+
 
 def main():
-    # -- Parse arguments -----------------------------------------------------------
     args = sys.argv[1:]
     data_file = args[0] if len(args) >= 1 else "data/baci_data.csv"
-    response_var = args[1] if len(args) >= 2 else "abundance"
+    response = args[1] if len(args) >= 2 else "abundance"
     output_dir = args[2] if len(args) >= 3 else "outputs/baci"
     os.makedirs(output_dir, exist_ok=True)
 
-    logger.info(
-        "Skill: %s | data_file=%s | response_var=%s | output_dir=%s",
-        SKILL_NAME,
-        data_file,
-        response_var,
-        output_dir,
-    )
-
-    # -- Input precondition check --------------------------------------------------
-    if not os.path.isfile(data_file):
-        logger.error(
-            "Input not found: %s\n"
-            "Probable cause: wrong path or file not generated by previous step.\n"
-            "Check: whether the CSV file exists and the name is correct.\n"
-            "Previous skill: ecological-sampling-design or field collection.",
-            data_file,
-        )
-        sys.exit(1)
-
-    # -- STEP 1: Load and validate BACI data --------------------------------------
     logger.info("-- STEP 1: Load and validate BACI data")
+    dat = load(data_file, response)
+    y = dat[response]
+    count = bool((y >= 0).all() and (y == y.round()).all())
+    log_decision("family", "poisson, log link" if count else "gaussian",
+                 "counts" if count else "values that are not counts")
+    log_decision("errors", "between sites, df = sites - 2", "surveys of one site are not replicates")
+
+    logger.info("-- STEP 2: Fit the BACI model")
+    after, impact = (dat["period"] == "after").astype(float), (dat["treatment"] == "impact").astype(float)
     try:
-        dat = pd.read_csv(data_file)
+        row, result = fit_interaction(dat, response, after, impact, count)
     except Exception as e:
-        logger.error(
-            "Failed to read CSV: %s\n"
-            "Probable cause: corrupted file or incorrect encoding.\n"
-            "Check: open the file in a text editor and verify separators.\n"
-            "Previous skill: ecological-sampling-design.",
-            e,
-        )
-        sys.exit(1)
+        fail(f"The model could not be fitted: {e}")
+    pd.DataFrame([{"term": "period:treatment (BACI interaction)", **row}]).to_csv(
+        os.path.join(output_dir, "baci_results.csv"), index=False)
+    logger.info("BACI interaction: %.4f (95%% CI %.4f to %.4f), p = %.4g", row["estimate"], row["ci_low"],
+                row["ci_high"], row["p_value"])
+    if count:
+        logger.info("Change in impact sites relative to control: x %.3f (%.3f to %.3f)", row["ratio"],
+                    row["ratio_low"], row["ratio_high"])
 
-    required_cols = {"site", "period", "treatment", response_var}
-    missing_cols = required_cols - set(dat.columns)
-    if missing_cols:
-        logger.error(
-            "Required columns missing: %s\n"
-            "Probable cause: CSV does not follow the expected BACI schema.\n"
-            "Check: the file must have columns site, period, treatment and the response variable.\n"
-            "Previous skill: ecological-sampling-design.",
-            ", ".join(missing_cols),
-        )
-        sys.exit(1)
-
-    n_na = int(dat[response_var].isna().sum())
-    if n_na > 0:
-        logger.warning(
-            "Column '%s' contains %d NA values -- may be excluded by the model function.",
-            response_var,
-            n_na,
-        )
-
-    # Encode factors
-    dat["period"] = pd.Categorical(dat["period"], categories=["before", "after"], ordered=True)
-    dat["treatment"] = pd.Categorical(
-        dat["treatment"], categories=["control", "impact"], ordered=True
-    )
-
-    n_sites = dat["site"].nunique()
-    n_before = int((dat["period"] == "before").sum())
-    n_after = int((dat["period"] == "after").sum())
-    logger.info("Sites: %d | Before: %d | After: %d", n_sites, n_before, n_after)
-    log_decision(
-        "response_var",
-        response_var,
-        "response variable provided by user or default 'abundance'",
-    )
-    log_decision(
-        "family",
-        "Gaussian mixed model (MixedLM)",
-        "linear mixed-effects model with random intercept for site; "
-        "for overdispersed counts consider Poisson/NB GLMMs via statsmodels or external packages",
-    )
-
-    if n_sites < 3:
-        logger.warning(
-            "Only %d site(s) detected -- random effects may not be estimable.", n_sites
-        )
-
-    # -- STEP 2: Fit BACI mixed-effects model -------------------------------------
-    logger.info("-- STEP 2: Fit BACI mixed-effects model")
-
-    # Create numeric dummy variables for the interaction term
-    # statsmodels MixedLM works with formula interface
-    # period: before=0, after=1; treatment: control=0, impact=1
-    dat["period_num"] = (dat["period"] == "after").astype(int)
-    dat["treatment_num"] = (dat["treatment"] == "impact").astype(int)
-    dat["interaction"] = dat["period_num"] * dat["treatment_num"]
-
-    formula_str = f"{response_var} ~ period_num + treatment_num + interaction"
-    logger.info("Formula: %s + (1|site)", formula_str)
-
-    try:
-        model = smf.mixedlm(
-            formula_str,
-            data=dat,
-            groups=dat["site"],
-        )
-        result = model.fit(reml=True)
-        logger.info("Model fitted successfully.")
-        logger.info("\n%s", result.summary())
-    except Exception as e:
-        logger.error(
-            "Failed to fit mixed-effects model: %s\n"
-            "Probable cause: insufficient data, mis-coded columns, or model singularity.\n"
-            "Check: number of levels per site/period and presence of excessive zeros.\n"
-            "Previous skill: ecological-sampling-design.",
-            e,
-        )
-        sys.exit(1)
-
-    # -- STEP 3: Extract BACI interaction ------------------------------------------
-    logger.info("-- STEP 3: Extract BACI interaction and compute effect")
-    try:
-        coef_table = result.summary().tables[1]
-
-        # Extract interaction row from the fitted result
-        params = result.params
-        pvalues = result.pvalues
-        bse = result.bse
-        tvalues = result.tvalues
-
-        if "interaction" in params.index:
-            baci_est = params["interaction"]
-            baci_se = bse["interaction"]
-            baci_z = tvalues["interaction"]
-            baci_p = pvalues["interaction"]
-
-            logger.info("=== BACI Interaction ===")
-            logger.info(
-                "Estimate: %.4f | SE: %.4f | z: %.4f | p-value: %.4f",
-                baci_est,
-                baci_se,
-                baci_z,
-                baci_p,
-            )
-
-            if baci_p < 0.05:
-                logger.info(
-                    "BACI interaction is statistically significant (p = %.4f). "
-                    "Evidence of impact effect.",
-                    baci_p,
-                )
-            else:
-                logger.info(
-                    "BACI interaction is NOT statistically significant (p = %.4f). "
-                    "No strong evidence of impact effect.",
-                    baci_p,
-                )
-
-            # Save results
-            baci_df = pd.DataFrame(
-                {
-                    "term": ["period_num:treatment_num (BACI interaction)"],
-                    "Estimate": [round(baci_est, 4)],
-                    "Std.Error": [round(baci_se, 4)],
-                    "z.value": [round(baci_z, 4)],
-                    "p.value": [round(baci_p, 6)],
-                }
-            )
-            baci_csv_path = os.path.join(output_dir, "baci_results.csv")
-            baci_df.to_csv(baci_csv_path, index=False)
-            logger.info("baci_results.csv saved in: %s", output_dir)
+    logger.info("-- STEP 3: Trends before the impact")
+    before = dat[dat["period"] == "before"]
+    if "year" in dat.columns and pd.api.types.is_numeric_dtype(dat["year"]) and before["year"].nunique() > 1:
+        before = before[before["year"].notna()]
+        trend, _ = fit_interaction(before, response, before["year"] - before["year"].mean(),
+                                   (before["treatment"] == "impact").astype(float), count)
+        pd.DataFrame([{"term": "year:treatment before the impact", **trend}]).to_csv(
+            os.path.join(output_dir, "parallel_trends.csv"), index=False)
+        if trend["p_value"] < 0.05:
+            logger.warning("The trends already differed before the impact (p = %.3g). Do not read the BACI "
+                           "interaction as the effect of the impact.", trend["p_value"])
         else:
-            logger.warning(
-                "BACI interaction term (period:treatment) not found in coefficients table."
-            )
-    except Exception as e:
-        logger.error(
-            "Failed to extract model coefficients: %s\n"
-            "Probable cause: model did not converge or unexpected structure.\n"
-            "Check: inspect model summary manually.\n"
-            "Previous skill: [none].",
-            e,
-        )
-        sys.exit(1)
+            logger.info("No difference between the trends was detected (p = %.3g). With few sites or years this is "
+                        "weak evidence that they were parallel.", trend["p_value"])
+    else:
+        logger.warning("No numeric column 'year' with two or more years before the impact: parallel trends not tested.")
 
-    # -- STEP 4: Generate BACI interaction plot ------------------------------------
-    logger.info("-- STEP 4: Generate BACI interaction plot (control vs impact, before vs after)")
-    try:
-        plot_dat = (
-            dat.groupby(["period", "treatment"], observed=True)
-            .agg(
-                mean_y=(response_var, "mean"),
-                se_y=(response_var, lambda x: x.std(ddof=1) / np.sqrt(len(x))),
-            )
-            .reset_index()
-        )
+    logger.info("-- STEP 4: Plots")
+    means = dat.groupby(["period", "treatment", "site"])[response].mean().groupby(["period", "treatment"]).agg(["mean", "sem"])
+    fig, ax = plt.subplots(figsize=(6, 5), dpi=150)
+    for treatment, colour in (("control", "#2166ac"), ("impact", "#d6604d")):
+        m = means.xs(treatment, level="treatment").loc[["before", "after"]]
+        ax.errorbar(m.index, m["mean"], yerr=m["sem"], marker="o", markersize=8, linewidth=2, capsize=4, color=colour,
+                    label=treatment)
+    ax.set(ylabel=response, title="BACI: Control vs Impact (mean of sites, SE)")
+    ax.legend()
+    fig.tight_layout()
+    fig.savefig(os.path.join(output_dir, "baci_plot.png"))
+    plt.close(fig)
 
-        fig, ax = plt.subplots(figsize=(6, 5), dpi=150)
-        colors = {"control": "#2166ac", "impact": "#d6604d"}
-
-        for trt in ["control", "impact"]:
-            subset = plot_dat[plot_dat["treatment"] == trt].sort_values("period")
-            ax.plot(
-                subset["period"].astype(str),
-                subset["mean_y"],
-                marker="o",
-                markersize=8,
-                linewidth=2,
-                color=colors[trt],
-                label=trt,
-            )
-            ax.errorbar(
-                subset["period"].astype(str),
-                subset["mean_y"],
-                yerr=subset["se_y"],
-                fmt="none",
-                ecolor=colors[trt],
-                capsize=4,
-            )
-
-        ax.set_ylabel(response_var)
-        ax.set_title("BACI: Control vs Impact")
-        ax.legend()
-        ax.spines["top"].set_visible(False)
-        ax.spines["right"].set_visible(False)
-
-        plt.tight_layout()
-        baci_plot_path = os.path.join(output_dir, "baci_plot.png")
-        fig.savefig(baci_plot_path)
-        plt.close(fig)
-        logger.info("baci_plot.png saved in: %s", output_dir)
-
-    except Exception as e:
-        logger.error(
-            "Failed to generate or save BACI plot: %s\n"
-            "Probable cause: insufficient data for summarisation or directory without write permission.\n"
-            "Check: presence of at least one record per combination period/treatment.\n"
-            "Previous skill: [none].",
-            e,
-        )
-        sys.exit(1)
-
-    # -- STEP 5: Residual diagnostic plots ----------------------------------------
-    logger.info("-- STEP 5: Generate residual diagnostic plots")
-    try:
-        residuals = result.resid
-        fitted_vals = result.fittedvalues
-
-        fig, axes = plt.subplots(1, 3, figsize=(15, 5), dpi=150)
-
-        # Residuals vs Fitted
-        axes[0].scatter(fitted_vals, residuals, alpha=0.5, s=20, c="steelblue")
-        axes[0].axhline(y=0, color="red", linestyle="--", linewidth=0.8)
-        axes[0].set_xlabel("Fitted values")
-        axes[0].set_ylabel("Residuals")
-        axes[0].set_title("Residuals vs Fitted")
-
-        # Histogram of residuals
-        axes[1].hist(residuals, bins=30, color="steelblue", edgecolor="white", density=True)
-        axes[1].set_xlabel("Residuals")
-        axes[1].set_ylabel("Density")
-        axes[1].set_title("Distribution of Residuals")
-
-        # QQ plot
-        from scipy import stats
-
-        (osm, osr), (slope, intercept, r) = stats.probplot(residuals, dist="norm")
-        axes[2].scatter(osm, osr, alpha=0.5, s=20, c="steelblue")
-        axes[2].plot(osm, slope * np.array(osm) + intercept, color="red", linewidth=0.8)
-        axes[2].set_xlabel("Theoretical Quantiles")
-        axes[2].set_ylabel("Sample Quantiles")
-        axes[2].set_title("Normal Q-Q Plot")
-
-        plt.tight_layout()
-        diag_path = os.path.join(output_dir, "residual_diagnostics.png")
-        fig.savefig(diag_path)
-        plt.close(fig)
-        logger.info("residual_diagnostics.png saved in: %s", output_dir)
-
-    except Exception as e:
-        logger.error(
-            "Failed to generate residual diagnostics: %s\n"
-            "Probable cause: model residuals not available or plotting error.\n"
-            "Check: model convergence status.\n"
-            "Previous skill: [none].",
-            e,
-        )
-        sys.exit(1)
-
+    fitted = np.asarray(result.fittedvalues)
+    residuals = (np.asarray(y) - fitted) / (np.sqrt(fitted) if count else 1)
+    fig, axes = plt.subplots(1, 3, figsize=(15, 5), dpi=100)
+    axes[0].scatter(fitted, residuals, alpha=0.5, s=20)
+    axes[0].axhline(0, color="red", linestyle="--", linewidth=0.8)
+    axes[0].set(xlabel="Fitted values", ylabel="Residuals (Pearson)", title="Residuals vs Fitted")
+    axes[1].hist(residuals, bins=30, edgecolor="white")
+    axes[1].set(xlabel="Residuals", title="Distribution of Residuals")
+    stats.probplot(residuals, dist="norm", plot=axes[2])
+    fig.tight_layout()
+    fig.savefig(os.path.join(output_dir, "residual_diagnostics.png"))
+    plt.close(fig)
     logger.info("BACI analysis completed. Outputs in: %s", output_dir)
 
 

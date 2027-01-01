@@ -4,7 +4,7 @@
 
 """
 validate_model.py
-Compute AUC, TSS, calibration for binary predictions.
+Compute AUC, TSS, Boyce index and calibration for binary predictions, with the ROC curve.
 Usage: python validate_model.py <predictions_csv> <output_dir>
 Requires: pandas, numpy, sklearn, matplotlib
 """
@@ -34,49 +34,12 @@ def log_step(n: int, desc: str) -> None:
 def log_decision(var: str, val, why: str) -> None:
     logger.info("DECISION | %s = %s | %s", var, val, why)
 
-import numpy as np
-import pandas as pd
 import matplotlib.pyplot as plt
-from sklearn.metrics import roc_auc_score, roc_curve
+from sklearn.metrics import roc_curve
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from validation_common import calibration_plot, compute_tss, evaluate, load_predictions  # noqa: E402,F401
 
-def compute_tss(y_true, y_pred_prob):
-    thresholds = np.linspace(0, 1, 101)
-    best_tss, best_thresh = -1, 0
-    for th in thresholds:
-        y_bin = (y_pred_prob >= th).astype(int)
-        tp = ((y_bin == 1) & (y_true == 1)).sum()
-        fp = ((y_bin == 1) & (y_true == 0)).sum()
-        tn = ((y_bin == 0) & (y_true == 0)).sum()
-        fn = ((y_bin == 0) & (y_true == 1)).sum()
-        sens = tp / (tp + fn) if (tp + fn) > 0 else 0
-        spec = tn / (tn + fp) if (tn + fp) > 0 else 0
-        tss  = sens + spec - 1
-        if tss > best_tss:
-            best_tss, best_thresh = tss, th
-    return best_tss, best_thresh
-
-def calibration_plot(y_true, y_pred, output_path, n_bins=10):
-    bins = np.linspace(0, 1, n_bins + 1)
-    bin_ids = np.digitize(y_pred, bins) - 1
-    bin_ids = np.clip(bin_ids, 0, n_bins - 1)
-    mean_pred, obs_rate, counts = [], [], []
-    for b in range(n_bins):
-        mask = bin_ids == b
-        if mask.sum() > 0:
-            mean_pred.append(y_pred[mask].mean())
-            obs_rate.append(y_true[mask].mean())
-            counts.append(mask.sum())
-    fig, ax = plt.subplots(figsize=(6, 5))
-    ax.plot([0, 1], [0, 1], "k--", label="Perfect calibration")
-    sc = ax.scatter(mean_pred, obs_rate, c=counts, cmap="Blues", s=80, edgecolor="navy", zorder=3)
-    ax.plot(mean_pred, obs_rate, color="steelblue")
-    plt.colorbar(sc, ax=ax, label="n per bin")
-    ax.set_xlabel("Mean predicted probability"); ax.set_ylabel("Observed rate")
-    ax.set_title("Calibration Plot"); ax.legend()
-    plt.tight_layout()
-    plt.savefig(output_path, dpi=150)
-    plt.close()
 
 def roc_plot(y_true, y_pred, auc_val, output_path):
     fpr, tpr, _ = roc_curve(y_true, y_pred)
@@ -90,137 +53,27 @@ def roc_plot(y_true, y_pred, auc_val, output_path):
     plt.close()
 
 def main():
-    pred_file  = sys.argv[1] if len(sys.argv) > 1 else "outputs/predictions.csv"
+    pred_file = sys.argv[1] if len(sys.argv) > 1 else "outputs/predictions.csv"
     output_dir = Path(sys.argv[2]) if len(sys.argv) > 2 else Path("outputs/validation")
 
-    log_step(1, "Validate inputs")
-    if not Path(pred_file).exists():
-        logger.error(
-            "Predictions file not found: %s\n"
-            "Probable cause: incorrect path or model has not yet generated predictions\n"
-            "Check: o argumento predictions_csv e que o modelo foi ajustado\n"
-            "Previous skill: species-distribution-modelling",
-            pred_file
-        )
-        sys.exit(1)
-
+    log_step(1, "Load predictions")
+    y, p = load_predictions(pred_file, logger)
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    log_step(2, "Load predictions data")
-    try:
-        dat = pd.read_csv(pred_file)
-    except Exception as e:
-        logger.error(
-            "Unexpected error in load data: %s\n"
-            "Probable cause: CSV malformado ou insufficient permissions\n"
-            "Check: encoding e estrutura do arquivo de predicoes\n"
-            "Previous skill: species-distribution-modelling",
-            e
-        )
-        raise
+    log_step(2, "Compute metrics")
+    log_decision("threshold_method", "MaxTSS", "maximises sensitivity + specificity")
+    metrics = evaluate(y, p, logger)
+    metrics.to_csv(output_dir / "performance_metrics.csv", index=False)
 
-    if "observed" not in dat.columns or "predicted" not in dat.columns:
-        logger.error(
-            "Required columns missing. Expected: 'observed', 'predicted'. Found: %s\n"
-            "Probable cause: CSV header nao padronizado\n"
-            "Check: que o arquivo tem colunas 'observed' (0/1) e 'predicted' (probabilidade)\n"
-            "Previous skill: species-distribution-modelling",
-            list(dat.columns)
-        )
-        sys.exit(1)
-
-    y_true = dat["observed"].values
-    y_pred = dat["predicted"].values
-
-    logger.info("Loaded %d predictions. Prevalence: %.3f", len(dat), y_true.mean())
-
-    n_pos = (y_true == 1).sum()
-    n_neg = (y_true == 0).sum()
-    log_decision("evaluation_metrics", "AUC + MaxTSS + calibration plot", "standard triad for binary SDM evaluation")
-    logger.info("Presences: %d | Absences: %d", n_pos, n_neg)
-
-    if n_pos < 10:
-        logger.warning(
-            "Only %d presence records. AUC and TSS estimates will be highly uncertain.", n_pos
-        )
-    if n_neg < 10:
-        logger.warning(
-            "Only %d absence/background records. Consider increasing background sample size.", n_neg
-        )
-    if np.any((y_pred < 0) | (y_pred > 1)):
-        logger.warning("Some predicted values are outside [0, 1]. Check that predictions are probabilities.")
-
-    log_step(3, "Compute AUC-ROC")
-    try:
-        auc = roc_auc_score(y_true, y_pred)
-        logger.info("AUC-ROC:  %.4f", auc)
-        if auc < 0.7:
-            logger.warning(
-                "AUC = %.4f is below 0.70. Model discrimination is poor. "
-                "Consider revisiting predictors or sampling design.", auc
-            )
-    except Exception as e:
-        logger.error(
-            "Unexpected error in AUC-ROC: %s\n"
-            "Probable cause: apenas uma classe em 'observed' ou valores NA\n"
-            "Check: que 'observed' contem tanto 0 quanto 1 e 'predicted' nao tem NA\n"
-            "Previous skill: species-distribution-modelling",
-            e
-        )
-        raise
-
-    log_step(4, "Compute MaxTSS and optimal threshold")
-    log_decision("threshold_method", "MaxTSS", "maximises sensitivity + specificity; robust for SDMs")
-    try:
-        tss, thresh = compute_tss(y_true, y_pred)
-        logger.info("Max TSS:  %.4f  (threshold = %.2f)", tss, thresh)
-        if tss < 0.4:
-            logger.warning(
-                "MaxTSS = %.4f is low. Model may have poor predictive performance.", tss
-            )
-    except Exception as e:
-        logger.error(
-            "Unexpected error in TSS computation: %s\n"
-            "Probable cause: valores NA ou classe unica em 'observed'\n"
-            "Check: que 'observed' contem tanto 0 quanto 1\n"
-            "Previous skill: species-distribution-modelling",
-            e
-        )
-        raise
-
-    log_step(5, "Save performance metrics")
-    try:
-        metrics = pd.DataFrame({"metric": ["AUC-ROC", "MaxTSS", "Threshold_MaxTSS"],
-                                "value":  [round(auc, 4), round(tss, 4), thresh]})
-        metrics.to_csv(output_dir / "performance_metrics.csv", index=False)
-        logger.info("Performance metrics saved.")
-    except Exception as e:
-        logger.error(
-            "Unexpected error in save metrics: %s\n"
-            "Probable cause: directory sem permissao de escrita\n"
-            "Check: output_dir e permissoes do sistema de arquivos\n"
-            "Previous skill: model-validation-and-uncertainty (metrics computation)",
-            e
-        )
-        raise
-
-    log_step(6, "Generate diagnostic plots")
-    try:
-        calibration_plot(y_true, y_pred, output_dir / "calibration_plot.png")
-        logger.info("Calibration plot saved.")
-        roc_plot(y_true, y_pred, auc, output_dir / "roc_curve.png")
-        logger.info("ROC curve saved.")
-    except Exception as e:
-        logger.error(
-            "Unexpected error in diagnostic plots: %s\n"
-            "Probable cause: insufficient data per bin or matplotlib backend unavailable\n"
-            "Check: distribuicao dos valores preditos e configuracao do matplotlib\n"
-            "Previous skill: model-validation-and-uncertainty (metrics computation)",
-            e
-        )
-        raise
-
+    log_step(3, "Generate diagnostic plots")
+    calibration_plot(y, p, output_dir / "calibration_plot.png")
+    roc_plot(y, p, float(metrics["value"][0]), output_dir / "roc_curve.png")
     logger.info("Outputs written to: %s", output_dir)
 
+
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as e:
+        logger.error("Validation failed: %s\nCheck: the predictions table and write permission in the output folder.", e)
+        sys.exit(1)

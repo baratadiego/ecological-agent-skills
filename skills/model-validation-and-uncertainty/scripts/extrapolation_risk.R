@@ -9,7 +9,7 @@
 #   output_dir                  : Directory for outputs (created if absent)
 #
 # Outputs:
-#   mop_layer.tif              — MOP raster (0 = strict extrapolation, 1 = fully within range)
+#   mop_layer.tif              — MOP raster (0 = strict extrapolation, 1 = closest to the calibration conditions)
 #   mess_layer.tif             — MESS raster (negative = novel environment)
 #   extrapolation_summary.csv  — Summary statistics (% area per threshold)
 #   extrapolation_plots.png    — Side-by-side MOP and MESS maps
@@ -25,8 +25,6 @@ log_decision <- function(v, val, why) log_info("DECISION | %s = %s | %s", v, val
 dir.create("logs", recursive=TRUE, showWarnings=FALSE)
 
 suppressPackageStartupMessages(library(terra))
-suppressPackageStartupMessages(library(dismo))
-suppressPackageStartupMessages(library(ggplot2))
 
 # ── 1. Parse arguments ──────────────────────────────────────────────────────
 log_step(1, "Parse arguments and validate inputs")
@@ -106,21 +104,6 @@ tryCatch({
     log_warn("Only %d non-NA calibration pixels. MOP estimates may be unstable.", nrow(cal_vals))
   }
 
-  # Scale calibration values for MOP distance computation
-  cal_center <- colMeans(cal_vals, na.rm = TRUE)
-  cal_sd     <- apply(cal_vals, 2, sd, na.rm = TRUE)
-
-  zero_sd_vars <- names(cal_sd)[cal_sd == 0]
-  if (length(zero_sd_vars) > 0) {
-    log_warn("Variables with zero variance (will be set to sd=1): %s", paste(zero_sd_vars, collapse = ", "))
-  }
-
-  # Replace zero sd with 1 to avoid division by zero
-  cal_sd[cal_sd == 0] <- 1
-
-  cal_scaled <- scale(cal_vals, center = cal_center, scale = cal_sd)
-  n_cal      <- nrow(cal_scaled)
-  log_decision("mop_scaling", "z-score using calibration mean/sd", "ensures all variables contribute equally to Euclidean distance")
 }, error = function(e) {
   log_error(
     "Failed in extract calibration values: %s\nProbable cause: training raster with all NA pixels\nCheck: training raster mask and extent\nPrevious skill: species-distribution-modelling",
@@ -133,49 +116,49 @@ tryCatch({
 # Reference: Owens et al. 2013. Ecol. Model. 263:10-18.
 # DOI: 10.1016/j.ecolmodel.2013.04.011
 #
-# For each projection pixel, MOP = proportion of calibration points that are
-# "closer" (in standardised Euclidean space) than the projection pixel.
-# MOP = 0 means the pixel is beyond ALL calibration points — strict extrapolation.
+# For each projection cell: mean distance (standardised Euclidean) to the nearest 10% of the calibration
+# cells, as 1 - distance / largest distance. Cells with a predictor outside the calibration range are
+# strict extrapolation: MOP = 0. In-range cells stay above 0. Because of the division by the largest
+# distance, values above 0 rank cells within one projection; they do not compare different projections.
+
+# MESS (Elith et al. 2010), same as in the SDM scripts: below 0 = a predictor is outside the range
+mess_values <- function(newdata, reference) {
+  sim <- vapply(names(reference), function(v) {
+    p <- newdata[[v]]; ref <- sort(reference[[v]]); lo <- ref[1]; hi <- ref[length(ref)]
+    f <- 100 * findInterval(p, ref, left.open = TRUE) / length(ref)
+    span <- max(hi - lo, .Machine$double.eps)
+    ifelse(f == 0, 100 * (p - lo) / span,
+           ifelse(f <= 50, 2 * f, ifelse(f < 100, 2 * (100 - f), 100 * (hi - p) / span)))
+  }, numeric(nrow(newdata)))
+  do.call(pmin, as.data.frame(matrix(sim, nrow = nrow(newdata))))
+}
+
+mop_values <- function(newdata, reference, near = 0.1, max_reference = 2000, chunk = 2000) {
+  X <- as.matrix(newdata); ref <- as.matrix(reference)
+  outside <- rowSums(sweep(X, 2, apply(ref, 2, min), "<") | sweep(X, 2, apply(ref, 2, max), ">")) > 0
+  centre <- colMeans(ref); sdev <- apply(ref, 2, sd); sdev[sdev == 0] <- 1
+  if (nrow(ref) > max_reference) {     # the range above uses every cell; the distances, a sample
+    set.seed(42)
+    ref <- ref[sample(nrow(ref), max_reference), , drop = FALSE]
+  }
+  X <- t((t(X) - centre) / sdev); ref <- t((t(ref) - centre) / sdev)
+  k <- max(1, ceiling(near * nrow(ref))); ref2 <- rowSums(ref^2)
+  distance <- unlist(lapply(split(seq_len(nrow(X)), (seq_len(nrow(X)) - 1) %/% chunk), function(i) {
+    x <- X[i, , drop = FALSE]
+    d2 <- pmax(outer(rowSums(x^2), ref2, "+") - 2 * x %*% t(ref), 0)
+    apply(d2, 1, function(d) mean(sqrt(sort(d, partial = k)[1:k])))
+  }), use.names = FALSE)
+  ifelse(outside, 0, pmax(1 - distance / max(distance, .Machine$double.eps), 1e-6))
+}
 
 log_step(4, "Compute MOP layer (Owens et al. 2013)")
-log_decision("mop_percentile", "10th percentile of pixel-to-calibration distances", "standard implementation following Owens et al. 2013")
+log_decision("mop_reference", "nearest 10% of up to 2000 calibration cells", "Owens et al. 2013; sample with a fixed seed")
 tryCatch({
-  log_info("Computing MOP layer (this may take a few minutes)...")
-
-  # Compute pairwise distances among calibration points (reference distribution)
-  cal_pairwise_dist <- as.matrix(dist(cal_scaled))
-  cal_ref_dist <- apply(cal_pairwise_dist, 1, function(x) quantile(x[x > 0], 0.1, na.rm = TRUE))
-
-  # Apply MOP computation pixel by pixel using terra::app
-  proj_vals <- as.data.frame(proj_stack, na.rm = FALSE, xy = TRUE)
-  xy_cols   <- c("x", "y")
-  env_cols  <- setdiff(names(proj_vals), xy_cols)
-
-  mop_compute <- function(px_env) {
-    if (any(is.na(px_env))) return(NA_real_)
-
-    # Scale projection pixel using calibration parameters
-    px_scaled <- (as.numeric(px_env) - cal_center) / cal_sd
-
-    # Euclidean distance from this pixel to every calibration point
-    d_px_to_cal <- sqrt(rowSums(sweep(cal_scaled, 2, px_scaled, "-")^2))
-
-    # MOP (Owens et al. 2013): proportion of calibration points whose
-    # nearest-neighbour distance (10th percentile of pairwise distances)
-    # is greater than the pixel-to-calibration distance at the same percentile
-    px_ref_dist <- quantile(d_px_to_cal, 0.1)
-    sum(cal_ref_dist >= px_ref_dist) / n_cal
-  }
-
-  mop_vals <- apply(proj_vals[, env_cols], 1, mop_compute)
-
-  # Reconstruct as SpatRaster
-  mop_rast        <- rast(proj_stack[[1]])
-  values(mop_rast) <- NA
-  # Map back to all pixels (including those with NA that were skipped)
-  full_vals                                <- rep(NA_real_, ncell(mop_rast))
-  non_na_idx                               <- which(!is.na(values(proj_stack[[1]])))
-  full_vals[non_na_idx[seq_along(mop_vals)]] <- mop_vals
+  proj_vals <- as.data.frame(values(proj_stack))
+  valid     <- which(stats::complete.cases(proj_vals))
+  full_vals <- rep(NA_real_, ncell(proj_stack))
+  full_vals[valid] <- mop_values(proj_vals[valid, , drop = FALSE], cal_vals)
+  mop_rast <- rast(proj_stack[[1]])
   values(mop_rast) <- full_vals
   names(mop_rast)  <- "MOP"
 
@@ -201,10 +184,9 @@ log_step(5, "Compute MESS layer (Elith et al. 2010)")
 tryCatch({
   log_info("Computing MESS layer...")
 
-  # terra::mess computes MESS natively (no raster package needed, terra >= 1.6)
-  train_df <- cal_vals  # reference points
-
-  mess_rast <- terra::mess(proj_stack, train_df)
+  full_vals[valid] <- mess_values(proj_vals[valid, , drop = FALSE], cal_vals)
+  mess_rast <- rast(proj_stack[[1]])
+  values(mess_rast) <- full_vals
   names(mess_rast) <- "MESS"
 
   # Save MESS raster
@@ -213,7 +195,7 @@ tryCatch({
   log_info("Saved: %s", mess_path)
 }, error = function(e) {
   log_error(
-    "Failed in MESS computation: %s\nProbable cause: incompatibility between terra/raster packages or raster without CRS\nCheck: terra and dismo versions, and that rasters have CRS defined\nPrevious skill: model-validation-and-uncertainty (calibration extraction)",
+    "Failed in MESS computation: %s\nProbable cause: unexpected values in the rasters\nCheck: the projection stack\nPrevious skill: model-validation-and-uncertainty (calibration extraction)",
     conditionMessage(e)
   )
   stop(e)
@@ -239,8 +221,8 @@ tryCatch({
     value  = c(pct_mop_zero, pct_mop_025, pct_mop_050, pct_mess_neg),
     interpretation = c(
       "Strict extrapolation (MOP = 0)",
-      "High novelty (MOP < 0.25)",
-      "Moderate-high novelty (MOP < 0.50)",
+      "Farthest from the calibration conditions, within this projection (MOP < 0.25)",
+      "Far from the calibration conditions, within this projection (MOP < 0.50)",
       "Novel environment in MESS (MESS < 0)"
     )
   )
@@ -257,16 +239,9 @@ tryCatch({
 })
 
 # ── 8. Automatic warning if extrapolation is severe ──────────────────────────
-if (pct_mop_025 > 30) {
-  log_warn(
-    "EXTRAPOLATION WARNING: %.1f%% of the projection area has MOP < 0.25 (high novelty relative to calibration). Predictions in these areas should be treated with extreme caution. Recommendation: mask MOP < 0.25 pixels in publication figures and add explicit caveats in the methods section.",
-    pct_mop_025
-  )
-}
-
 if (pct_mop_zero > 10) {
   log_warn(
-    "STRICT EXTRAPOLATION WARNING: %.1f%% of the projection area has MOP = 0 (model extrapolates beyond all calibration data). These pixels MUST be masked in publication figures.",
+    "STRICT EXTRAPOLATION WARNING: %.1f%% of the projection area has MOP = 0 (at least one predictor is outside the calibration range). These pixels MUST be masked in publication figures.",
     pct_mop_zero
   )
 }
@@ -306,7 +281,7 @@ tryCatch({
 # ── 10. Final summary ─────────────────────────────────────────────────────────
 log_info("========== EXTRAPOLATION SUMMARY ==========")
 log_info("%% area MOP = 0    (strict extrapolation): %.2f%%", pct_mop_zero)
-log_info("%% area MOP < 0.25 (high novelty)        : %.2f%%", pct_mop_025)
-log_info("%% area MOP < 0.50 (moderate novelty)    : %.2f%%", pct_mop_050)
+log_info("%% area MOP < 0.25 (far, relative)       : %.2f%%", pct_mop_025)
+log_info("%% area MOP < 0.50 (far, relative)       : %.2f%%", pct_mop_050)
 log_info("%% area MESS < 0   (novel environment)   : %.2f%%", pct_mess_neg)
 log_info("===========================================")

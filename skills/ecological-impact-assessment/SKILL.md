@@ -2,12 +2,10 @@
 name: ecological-impact-assessment
 description: "Quantifies ecological impacts using BACI designs, landscape fragmentation metrics, and pressure indices. Use this skill when the user mentions BACI analysis, before-after-control-impact, impact assessment, disturbance effects, land use change impacts, fragmentation metrics, landscape metrics, pressure or threat indices, intervention effectiveness, management outcome evaluation, or control-impact comparisons."
 skill_version: 1.0.0
-maturity: experimental
+maturity: core
 ---
 
 # Skill: ecological-impact-assessment
-
-> **Maturity: experimental.** Example results are unverified and the scripts are not checked against known answers. Check each result against an independent source before using it.
 
 **Domain:** BACI · Before/After · Fragmentation · Pressure · Impact synthesis  
 **Phase:** 2 — Modeling  
@@ -46,7 +44,8 @@ Guides the agent through the design and analysis of ecological impact assessment
 | Output | Description |
 |--------|-------------|
 | `baci_results.csv` | BACI interaction term with CI and p-value |
-| `fragmentation_metrics.csv` | Patch area, perimeter, connectivity indices |
+| `parallel_trends.csv` | Difference between the trends before the impact, when the data have a `year` column |
+| `fragmentation_metrics.csv` | Habitat area, patch sizes, largest patch index, effective mesh size, edge density |
 | `pressure_index.tif` | Composite pressure map |
 | `impact_synthesis.md` | Narrative summary of impact magnitude |
 | `impact_plots/` | Before/after and control/impact comparison plots |
@@ -70,8 +69,8 @@ The BACI estimator is only valid if Control and Impact groups had parallel traje
 
 **How to test:**
 - Subset data to **pre-disturbance period only**
-- Fit: `indicator ~ time * treatment + (1|site)` using only Before data
-- If the `time:treatment` interaction is **NOT significant** (p > 0.05): parallel trends assumption is supported — proceed
+- `baci_analysis` does it when the data have a numeric `year` column: `indicator ~ year * treatment`, with the sites as replicates, using only Before data
+- If the `time:treatment` interaction is **NOT significant** (p > 0.05): no difference was detected — proceed, and report the CI. With few sites or years this is weak evidence of parallel trends
 - If the `time:treatment` interaction **IS significant** (p ≤ 0.05): baseline trends differed
 
 **If assumption is violated:**
@@ -80,17 +79,20 @@ The BACI estimator is only valid if Control and Impact groups had parallel traje
 - Discuss whether the baseline difference confounds the impact estimate
 - Consider DiD (difference-in-differences) with covariate adjustment, or report as "observed difference" rather than causal impact
 
-**Document in `decision_log.md`:** the test result (F, df, p-value) and the action taken.
+**Document in `decision_log.md`:** the test result (estimate, 95% CI, df, p-value) and the action taken.
 
 ### 3. Statistical Analysis
-- Linear model: `indicator ~ period * treatment + (1|site)`
+- Mixed model: `indicator ~ period * treatment + (1|site) + (1|site:period)`. Without the last term, repeated surveys
+  count as replicates: with no impact at all, such a model reported one in 13 to 19% of simulated studies instead of 5%
+- The sites are the replicates. With one impact site the script gives the estimate without a p-value
 - The interaction term (`period:treatment`) is the BACI effect
 - Report coefficient, 95% CI, and p-value for the interaction
-- Effect size: Cohen's d or partial η²
+- Effect size: for counts, the ratio of change (`ratio`, with its CI); otherwise the estimate in units of the indicator
+- If the effect is not significant, discuss the CI. Do not compute power from the observed effect
 
 ### 4. Landscape Fragmentation (if applicable)
-- Compute patch-level metrics: area, perimeter/area ratio, shape index
-- Compute landscape-level metrics: largest patch index, edge density, COHESION, MESH
+- `fragmentation_analysis.py` gives area, patch sizes, largest patch index, effective mesh size and edge density
+- For shape or cohesion metrics use `landscapemetrics` (R) or `pylandstats` (Python)
 - Compare pre/post land cover using transition matrix
 - Report habitat loss and fragmentation separately
 
@@ -116,9 +118,9 @@ are written by the agent, not by a script.
 
 | Command | What it does | Writes in `<output_dir>` |
 |---|---|---|
-| `Rscript scripts/baci_analysis.R <data_csv> <response_var> <output_dir>`<br>`python scripts/baci_analysis.py <data_csv> <response_var> <output_dir>` | BACI mixed model | `baci_results.csv`, `baci_plot.png` |
+| `Rscript scripts/baci_analysis.R <data_csv> <response_var> <output_dir>`<br>`python scripts/baci_analysis.py <data_csv> <response_var> <output_dir>` | BACI model with the sites as replicates, and the test of the trends before the impact. Columns: `site`, `period` (before/after), `treatment` (control/impact), optional `year`. The R version is a mixed model, the Python version a GEE; expect close, not equal, values | `baci_results.csv`, `parallel_trends.csv`, `baci_plot.png` |
 | `python scripts/fragmentation_analysis.py <landcover_tif> <habitat_class> <output_dir>` | Patch and edge metrics of one land-cover class | `fragmentation_metrics.csv` |
-| `Rscript scripts/power_analysis_baci.R <output_dir> [effect_size] [n_sites] [n_surveys] [alpha] [variance_estimate]`<br>`python scripts/power_analysis_baci.py <output_dir> [effect_size] [n_sites] [n_surveys] [alpha] [variance_estimate]` | Power and minimum sample size for a BACI design | `power_curves.png`, `power_summary.csv`, `minimum_n_recommendation.md` |
+| `Rscript scripts/power_analysis_baci.R <output_dir> [effect_size] [n_sites] [n_surveys] [alpha] [variance_estimate] [change_variance]`<br>`python scripts/power_analysis_baci.py <output_dir> [effect_size] [n_sites] [n_surveys] [alpha] [variance_estimate] [change_variance]` | Power and minimum number of sites per group. `variance_estimate`: between surveys of a site. `change_variance`: between sites, of the true change; 0 (default) is optimistic | `power_curves.png`, `power_summary.csv`, `minimum_n_recommendation.md` |
 
 ---
 

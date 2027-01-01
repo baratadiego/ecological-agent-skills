@@ -8,7 +8,18 @@ Format: [version] — date — description
 Follow-ups on the v3.2.1 post-release analysis plan. No skill API changes;
 **some scripts now give different numbers**: the SDM scripts (R and Python), `occupancy_analysis.R`,
 patch importance (dIIC/dPC) in `landscape-connectivity`, `glm_pipeline.py`, and thinning in
-`clean_occurrences`.
+`clean_occurrences`, and every script of `ecological-impact-assessment` and `model-validation-and-uncertainty`.
+
+### Changed — Impact assessment and validation are now core
+Both skills were checked against known answers. Results from older versions of these scripts should be computed again.
+- **`power_analysis_baci.{R,py}`** — **Gave far too much power**: 0.60 for 10 sites per group, 4 surveys and an effect of 0.5, where simulated experiments give 0.18; its "16 sites for 80%" gives 0.28, and 64 are needed. The effect is a difference of differences, and surveys of one site are not replicates. New optional argument `change_variance`.
+- **`baci_analysis.{R,py}`** — Counted repeated surveys as replicates: with no impact, 13% (R) and 19% (Python) of simulated studies were "significant". Now about 2%. New: confidence intervals, `ratio` for counts, `parallel_trends.csv`, no p-value with a single impact site. Unknown levels stop the script (R dropped those rows). R uses a Gaussian family for values that are not counts.
+- **`fragmentation_analysis.py`** — Areas were 0 ha for rasters in degrees, and cells without data counted as landscape. New: total edge and edge density.
+- **`validate_sdm.{R,py}`** — A model that predicts the same value everywhere could get AUC 1. Ties now count half.
+- **`validate_sdm.{R,py}`, `validate_model.py`** — The maximum TSS is searched over the predicted values, not in steps of 0.01 (it was 0 for a perfect model on a small scale). New: Boyce index, calibration slope and intercept. Observed values other than 0 and 1 stop the script.
+- **`extrapolation_risk.R`** — Always stopped: it called a function that does not exist.
+- **`extrapolation_risk.{R,py}`** — MOP now follows Owens et al. (2013) and MESS Elith et al. (2010). The old MOP missed a third of the strict extrapolation in a test. Warnings use only the strict share, because MOP above 0 is relative to one projection.
+- **Release process** — Now in `CONTRIBUTING.md`; the checklist file it pointed to is not in the repository.
 
 ### Added — Infrastructure
 - **`tests/verify_env.sh`** + **`tests/verify_env.py`** + **`tests/verify_env.R`** — Functional geospatial smoke test covering imports, GDAL/GEOS/PROJ bindings, vector reprojection + GPKG round-trip, and rasterio/terra reproject against the `bio1.tif` fixture. Exit code 1 on any functional failure.
@@ -33,11 +44,11 @@ patch importance (dIIC/dPC) in `landscape-connectivity`, `glm_pipeline.py`, and 
 - **Two examples with real data** — `examples/sdm/bradypus_real` and `examples/occupancy/frogs_real`. `make examples` (also in CI) runs them from scratch, compares the results with `expected.csv` and runs the exported package. The 14 older examples keep their notice.
 
 ### Added — A test of whether the skills help
-- **`benchmark/simulated/`** — An agent solves two analyses with known answers, with and without the skills, and code gives the score. In a first run of two plain tasks the skills did not improve the score: it was perfect without them too. Three harder tasks were added after that and have no result yet. The workflow `benchmark.yml` runs it on GitHub, only when started by hand.
+- **`benchmark/simulated/`** — An agent solves two analyses with known answers, with and without the skills, and code gives the score. Five tasks were run once each with Claude Opus. The skills did not improve the score, which was perfect without them too, and cost 1.2 to 2.7 times more. The workflow `benchmark.yml` runs it on GitHub, only when started by hand.
 
 ### Added — Agents find and use the scripts
 - **All 17 `SKILL.md`** — New `## Scripts` section with the exact command, purpose and output files of every script. CI fails if a script is not cited, if a cited one does not exist, or if a command differs from the script's `Usage:` line. Several R headers held two `Usage:` lines that contradicted each other; the wrong ones are gone.
-- **`maturity: core | experimental`** — In `SKILL.md`, `SKILL_INDEX.json` and `CATALOG.md`. Core: `ecological-data-foundation`, `species-distribution-modeling`, `occupancy-and-detection`. The other 14 carry a notice at the top.
+- **`maturity: core | experimental`** — In `SKILL.md`, `SKILL_INDEX.json` and `CATALOG.md`. Core: `ecological-data-foundation`, `species-distribution-modeling`, `occupancy-and-detection`, `ecological-impact-assessment`, `model-validation-and-uncertainty`. The other 12 carry a notice at the top.
 - **`run-sdm-study`, `run-occupancy-analysis`** — The command of each step and the file that links it to the next. New tests run the SDM chain from raw records to validation, in R and in Python.
 - **`bin/install.mjs`** — `--claude` now installs each skill at `.claude/skills/<skill>/`, where Claude Code looks for it, and the shared files in `.claude/ecological-agent-skills/`. It keeps foreign skills of the same name, installs the files of its own package instead of cloning the default branch, and reports the right version (it printed 3.1.0).
 

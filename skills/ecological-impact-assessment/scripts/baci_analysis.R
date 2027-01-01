@@ -3,7 +3,12 @@
 
 # Usage: Rscript baci_analysis.R <data_csv> <response_var> <output_dir>
 # BACI mixed-effects model for ecological impact assessment
-# Requires: glmmTMB, emmeans, ggplot2, dplyr
+#   data_csv: columns site, period (before/after), treatment (control/impact) and the response.
+#             Optional column year (number): random effect of year (5 or more years) and test of parallel trends.
+# Writes: baci_results.csv, parallel_trends.csv (only with year), baci_plot.png
+# Surveys of one site in one period are repeated measures, not replicates: the model has random effects of
+# site and of site within period, and the tests have (sites - 2) degrees of freedom.
+# Requires: glmmTMB, ggplot2, dplyr
 
 # ── Inline logger ─────────────────────────────────────────────────────────────
 SKILL_NAME <- "ecological-impact-assessment"
@@ -17,7 +22,6 @@ dir.create("logs", recursive=TRUE, showWarnings=FALSE)
 
 suppressPackageStartupMessages({
   library(glmmTMB)
-  library(emmeans)
   library(ggplot2)
   library(dplyr)
 })
@@ -61,84 +65,117 @@ if (length(missing_cols) > 0) {
   stop("Missing columns: ", paste(missing_cols, collapse = ", "))
 }
 
+# Anything that cannot be understood stops the script instead of becoming NA
+for (column in c("period", "treatment")) {
+  levels_ok <- if (column == "period") c("before", "after") else c("control", "impact")
+  values <- tolower(trimws(as.character(dat[[column]])))
+  unknown <- setdiff(values, levels_ok)
+  if (length(unknown) > 0) {
+    log_error("Unknown values in '%s': %s. Use %s.\nPrevious skill: ecological-sampling-design.",
+              column, paste(unknown, collapse = ", "), paste(levels_ok, collapse = " or "))
+    stop("Unknown values in ", column)
+  }
+  dat[[column]] <- factor(values, levels = levels_ok)
+}
+if (!is.numeric(dat[[response_var]])) stop("Column '", response_var, "' is not numeric.")
 n_na <- sum(is.na(dat[[response_var]]))
 if (n_na > 0) {
-  log_warn("Column '%s' contains %d NA values — may be excluded by the model function.", response_var, n_na)
+  log_warn("%d rows without '%s' were left out.", n_na, response_var)
+  dat <- dat[!is.na(dat[[response_var]]), ]
 }
+dat$site <- factor(dat$site)
+site_treatment <- unique(dat[c("site", "treatment")])
+twice <- unique(as.character(site_treatment$site[duplicated(site_treatment$site)]))
+if (length(twice) > 0) stop("Sites in both treatments: ", paste(twice, collapse = ", "), ". Give each site its own name.")
+if (any(table(dat$period, dat$treatment) == 0)) stop("A BACI needs data before and after, in control and impact sites.")
+n_sites <- table(site_treatment$treatment)
+log_info("Sites: %d control, %d impact | Rows: %d", n_sites[["control"]], n_sites[["impact"]], nrow(dat))
 
-dat$period    <- factor(dat$period,    levels = c("before", "after"))
-dat$treatment <- factor(dat$treatment, levels = c("control", "impact"))
-
-n_sites  <- n_distinct(dat$site)
-n_before <- sum(dat$period == "before")
-n_after  <- sum(dat$period == "after")
-log_info("Sites: %d | Before: %d | After: %d", n_sites, n_before, n_after)
-log_decision("response_var", response_var, "response variable provided by user or default 'abundance'")
-log_decision("family", "nbinom2", "negative binomial distribution appropriate for overdispersed abundance counts")
-
-if (n_sites < 3) {
-  log_warn("Only %d site(s) detected — random effects may not be estimable.", n_sites)
-}
+y <- dat[[response_var]]
+is_count <- all(y >= 0 & y == round(y))
+log_decision("family", if (is_count) "nbinom2 or poisson, log link" else "gaussian",
+             if (is_count) "counts; the family with the lower AIC" else "values that are not counts")
+has_year <- "year" %in% names(dat) && is.numeric(dat$year)
 
 # ── Fit BACI model ────────────────────────────────────────────────────────────
-log_step(2, "Ajustar modelo misto BACI (glmmTMB, nbinom2)")
-formula_str <- paste(response_var, "~ period * treatment + (1|site)")
-log_info("Formula: %s", formula_str)
+log_step(2, "Fit the BACI mixed model (glmmTMB)")
 
-m <- tryCatch({
-  glmmTMB(as.formula(formula_str), data = dat, family = nbinom2())
-}, error = function(e) {
-  log_error(
-    "Failed to fit glmmTMB model: %s\nProbable cause: insufficient data, mis-coded columns, or model singularity.\nCheck: number of levels per site/period and presence of excessive zeros.\nPrevious skill: ecological-sampling-design.",
-    conditionMessage(e)
-  )
-  stop(e)
-})
+# The richest random structure that can be estimated; among families, the lowest AIC
+fit_model <- function(data, fixed, random) {
+  families <- if (is_count) list(nbinom2 = nbinom2(), poisson = poisson()) else list(gaussian = gaussian())
+  for (r in random) {
+    f <- as.formula(paste(response_var, "~", fixed, "+", r))
+    fits <- lapply(families, function(fam) tryCatch(
+      suppressWarnings(glmmTMB(f, data = data, family = fam)), error = function(e) NULL))
+    good <- Filter(function(m) !is.null(m) && isTRUE(m$sdr$pdHess) && all(is.finite(vcov(m)$cond)), fits)
+    if (length(good) > 0) {
+      best <- good[[which.min(sapply(good, AIC))]]
+      log_info("Model: %s | %s", paste(deparse(f), collapse = " "), family(best)$family)
+      return(best)
+    }
+    log_warn("Could not estimate: %s", r)
+  }
+  log_error("No model could be fitted.\nCheck: number of sites and of surveys per site and period, and excess of zeros.\nPrevious skill: ecological-sampling-design.")
+  stop("No BACI model could be fitted.")
+}
 
-log_info("Model fitted successfully.")
+interaction_row <- function(m, term) {
+  tab <- coef(summary(m))$cond
+  r <- tab[grep(":", rownames(tab), fixed = TRUE), , drop = FALSE]
+  est <- r[1, "Estimate"]; se <- r[1, "Std. Error"]; df <- sum(n_sites) - 2
+  if (min(n_sites) < 2) {
+    log_warn("Only one site in a treatment: the effect cannot be told from a difference between two sites. No standard error or p-value is given.")
+    se <- NA_real_
+  }
+  half <- if (df > 0) qt(0.975, df) * se else NA_real_
+  ratio <- if (is_count) exp(c(est, est - half, est + half)) else rep(NA_real_, 3)
+  data.frame(term = term, estimate = est, std_error = se, statistic = est / se, df = df,
+             p_value = if (df > 0) 2 * pt(-abs(est / se), df) else NA_real_,
+             ci_low = est - half, ci_high = est + half, ratio = ratio[1], ratio_low = ratio[2], ratio_high = ratio[3],
+             family = family(m)$family, n_sites_control = n_sites[["control"]], n_sites_impact = n_sites[["impact"]])
+}
+
+repeated <- any(table(dat$site, dat$period) > 1)
+random <- c(if (repeated) "(1|site) + (1|site:period)", "(1|site)")
+if (has_year && length(unique(dat$year)) >= 5) {
+  dat$year_f <- factor(dat$year)
+  random <- c(paste(random[1], "+ (1|year_f)"), random)
+}
+m <- fit_model(dat, "period * treatment", random)
 print(summary(m))
 
 # ── Extract BACI interaction ───────────────────────────────────────────────────
-log_step(3, "Extract BACI interaction and compute effect on original scale")
-coef_table <- tryCatch({
-  as.data.frame(coef(summary(m))$cond)
-}, error = function(e) {
-  log_error(
-    "Failed to extrair coeficientes do modelo: %s\nProbable cause: modelo nao convergiu ou estrutura inesperada.\nCheck: inspecione summary(m) manualmente.\nPrevious skill: [none].",
-    conditionMessage(e)
-  )
-  stop(e)
-})
+log_step(3, "Extract the BACI interaction and test the trends before the impact")
+baci <- interaction_row(m, "period:treatment (BACI interaction)")
+write.csv(baci, file.path(output_dir, "baci_results.csv"), row.names = FALSE)
+log_info("BACI interaction: %.4f (95%% CI %.4f to %.4f), p = %.4g", baci$estimate, baci$ci_low, baci$ci_high, baci$p_value)
+if (is_count) log_info("Change in impact sites relative to control: x %.3f (%.3f to %.3f)", baci$ratio, baci$ratio_low, baci$ratio_high)
 
-baci_row <- grep("period.*treatment|treatment.*period", rownames(coef_table))
-
-if (length(baci_row) > 0) {
-  baci_est <- coef_table[baci_row, ]
-  log_info("=== Interacao BACI ===")
-  print(baci_est)
-  effect_multiplicative <- round(exp(baci_est[, "Estimate"]), 3)
-  log_info("Efeito na escala original (multiplicativo): %s", paste(effect_multiplicative, collapse = ", "))
-  tryCatch({
-    write.csv(baci_est, file.path(output_dir, "baci_results.csv"))
-    log_info("baci_results.csv saved in: %s", output_dir)
-  }, error = function(e) {
-    log_error(
-      "Failed to salvar baci_results.csv: %s\nProbable cause: permissao negada ou disco cheio.\nCheck: permissoes do output directory.\nPrevious skill: [none].",
-      conditionMessage(e)
-    )
-    stop(e)
-  })
+before <- dat[dat$period == "before", ]
+if (has_year && length(unique(stats::na.omit(before$year))) > 1) {
+  before <- before[!is.na(before$year), ]
+  before$year_c <- before$year - mean(before$year)
+  trend <- interaction_row(fit_model(before, "year_c * treatment", c("(1 + year_c|site)", "(1|site)")),
+                           "year:treatment before the impact")
+  write.csv(trend, file.path(output_dir, "parallel_trends.csv"), row.names = FALSE)
+  if (isTRUE(trend$p_value < 0.05)) {
+    log_warn("The trends already differed before the impact (p = %.3g). Do not read the BACI interaction as the effect of the impact.", trend$p_value)
+  } else {
+    log_info("No difference between the trends was detected (p = %.3g). With few sites or years this is weak evidence that they were parallel.", trend$p_value)
+  }
 } else {
-  log_warn("BACI interaction term (period:treatment) not found in coefficients table.")
+  log_warn("No numeric column 'year' with two or more years before the impact: parallel trends not tested.")
 }
 
 # ── Before/After plot ──────────────────────────────────────────────────────────
-log_step(4, "Gerar grafico BACI (controle vs impacto, antes vs depois)")
+log_step(4, "BACI plot (means of the sites)")
 tryCatch({
   p_baci <- dat |>
+    group_by(period, treatment, site) |>
+    summarise(y = mean(.data[[response_var]]), .groups = "drop") |>
     group_by(period, treatment) |>
-    summarise(mean_y = mean(.data[[response_var]], na.rm = TRUE),
-              se_y   = sd(.data[[response_var]], na.rm = TRUE) / sqrt(n()),
+    summarise(mean_y = mean(y),
+              se_y   = sd(y) / sqrt(n()),
               .groups = "drop") |>
     ggplot(aes(x = period, y = mean_y, colour = treatment, group = treatment)) +
     geom_line(linewidth = 1) +
@@ -151,10 +188,10 @@ tryCatch({
   log_info("baci_plot.png saved in: %s", output_dir)
 }, error = function(e) {
   log_error(
-    "Failed to generate ou salvar grafico BACI: %s\nProbable cause: insufficient data para sumarizacao ou directory sem permissao de escrita.\nCheck: presenca de pelo menos um registro por combinacao period/treatment.\nPrevious skill: [none].",
+    "Failed to save the BACI plot: %s\nCheck: write permission in the output directory.\nPrevious skill: [none].",
     conditionMessage(e)
   )
   stop(e)
 })
 
-log_info("Analise BACI completed. Outputs in: %s", output_dir)
+log_info("BACI analysis completed. Outputs in: %s", output_dir)
