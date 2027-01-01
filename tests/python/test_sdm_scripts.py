@@ -136,3 +136,13 @@ def test_shared_helpers_follow_their_definitions():
     f = sdm_common.spatial_blocks(x, y, pa, 5, 200)
     d = pd.DataFrame({"f": f, "b": (x // 200) * 10 + y // 200, "pa": pa})
     assert (d.groupby("b")["f"].nunique() == 1).all() and (d.groupby("f")["pa"].sum() > 0).all()
+
+
+def test_background_is_shared_when_presences_sit_in_one_corner():
+    """Blocks without presences used to go all to the same fold."""
+    rng = np.random.default_rng(1)
+    x, y = (np.r_[rng.uniform(0, 900, 100), rng.uniform(0, 3000, 1000)] for _ in range(2))
+    pa = np.r_[np.ones(100), np.zeros(1000)]
+    fold = sdm_common.spatial_blocks(x, y, pa, 5, 300)
+    n = pd.crosstab(fold, pa)
+    assert n[0].min() > 120 and n[0].max() < 280 and n[1].min() >= 10

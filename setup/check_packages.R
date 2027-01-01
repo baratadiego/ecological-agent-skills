@@ -35,12 +35,12 @@ SKILL_PACKAGES <- list(
   `biostatistics-workbench` = list(
     phase       = 1,
     display     = "Biostatistics Workbench",
-    packages    = c("dplyr", "glmmTMB", "DHARMa", "MuMIn", "emmeans")
+    packages    = c("MASS", "glmmTMB")
   ),
   `predictive-modeling-best-practices` = list(
     phase       = 1,
     display     = "Predictive Modeling Best Practices",
-    packages    = c("dplyr", "usdm")
+    packages    = character(0)
   ),
   `reproducible-ecology-pipeline` = list(
     phase       = 1,
@@ -82,7 +82,7 @@ SKILL_PACKAGES <- list(
   `community-ecology-ordination` = list(
     phase       = 3,
     display     = "Community Ecology Ordination",
-    packages    = c("dplyr", "ggplot2", "vegan")
+    packages    = c("ggplot2", "vegan")
   ),
   `ecosystem-services-assessment` = list(
     phase       = 3,
@@ -111,7 +111,7 @@ SKILL_PACKAGES <- list(
   `population-viability-analysis` = list(
     phase       = 4,
     display     = "Population Viability Analysis",
-    packages    = c("dplyr", "ggplot2", "tidyr", "popbio", "scales")
+    packages    = c("ggplot2")
   ),
   `spatial-prioritization` = list(
     phase       = 4,

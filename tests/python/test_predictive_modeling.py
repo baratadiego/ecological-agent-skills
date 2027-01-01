@@ -30,42 +30,27 @@ class TestSpatialBlocks:
             "pa": rng.integers(0, 2, n),
         })
 
+    def folds(self, df, size_km=111, k=5, response="pa"):
+        return mod.assign_spatial_blocks(df, "decimalLongitude", "decimalLatitude", size_km, k, response)
+
     def test_all_points_get_fold(self):
-        df = self.make_df()
-        np.random.seed(42)
-        df["cv_fold"] = mod.assign_spatial_blocks(
-            df, "decimalLongitude", "decimalLatitude", 1.0, 5)
-        assert df["cv_fold"].isna().sum() == 0
+        assert self.folds(self.make_df())[1].isna().sum() == 0
 
     def test_fold_values_in_range(self):
-        df = self.make_df()
-        np.random.seed(42)
-        df["cv_fold"] = mod.assign_spatial_blocks(
-            df, "decimalLongitude", "decimalLatitude", 1.0, 5)
-        assert df["cv_fold"].min() >= 1
-        assert df["cv_fold"].max() <= 5
+        fold = self.folds(self.make_df())[1]
+        assert fold.min() == 1 and fold.max() == 5
 
     def test_n_folds_correct(self):
-        df = self.make_df(500)
-        np.random.seed(42)
-        df["cv_fold"] = mod.assign_spatial_blocks(
-            df, "decimalLongitude", "decimalLatitude", 1.0, 5)
-        n_folds = df["cv_fold"].nunique()
-        assert n_folds == 5
+        assert self.folds(self.make_df(500))[1].nunique() == 5
 
-    def test_spatial_clustering_preserved(self):
-        """Points close together should tend to fall in the same fold."""
-        np.random.seed(42)
-        # Create two distant clusters
-        lons = np.concatenate([np.random.uniform(-60,-58,50), np.random.uniform(-47,-45,50)])
-        lats = np.concatenate([np.random.uniform(-15,-14,50), np.random.uniform(-6,-5,50)])
-        df   = pd.DataFrame({"decimalLongitude":lons,"decimalLatitude":lats})
-        df["cv_fold"] = mod.assign_spatial_blocks(df,"decimalLongitude","decimalLatitude", 2.0, 5)
-        cluster1 = df.iloc[:50]["cv_fold"]
-        cluster2 = df.iloc[50:]["cv_fold"]
-        # Within a cluster, variance of fold assignment should be low
-        assert cluster1.nunique() <= 3
-        assert cluster2.nunique() <= 3
+    def test_close_points_stay_together(self):
+        """Two distant clusters, each smaller than a block: a block is never split between folds."""
+        rng = np.random.default_rng(42)
+        df = pd.DataFrame({"decimalLongitude": np.r_[rng.uniform(-60, -59, 50), rng.uniform(-44, -43, 50)],
+                           "decimalLatitude": np.r_[rng.uniform(-15, -14, 50), rng.uniform(-6, -5, 50)]})
+        block, fold = self.folds(df, 1000, 2, None)
+        assert fold[:50].nunique() == 1 and fold[50:].nunique() == 1 and fold[0] != fold[50]
+        assert (fold.groupby(block).nunique() == 1).all()
 
 
 class TestCollinearityReport:

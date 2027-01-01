@@ -4,9 +4,9 @@
 
 """
 collinearity_check.py
-Assess and reduce predictor collinearity via pairwise correlations and VIF.
+Correlated pairs (|r| > 0.7) and stepwise VIF. Same rules as collinearity_check.R.
 Usage: python collinearity_check.py <env_matrix_csv> <output_dir> [vif_threshold]
-Requires: pandas, numpy, statsmodels
+Requires: pandas, numpy; predictive_common.py beside it
 """
 import logging
 import sys
@@ -39,167 +39,133 @@ def log_decision(var: str, val, why: str) -> None:
 
 import numpy as np
 import pandas as pd
-from statsmodels.stats.outliers_influence import variance_inflation_factor
+from predictive_common import not_predictor, number, read_table
+
+R_LIMIT = 0.7
 
 
-def compute_vif(df: pd.DataFrame) -> pd.DataFrame:
-    """Compute VIF for each column in a numeric DataFrame."""
-    arr = df.values.astype(float)
-    vif_data = []
-    for i in range(arr.shape[1]):
-        vif_val = variance_inflation_factor(arr, i)
-        vif_data.append({"variable": df.columns[i], "VIF": round(vif_val, 4)})
-    return pd.DataFrame(vif_data)
+def load_predictors(path):
+    """Numeric predictor columns, rows complete. Everything left out is logged."""
+    env, n_unnamed = read_table(path)
+    if n_unnamed:
+        logger.warning("Left out, no column name: %d column(s), probably row numbers.", n_unnamed)
+    other = [c for c in env.columns if not_predictor(c)]
+    if other:
+        logger.warning("Left out, not predictors: %s. Rename a column if it is a predictor.", ", ".join(other))
+    env = env.drop(columns=other)
+    empty = [c for c in env.columns if env[c].isna().all()]
+    if empty:
+        raise ValueError(f"columns without any value: {', '.join(empty)}. Remove them or extract them again")
+    text = [c for c in env.columns if not pd.api.types.is_numeric_dtype(env[c])]
+    mixed = [c for c in text if pd.to_numeric(env[c], errors="coerce").notna().any()]
+    if mixed:
+        raise ValueError(f"columns that mix numbers and text: {', '.join(mixed)}. Correct the text values")
+    if text:
+        logger.warning("Left out, not numeric: %s", ", ".join(text))
+    env = env.drop(columns=text)
+    if np.isinf(env.to_numpy(float)).any():
+        raise ValueError("infinite values in the table. Replace them with the true value or leave the cell empty")
+    n_na, n_all = env.isna().sum(), len(env)
+    env = env.dropna()
+    if len(env) < n_all:
+        logger.warning("%d of %d rows dropped for missing values (%s)", n_all - len(env), n_all,
+                       ", ".join(f"{c}: {n}" for c, n in n_na[n_na > 0].items()))
+    if env.shape[1] < 2:
+        raise ValueError(f"{env.shape[1]} numeric predictor found; at least 2 are needed")
+    if len(env) < env.shape[1] + 2:
+        raise ValueError(f"{len(env)} complete rows for {env.shape[1]} predictors. Use more rows, or remove the "
+                         "columns with most missing values")
+    return env
 
 
-def stepwise_vif_reduction(df: pd.DataFrame, threshold: float) -> tuple[pd.DataFrame, list[str]]:
-    """Iteratively remove the predictor with highest VIF until all VIF < threshold."""
-    current = df.copy()
-    removed = []
+def vif(cor):
+    """VIF = diagonal of the inverse correlation matrix; infinite for predictors in an exact linear relation."""
+    val, vec = np.linalg.eigh(cor)
+    exact = val < 1e-10
+    out = (vec[:, ~exact] ** 2 / val[~exact]).sum(axis=1)
+    out[(vec[:, exact] ** 2 > 1e-12).any(axis=1)] = np.inf
+    return out
+
+
+def stepwise(cor, threshold):
+    """Drop the highest VIF until all are <= threshold. On a tie the later column goes."""
+    keep, dropped = list(range(len(cor))), {}
     while True:
-        if current.shape[1] < 2:
-            break
-        vif_df = compute_vif(current)
-        max_vif = vif_df["VIF"].max()
-        if max_vif <= threshold:
-            break
-        worst = vif_df.loc[vif_df["VIF"].idxmax(), "variable"]
-        logger.info("Removing '%s' (VIF=%.2f > %.2f)", worst, max_vif, threshold)
-        removed.append(worst)
-        current = current.drop(columns=[worst])
-    return vif_df if current.shape[1] >= 2 else compute_vif(current), list(current.columns)
+        v = vif(cor[np.ix_(keep, keep)])
+        if v.max() <= threshold:
+            return keep, v, dropped
+        worst = np.flatnonzero(v >= v.max() * (1 - 1e-8))[-1]
+        dropped[keep[worst]] = (len(dropped) + 1, v[worst])
+        del keep[worst]
 
 
 def main():
-    # ── Arguments ────────────────────────────────────────────────────────────
     args = sys.argv[1:]
-    env_file      = args[0] if len(args) >= 1 else "data/processed/env_matrix.csv"
-    output_dir    = args[1] if len(args) >= 2 else "outputs"
-    vif_threshold = float(args[2]) if len(args) >= 3 else 5.0
-
-    # ── Input precondition check ─────────────────────────────────────────────
-    if not Path(env_file).exists():
-        logger.error(
-            "Input not found: %s\n"
-            "Probable cause: previous step did not complete.\n"
-            "Check: outputs of the previous skill.\n"
-            "Previous skill: species-distribution-modeling",
-            env_file,
-        )
-        sys.exit(1)
-
-    log_decision("vif_threshold", vif_threshold,
-                 "VIF threshold for stepwise predictor exclusion; standard ecological threshold is 5 or 10")
-
-    out_path = Path(output_dir)
-    out_path.mkdir(parents=True, exist_ok=True)
-
-    # ── Step 1: Load ─────────────────────────────────────────────────────────
-    log_step(1, "Load environmental predictor matrix")
+    env_file   = args[0] if len(args) >= 1 else "data/processed/env_matrix.csv"
+    output_dir = Path(args[1] if len(args) >= 2 else "outputs")
     try:
-        logger.info("Loading: %s", env_file)
-        env = pd.read_csv(env_file)
-        # Keep only numeric columns
-        env = env.select_dtypes(include=[np.number]).dropna()
-        logger.info("Variables: %d | Rows: %d", env.shape[1], len(env))
+        threshold = number(args[2], "vif_threshold") if len(args) >= 3 else 5.0
+        if not 1 < threshold < np.inf:
+            raise ValueError(f"vif_threshold must be a number above 1 (usual values: 5 or 10), not {threshold}")
+        if not Path(env_file).exists():
+            raise FileNotFoundError(f"input not found: {env_file}. Create it with stack_and_extract "
+                                    "(skill geoprocessing-for-ecology)")
+        log_decision("vif_threshold", threshold, "A predictor is removed while its VIF is above this value")
 
+        log_step(1, "Load environmental predictor matrix")
+        env = load_predictors(env_file)
+        constant = [c for c in env.columns if env[c].max() == env[c].min()]
+        if constant:
+            logger.warning("Removed, same value in every row: %s", ", ".join(constant))
+        names = [c for c in env.columns if c not in constant]
+        row_number = [c for c in names if (env[c].sort_values().diff().dropna() == 1).all()]
+        if row_number:
+            logger.warning("Looks like a row number, not a predictor: %s. Remove it from the table if so.",
+                           ", ".join(row_number))
+        if not names:
+            raise ValueError("every predictor is constant")
+        logger.info("Predictors: %d | Rows: %d", len(names), len(env))
         if len(env) < 30:
-            logger.warning("Low row count (%d). Correlation estimates may be unstable with n < 30.", len(env))
-        if env.shape[1] < 2:
-            logger.error(
-                "Only %d variable found. Collinearity analysis requires at least 2 predictors.\n"
-                "Probable cause: Incorrect CSV or no numeric predictors.\n"
-                "Check: env_matrix_csv file format.\n"
-                "Previous skill: species-distribution-modeling",
-                env.shape[1],
-            )
-            sys.exit(1)
-    except Exception as exc:
-        logger.error(
-            "Failed in load_env_matrix: %s\n"
-            "Probable cause: CSV file missing, malformed, or without numeric columns.\n"
-            "Check: path and format of predictor CSV.\n"
-            "Previous skill: species-distribution-modeling",
-            exc,
-        )
-        sys.exit(1)
+            logger.warning("Only %d rows: correlations and VIF are unstable below 30.", len(env))
 
-    # ── Step 2: Pairwise correlation ─────────────────────────────────────────
-    log_step(2, "Compute pairwise Pearson correlations")
-    try:
-        cor_mat = env.corr(method="pearson")
-        # Identify highly correlated pairs (|r| > 0.7)
-        pairs = []
-        cols = list(cor_mat.columns)
-        for i in range(len(cols)):
-            for j in range(i + 1, len(cols)):
-                r = cor_mat.iloc[i, j]
-                if abs(r) > 0.7:
-                    pairs.append({"var1": cols[i], "var2": cols[j], "r": round(r, 4)})
-        high_cor_pairs = pd.DataFrame(pairs)
-        if not high_cor_pairs.empty:
-            high_cor_pairs = high_cor_pairs.sort_values("r", key=abs, ascending=False)
+        log_step(2, "Compute pairwise Pearson correlations")
+        cor = np.atleast_2d(np.corrcoef(env[names].to_numpy(float), rowvar=False))
+        pairs = pd.DataFrame([(names[i], names[j], round(cor[i, j], 4)) for i in range(len(names))
+                              for j in range(i + 1, len(names)) if abs(cor[i, j]) > R_LIMIT],
+                             columns=["var1", "var2", "r"])
+        pairs = pairs.sort_values("r", key=abs, ascending=False, kind="stable")
+        logger.info("Pairs with |r| > %g: %d\n%s", R_LIMIT, len(pairs),
+                    pairs.to_string(index=False) if len(pairs) else "")
 
-        logger.info("Highly correlated pairs (|r| > 0.7): %d pairs found.", len(high_cor_pairs))
-        if len(high_cor_pairs) > 0:
-            logger.warning(
-                "%d highly correlated predictor pairs (|r| > 0.70) detected. Collinearity reduction required.",
-                len(high_cor_pairs),
-            )
-            logger.info("Highly correlated pairs:\n%s", high_cor_pairs.to_string(index=False))
-    except Exception as exc:
-        logger.error(
-            "Failed in pairwise_correlation: %s\n"
-            "Probable cause: non-numeric columns or remaining NA values.\n"
-            "Check: CSV data types and result of dropna.\n"
-            "Previous skill: species-distribution-modeling",
-            exc,
-        )
-        sys.exit(1)
+        log_step(3, "VIF stepwise predictor reduction")
+        keep, v, dropped = stepwise(cor, threshold)
+        selected = [names[i] for i in keep]
+        for i, (step, value) in dropped.items():
+            logger.info("Removed %d: '%s' (VIF = %.4g)", step, names[i], value)
+        log_decision("selected_predictors", ", ".join(selected), f"all VIF <= {threshold:g}")
+        if dropped:
+            logger.warning("%d predictors removed by VIF. Check that none is ecologically important.", len(dropped))
+        left = pairs[pairs["var1"].isin(selected) & pairs["var2"].isin(selected)]
+        if len(left):
+            logger.warning("Selected predictors that still have |r| > %g: %s. Keep one of each pair.", R_LIMIT,
+                           "; ".join(left["var1"] + " ~ " + left["var2"]))
 
-    # ── Step 3: VIF stepwise reduction ───────────────────────────────────────
-    log_step(3, "VIF stepwise predictor reduction")
-    try:
-        logger.info("Running VIF stepwise reduction (threshold: %g)...", vif_threshold)
-        vif_final, selected = stepwise_vif_reduction(env, vif_threshold)
-        logger.info("Final VIF results:\n%s", vif_final.to_string(index=False))
-        logger.info("Final selected predictors (%d): %s", len(selected), ", ".join(selected))
-        log_decision(
-            "selected_predictors", ", ".join(selected),
-            f"VIF stepwise retained these predictors below threshold {vif_threshold}",
-        )
-
-        n_removed = env.shape[1] - len(selected)
-        if n_removed > 0:
-            logger.warning(
-                "%d predictors removed by VIF > %g. Review whether ecologically important variables were excluded.",
-                n_removed, vif_threshold,
-            )
-    except Exception as exc:
-        logger.error(
-            "Failed in vif_stepwise_reduction: %s\n"
-            "Probable cause: singular matrix, constant predictors, or statsmodels failure.\n"
-            "Check: variance of each predictor and statsmodels package installation.\n"
-            "Previous skill: species-distribution-modeling",
-            exc,
-        )
-        sys.exit(1)
-
-    # ── Step 4: Write outputs ────────────────────────────────────────────────
-    log_step(4, "Write collinearity outputs")
-    try:
-        high_cor_pairs.to_csv(out_path / "high_correlation_pairs.csv", index=False)
-        vif_final.to_csv(out_path / "vif_results.csv", index=False)
-        (out_path / "selected_predictors.txt").write_text("\n".join(selected) + "\n", encoding="utf-8")
+        log_step(4, "Write collinearity outputs")
+        off = np.abs(cor - np.diag(np.diag(cor)))
+        report = pd.DataFrame({
+            "variable": names, "VIF": vif(cor).round(4), "max_abs_r": off.max(axis=1).round(4),
+            "decision": ["remove" if i in dropped else "keep" for i in range(len(names))],
+            "step": pd.array([dropped.get(i, (None,))[0] for i in range(len(names))], dtype="Int64"),
+            "VIF_when_removed": [round(dropped[i][1], 4) if i in dropped else np.nan for i in range(len(names))]})
+        report = pd.concat([report, pd.DataFrame({"variable": constant, "decision": "remove (constant)"})])
+        output_dir.mkdir(parents=True, exist_ok=True)
+        report.to_csv(output_dir / "collinearity_report.csv", index=False)
+        pairs.to_csv(output_dir / "high_correlation_pairs.csv", index=False)
+        pd.DataFrame({"variable": selected, "VIF": v.round(4)}).to_csv(output_dir / "vif_results.csv", index=False)
+        (output_dir / "selected_predictors.txt").write_text("\n".join(selected) + "\n", encoding="utf-8")
         logger.info("Outputs written to: %s", output_dir)
     except Exception as exc:
-        logger.error(
-            "Failed in write_outputs: %s\n"
-            "Probable cause: write permissions or non-existent output directory.\n"
-            "Check: output_dir and filesystem permissions.\n"
-            "Previous skill: species-distribution-modeling",
-            exc,
-        )
+        logger.error("Collinearity check stopped: %s", exc)
         sys.exit(1)
 
 

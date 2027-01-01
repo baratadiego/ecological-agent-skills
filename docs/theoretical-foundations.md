@@ -16,7 +16,7 @@ Reference document justifying the methodological decisions embedded in the ecolo
 
 **When random CV is still acceptable**: When occurrence data are spatially uniform (e.g., systematic grid surveys) and SAC range is negligible relative to study area extent. In practice, this is rare for opportunistic occurrence data.
 
-**Repository implementation**: `run_ensemble_sdm.R` and `sdm_pipeline.py` (`modeling.cv_block_size_km`), `tune_maxnet.R`, and `skills/predictive-modeling-best-practices/scripts/spatial_cv.py`. The user sets the block size; no script estimates the SAC range.
+**Repository implementation**: `run_ensemble_sdm.R` and `sdm_pipeline.py` (`modeling.cv_block_size_km`), `tune_maxnet.R`, and `skills/predictive-modeling-best-practices/scripts/spatial_cv.py`. The user sets the block size. `spatial_cv.py` gives only a rough range of the 0/1 response and warns when blocks are smaller; choose the size with `blockCV::cv_spatial_autocor` or a variogram of model residuals.
 
 ---
 

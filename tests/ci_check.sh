@@ -172,8 +172,8 @@ while IFS= read -r -d '' rfile; do
     fail "R script missing '# Usage:' in header: $relpath"
   fi
 
-  # Must contain suppressPackageStartupMessages
-  if grep -q "suppressPackageStartupMessages" "$rfile" 2>/dev/null; then
+  # Packages must be loaded quietly
+  if ! grep -qE '(library|require)\(' "$rfile" || grep -q "suppressPackageStartupMessages" "$rfile" 2>/dev/null; then
     pass "R script uses suppressPackageStartupMessages: $relpath"
   else
     fail "R script missing suppressPackageStartupMessages: $relpath"

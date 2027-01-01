@@ -2,15 +2,15 @@
 
 ## Bray-Curtis (Sørensen quantitative)
 - **Data:** Abundance (count or biomass)
-- **Properties:** Asymmetric (treats double-zeros correctly); ranges 0–1
+- **Properties:** Ignores double zeros; ranges 0–1; not a metric and not Euclidean (PCoA can have negative eigenvalues). Depends on total abundance as well as on composition
 - **When:** Most ecological abundance data; default for NMDS of communities
 - **R:** `vegan::vegdist(x, method = "bray")`
 
 ## Jaccard
 - **Data:** Presence/absence
-- **Properties:** Symmetric; ranges 0–1
-- **When:** Presence-only data; when all species are equally important
-- **R:** `vegan::vegdist(x, method = "jaccard")`
+- **Properties:** Ignores double zeros; ranges 0–1
+- **When:** Presence/absence data; when all species are equally important
+- **R:** `vegan::vegdist(x, method = "jaccard", binary = TRUE)` (without `binary = TRUE` it uses the abundances)
 
 ## Sørensen (Dice)
 - **Data:** Presence/absence
@@ -19,14 +19,14 @@
 - **R:** `vegan::vegdist(x, method = "bray")` on 0/1 matrix (equivalent)
 
 ## Chao
-- **Data:** Abundance (accounts for unobserved species)
+- **Data:** Counts of individuals (accounts for unobserved species)
 - **Properties:** Estimates true dissimilarity adjusting for sampling effort
 - **When:** Datasets with very different sampling intensities; rare species important
 - **R:** `vegan::vegdist(x, method = "chao")`
 
 ## Euclidean
 - **Data:** Continuous environmental variables
-- **Properties:** Symmetric; sensitive to magnitude; double-zero problem
+- **Properties:** Counts double zeros as similarity; sensitive to magnitude and units (standardise first)
 - **When:** Environmental (not species) data in PCA / RDA
 - **Avoid for:** Raw species abundances (use Hellinger transform first)
 
@@ -38,9 +38,9 @@
 
 ## Aitchison Distance
 - **Data:** Compositional / proportional abundance
-- **Properties:** Log-ratio based; appropriate for compositional data
+- **Properties:** Log-ratio based; zeros must be replaced first
 - **When:** Microbiome, pollen, compositional assemblage data
-- **R:** `compositions::dist.acomp()` or `zCompositions` + Euclidean
+- **R:** `vegan::vegdist(x, method = "aitchison", pseudocount = 1)`
 
 ## Decision Summary
 

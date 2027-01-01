@@ -35,10 +35,10 @@ Env stack: data/predictors_stack.tif
 Study area: data/study_area/amazon_biome.shp
 
 1. Generate kernel density bias map from occurrence coordinates.
-2. Run KS test comparing environmental distribution of occurrences vs. background.
+2. Compare the environment of all Carnivora records with random points (KS statistic per variable).
 3. If bias detected: apply target-group background using Carnivora GBIF records.
-4. As fallback: apply kernel density weighting to background.
-5. Output: bias_map.png, ks_test_results.csv, bg_weighted.csv, bias_correction_report.md
+4. As fallback: draw the background in proportion to the kernel density of sampling effort.
+5. Output: bias_map.png, ks_test_results.csv, bg_points.csv, bias_correction_report.md
 ```
 
 ## Environmental Filtering (Thin in Environmental Space)

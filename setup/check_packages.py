@@ -119,7 +119,7 @@ SKILL_PACKAGES: dict[str, dict] = {
     "population-viability-analysis": {
         "phase": 4,
         "display": "Population Viability Analysis",
-        "packages": ["numpy"],
+        "packages": ["numpy", "pandas", "matplotlib"],
     },
     "spatial-prioritization": {
         "phase": 4,

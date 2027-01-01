@@ -8,11 +8,13 @@ Non-Metric Multidimensional Scaling (NMDS) is an ordination technique that repre
 
 | Stress | Fit quality | Action |
 |--------|-------------|--------|
-| < 0.05 | Excellent | Report and proceed |
+| < 0.01 | Suspicious | Too few sites, or groups with nothing in common; do not read distances from the plot |
+| 0.01–0.05 | Excellent | Report and proceed |
 | 0.05–0.10 | Good | Report and proceed |
-| 0.10–0.15 | Acceptable | Report; note limitation |
-| 0.15–0.20 | Poor | Consider k=3 dimensions |
-| > 0.20 | Unacceptable | Do not use 2D representation |
+| 0.10–0.20 | Usable | Report; do not rely on details of the plot |
+| > 0.20 | Unreliable | Use k = 3 or PCoA |
+
+Stress rises with the number of sites and falls with k, so these limits are only a guide.
 
 **Always report stress in the plot caption or legend.**
 
@@ -25,17 +27,17 @@ set.seed(42)  # for reproducibility
 nmds <- metaMDS(
   comm    = species_matrix,
   distance = "bray",    # Bray-Curtis for abundance; jaccard for PA
-  k       = 2,          # start with 2; try 3 if stress > 0.15
-  trymax  = 50,         # run 50 random starts; keep best
+  k       = 2,          # start with 2; try 3 if stress > 0.20
+  trymax  = 50,         # up to 50 random starts; keep best
   autotransform = FALSE # don't auto-transform; apply Hellinger manually if needed
 )
 
 cat("Stress:", nmds$stress, "\n")
-cat("Converged:", nmds$converged, "\n")
+cat("Starts that reached the best solution:", nmds$converged, "\n")  # 0 = not repeated
 
-# Run multiple k values to choose
+# Stress always falls with k: take the smallest k with acceptable stress
 for (k in 2:4) {
-  tmp <- metaMDS(species_matrix, distance="bray", k=k, trymax=20, trace=0)
+  tmp <- metaMDS(species_matrix, distance="bray", k=k, trymax=20, autotransform=FALSE, trace=0)
   cat("k =", k, "| stress =", round(tmp$stress, 4), "\n")
 }
 ```
@@ -48,8 +50,8 @@ for (k in 2:4) {
 - **Clusters** → groups with consistently similar assemblages
 
 ### Species scores (if added)
-- Arrow/point direction → gradient of increasing species abundance/occurrence
-- Arrow length → strength of association with NMDS axes
+- Each species is placed at the abundance-weighted average of the sites where it occurs
+- They are points, not arrows: a species is most abundant near its point. Near the centre it is either common everywhere or unrelated to the axes
 
 ### Environmental vectors (envfit)
 - Added post-hoc to correlate environmental variables with ordination axes
@@ -71,11 +73,12 @@ plot(env_fit, p.max = 0.05)  # only significant vectors
 library(ggplot2)
 
 scores_df <- as.data.frame(scores(nmds, display = "sites"))
-scores_df$group <- metadata$land_use  # your grouping variable
+# Match by site id: the rows of the two tables can be in different order
+scores_df$group <- metadata$land_use[match(rownames(scores_df), metadata$site)]
 
 ggplot(scores_df, aes(x = NMDS1, y = NMDS2, colour = group, shape = group)) +
   geom_point(size = 3, alpha = 0.8) +
-  stat_ellipse(level = 0.95, linetype = "dashed") +  # 95% confidence ellipses
+  stat_ellipse(level = 0.95, linetype = "dashed") +  # covers about 95% of the sites; not a confidence region of the centroid
   annotate("text", x = Inf, y = Inf,
            label = paste("Stress =", round(nmds$stress, 3)),
            hjust = 1.1, vjust = 1.5, size = 3.5) +

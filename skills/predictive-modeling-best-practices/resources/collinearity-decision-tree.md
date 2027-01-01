@@ -2,17 +2,14 @@
 
 ## Step 1: Compute Correlations
 
-```r
-library(usdm)
-env_matrix <- values(predictor_stack) |> na.omit()
-
-# Pairwise Pearson correlation
-cor_matrix <- cor(env_matrix, method = "pearson")
-
-# VIF for each variable
-vif_results <- vifstep(env_matrix, th = 5)  # remove until all VIF < 5
-print(vif_results)
+```bash
+Rscript scripts/collinearity_check.R env_matrix.csv outputs 5
+python scripts/collinearity_check.py env_matrix.csv outputs 5   # same result
 ```
+
+Both write the Pearson pairs with |r| > 0.7 and the VIF. VIF of predictor j is 1 / (1 - R2), where R2 comes from the
+regression of j on the other predictors, with intercept. It does not depend on units or on the mean. An exact copy, or a
+predictor that is the sum or difference of others (bio7 = bio5 - bio6), has an infinite VIF.
 
 ## Step 2: Apply the Decision Tree
 
@@ -36,8 +33,9 @@ Any VIF > 5?
 - Document the justification for each kept predictor
 
 ### B. VIF Stepwise Removal
-- Iteratively remove the predictor with the highest VIF until all VIF < 5 (or < 10 for lenient threshold)
-- `usdm::vifstep()` automates this
+- Remove the predictor with the highest VIF, one at a time, until all VIF <= 5 (or <= 10, lenient)
+- `collinearity_check` does this. On a tie the later column is removed, so put preferred predictors first
+- VIF <= 5 still allows |r| up to 0.89 between two predictors: check the pairs left
 
 ### C. PCA (last resort, when interpretability is secondary)
 - Apply PCA to collinear predictor block
@@ -46,7 +44,7 @@ Any VIF > 5?
 
 ## Step 4: Document
 
-Record in `collinearity_report.csv`:
+`collinearity_check` writes VIF, largest |r| and decision in `collinearity_report.csv`. Record the reasons as well, for example:
 
 | Predictor | VIF | Max_pairwise_r | Decision | Justification |
 |-----------|-----|----------------|----------|---------------|
@@ -56,10 +54,12 @@ Record in `collinearity_report.csv`:
 
 ## Common Collinear Groups in Bioclimatic Variables
 
+Typical only: groups change with the study area, so check the correlations of your own data.
+
 | Group | Variables | Keep |
 |-------|-----------|------|
-| Temperature mean | bio1, bio11 | bio1 |
+| Temperature mean | bio1, bio10, bio11 | bio1 |
 | Temperature seasonality | bio4, bio7 | bio4 |
-| Precipitation total | bio12, bio13, bio14 | bio12 |
-| Precipitation seasonality | bio15, bio3 | bio15 |
-| Thermal extremes | bio5, bio6, bio8, bio9 | bio5 or bio6 (context-dependent) |
+| Wet-season and annual precipitation | bio12, bio13, bio16 | bio12 |
+| Dry-season precipitation | bio14, bio17 (often with bio15) | bio17 or bio15 |
+| Thermal extremes | bio5, bio6 | bio5 or bio6 (context-dependent) |

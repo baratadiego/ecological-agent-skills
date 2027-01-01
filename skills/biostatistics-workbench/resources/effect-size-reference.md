@@ -7,11 +7,11 @@ Effect sizes quantify the **magnitude** of an effect independently of sample siz
 | Measure | Formula | Interpretation | R function |
 |---------|---------|---------------|-----------|
 | Cohen's d | (μ₁ − μ₂) / SD_pooled | 0.2 = small, 0.5 = medium, 0.8 = large | `effectsize::cohens_d()` |
-| Hedges' g | Cohen's d × correction factor | Preferred for unequal n | `effectsize::hedges_g()` |
-| η² (eta-squared) | SS_effect / SS_total | % variance explained by factor | `effectsize::eta_squared()` |
+| Hedges' g | Cohen's d × correction factor | Preferred for small samples (corrects the bias of d) | `effectsize::hedges_g()` |
+| η² (eta-squared) | SS_effect / SS_total | Share of variance explained by factor | `effectsize::eta_squared(partial = FALSE)` |
 | ω² (omega-squared) | Bias-corrected η² | Preferred over η² for small n | `effectsize::omega_squared()` |
-| partial η² | SS_effect / (SS_effect + SS_residual) | For multiple predictors | `effectsize::eta_squared(partial=TRUE)` |
-| R² / R²_adj | Model variance explained | 0.01 = tiny, 0.09 = small, 0.25 = large | `performance::r2()` |
+| partial η² | SS_effect / (SS_effect + SS_residual) | For multiple predictors | `effectsize::eta_squared()` (partial is the default) |
+| R² / R²_adj | Model variance explained | 0.01 = small, 0.09 = medium, 0.25 = large | `performance::r2()` |
 | R²_m, R²_c | Marginal / conditional R² for LMMs | R²_m = fixed only; R²_c = fixed + random | `performance::r2()` |
 
 ## Binary Response (logistic regression, GLM binomial)
@@ -30,7 +30,7 @@ Effect sizes quantify the **magnitude** of an effect independently of sample siz
 |---------|---------------|
 | Rate ratio (IRR) | exp(β); multiplicative effect on count |
 | % change | (exp(β) − 1) × 100% |
-| McFadden's pseudo-R² | 1 − LL_model/LL_null; > 0.2 = good fit |
+| McFadden's pseudo-R² | 1 − LL_model/LL_null; not on the scale of R² (values are much lower) |
 
 ## Non-Parametric Tests
 
@@ -48,9 +48,11 @@ Effect sizes quantify the **magnitude** of an effect independently of sample siz
 | R² from adonis2 | Proportion of dissimilarity explained by the factor |
 | Partial R² | For models with multiple terms |
 
-**Note:** PERMANOVA R² tends to be modest even for ecologically strong effects; R² = 0.15–0.30 is typical and meaningful in community ecology.
+**Note:** PERMANOVA R² is often modest even for clear effects, and rises with the number of groups. Compare it only between similar designs.
 
 ## Benchmarks Summary
+
+These limits are conventions, not ecological thresholds. The OR of a numeric predictor depends on its unit.
 
 | Size | d | r | R² | OR |
 |------|---|---|----|----|
@@ -71,7 +73,7 @@ cohens_d(group1, group2)
 
 # From a linear model
 m <- lm(richness ~ land_use + elevation, data = dat)
-eta_squared(m)          # η² for each term
+eta_squared(m)          # partial η² for each term
 omega_squared(m)        # bias-corrected
 
 # From a GLM

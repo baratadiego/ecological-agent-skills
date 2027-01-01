@@ -63,7 +63,7 @@ These packages are not available on conda-forge and are managed by `renv`:
 - CoordinateCleaner, blockCV, maxnet, biomod2
 - bfast, landscapemetrics, DHARMa, glmmTMB, betapart, SPEI
 - camtrapR, overlap, circular, soundecology, tuneR
-- popbio, prioritizr, highs
+- prioritizr, highs
 - rinat, auk, robis, rredlist
 
 ---

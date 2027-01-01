@@ -102,7 +102,7 @@ sample_background <- function(stack, n) {
   setNames(as.data.frame(terra::xyFromCell(stack, sample(ok, n, prob = area))), c("x", "y"))
 }
 
-# Square blocks assigned to folds so that presences are spread evenly.
+# Square blocks assigned to folds so that presences, then background, are spread evenly.
 # Same rule as spatial_blocks() in sdm_common.py.
 own_spatial_blocks <- function(x_km, y_km, pa, k, size_km) {
   block <- paste(floor((x_km - min(x_km)) / size_km), floor((y_km - min(y_km)) / size_km))
@@ -115,7 +115,7 @@ own_spatial_blocks <- function(x_km, y_km, pa, k, size_km) {
   fold_of <- setNames(integer(length(ord)), names(n_pres)[ord])
   pres <- tot <- numeric(k)
   for (b in names(fold_of)) {
-    f <- order(pres, tot)[1]
+    f <- if (n_pres[b] > 0) order(pres, tot)[1] else which.min(tot)
     fold_of[b] <- f; pres[f] <- pres[f] + n_pres[b]; tot[f] <- tot[f] + n_all[b]
   }
   unname(fold_of[block])

@@ -7,8 +7,22 @@ Format: [version] — date — description
 
 Follow-ups on the v3.2.1 post-release analysis plan. No skill API changes;
 **some scripts now give different numbers**: the SDM scripts (R and Python), `occupancy_analysis.R`,
-patch importance (dIIC/dPC) in `landscape-connectivity`, `glm_pipeline.py`, and thinning in
-`clean_occurrences`, and every script of `ecological-impact-assessment` and `model-validation-and-uncertainty`.
+patch importance (dIIC/dPC) in `landscape-connectivity`, thinning in `clean_occurrences`, and every script of
+`ecological-impact-assessment`, `model-validation-and-uncertainty`, `biostatistics-workbench`,
+`predictive-modeling-best-practices`, `community-ecology-ordination` and `population-viability-analysis`.
+
+### Changed — Statistics, predictors, communities and population viability are now core
+The four skills were checked against known answers, and each fix was reviewed again with independent data. R and Python now give the same results. Results from older versions of these scripts should be computed again. All scripts need CSV files in UTF-8 with commas and a decimal point, and stop with a reason on input they cannot use.
+- **`community_analysis.R`** — **Matched groups to sites by row order.** With metadata in another order, an R² of 0.94 (p = 0.001) became 0.005 (p = 0.72) without a warning. Both scripts now match by site name.
+- **`community_analysis.{R,py}`** — NMDS uses the same Bray-Curtis as the tests. PERMDISP uses the small-sample correction and also exists in Python. Clusters use UPGMA instead of Ward. Results are also written as CSV. `scikit-bio` is no longer needed.
+- **`pva_analysis.py`, `stochastic_pva.R`** — **Two equal runs could give different IUCN categories** (no seed), and the count column `N` was ignored in favour of 1000. The Criterion E horizons use the generation time, given or computed from the matrix, instead of a fifth of the simulated years. λ_s no longer counts only the populations that survived. New: `--gen_time`, `--fecundity`, `--method years`, `--demographic`, `--seed`. "LC/NT" is now "Not met".
+- **`matrix_pva.R`** — Confidence interval of λ and generation time. `popbio` is no longer needed.
+- **`glm_pipeline.R`** — A real command with the same results as the Python script, plus a random intercept (`--random`). It was a scaffold; `fit_and_check()` was removed.
+- **`glm_pipeline.py`** — Ranks models by AICc. Writes coefficients and effect sizes with 95% CI, VIF and diagnostics. New: `--candidates`, `--family`. Reports separation, no longer reads the category `None` as missing, and fits strongly overdispersed counts.
+- **`spatial_cv.py`** — Took any column with "lat" in its name, such as `population`, as latitude. Block width now follows the latitude, and every fold holds presences and absences. Rough check of the autocorrelation range.
+- **`collinearity_check.{R,py}`** — R did not report exact duplicates. Same rule in both languages, without `usdm`; of two equal columns, the later one is removed.
+- **`sdm_common.{R,py}`** (`species-distribution-modeling`) — With presences in one part of the study area, one spatial fold received about 90% of the background. Background is now shared evenly.
+- **CI** — Runs the tests that compare R with Python; they were skipped where R is missing.
 
 ### Changed — Impact assessment and validation are now core
 Both skills were checked against known answers. Results from older versions of these scripts should be computed again.
@@ -48,7 +62,7 @@ Both skills were checked against known answers. Results from older versions of t
 
 ### Added — Agents find and use the scripts
 - **All 17 `SKILL.md`** — New `## Scripts` section with the exact command, purpose and output files of every script. CI fails if a script is not cited, if a cited one does not exist, or if a command differs from the script's `Usage:` line. Several R headers held two `Usage:` lines that contradicted each other; the wrong ones are gone.
-- **`maturity: core | experimental`** — In `SKILL.md`, `SKILL_INDEX.json` and `CATALOG.md`. Core: `ecological-data-foundation`, `species-distribution-modeling`, `occupancy-and-detection`, `ecological-impact-assessment`, `model-validation-and-uncertainty`. The other 12 carry a notice at the top.
+- **`maturity: core | experimental`** — In `SKILL.md`, `SKILL_INDEX.json` and `CATALOG.md`. Core: `ecological-data-foundation`, `species-distribution-modeling`, `occupancy-and-detection`, `ecological-impact-assessment`, `model-validation-and-uncertainty`, `biostatistics-workbench`, `predictive-modeling-best-practices`, `community-ecology-ordination`, `population-viability-analysis`. The other 8 carry a notice at the top.
 - **`run-sdm-study`, `run-occupancy-analysis`** — The command of each step and the file that links it to the next. New tests run the SDM chain from raw records to validation, in R and in Python.
 - **`bin/install.mjs`** — `--claude` now installs each skill at `.claude/skills/<skill>/`, where Claude Code looks for it, and the shared files in `.claude/ecological-agent-skills/`. It keeps foreign skills of the same name, installs the files of its own package instead of cloning the default branch, and reports the right version (it printed 3.1.0).
 

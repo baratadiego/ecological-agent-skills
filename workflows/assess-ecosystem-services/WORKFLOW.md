@@ -38,7 +38,7 @@ Invoke when the user wants to quantify, map, or compare ecosystem services acros
 ### Step 4 — biostatistics-workbench
 - Test for significant differences in ES values between land cover classes
 - Report effect sizes for pairwise comparisons
-- Output: `es_stats_results.csv`, `effect_sizes.csv`
+- Output: `model_selection.csv`, `effect_sizes.csv`
 
 ### Step 5 — reproducible-ecology-pipeline
 - Document ES method choices and parameter sources

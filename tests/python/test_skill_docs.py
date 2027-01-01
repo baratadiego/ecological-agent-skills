@@ -25,7 +25,7 @@ def section(text, title):
 
 @pytest.mark.parametrize("skill", SKILLS, ids=lambda p: p.name)
 def test_scripts_section_matches_the_scripts(skill):
-    text = section(read(skill / "SKILL.md"), "Scripts")
+    text = section(read(skill / "SKILL.md"), "Scripts").replace("\\|", "|")     # a pipe is escaped in tables
     scripts = {p.name: p for p in (skill / "scripts").iterdir() if p.suffix in RUNNER and "_common." not in p.name}
     assert set(re.findall(r"scripts/([\w.-]+\.(?:R|py|sh))", text)) == set(scripts)
     commands = re.findall(r"`((?:Rscript|python|bash) scripts/[^`]+)`", text)

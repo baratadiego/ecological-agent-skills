@@ -9,16 +9,16 @@ Task: Analyse bird community structure across three land use types
 
 Files:
   - data/bird_abundance_matrix.csv   (100 sites × 87 species, count data)
-  - data/site_metadata.csv           (land_use, elevation, canopy_cover, edge_distance)
+  - data/site_metadata.csv           (group = land use, elevation, canopy_cover, edge_distance)
 
 Steps:
 1. Rarefaction curves to assess sampling adequacy.
 2. Alpha diversity (richness, Shannon, Simpson) per land use; compare with Kruskal-Wallis.
 3. NMDS (Bray-Curtis, k=2). Report stress.
-4. PERMANOVA: community ~ land_use. Test assumption with PERMDISP.
+4. PERMANOVA: community ~ group. Report PERMDISP with it.
 5. SIMPER: top 10 species driving differences between land use pairs.
 6. Indicator species (IndVal) per land use type.
-7. Hierarchical clustering (Ward.D2) of sites.
+7. Hierarchical clustering (UPGMA) of sites.
 
 Output: ordination_plot.png, diversity_metrics.csv, permanova_results.txt, community_report.md
 ```

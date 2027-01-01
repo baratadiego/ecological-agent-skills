@@ -36,7 +36,7 @@ Invoke when the user has passive acoustic recorder (PAM) data and wants to chara
 - Test differences in acoustic indices across sites, habitats, or treatment groups (GLM/GLMM)
 - Model detection rate or acoustic index as function of environmental covariates
 - For temporal analysis: test for trends or before-after differences using time series or BACI design
-- Output: `model_summary.txt`, `model_selection_table.csv`, `effect_sizes.csv`
+- Output: `best_model_summary.txt`, `model_selection.csv`, `effect_sizes.csv`
 
 ### Step 4 — model-validation-and-uncertainty
 - Validate detection classifier performance against manual annotations (if available)

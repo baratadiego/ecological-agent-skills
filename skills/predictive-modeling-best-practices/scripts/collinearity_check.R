@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 # Usage: Rscript collinearity_check.R <env_matrix_csv> <output_dir> [vif_threshold]
-# Assess and reduce predictor collinearity
-# Requires: usdm, corrplot, dplyr
+# Correlated pairs (|r| > 0.7) and stepwise VIF. Same rules as collinearity_check.py.
+# Requires: base R only
 
 # ── Inline logger ─────────────────────────────────────────────────────────────
 SKILL_NAME <- "predictive-modeling-best-practices"
@@ -15,97 +15,151 @@ log_step <- function(n, d) log_info("-- STEP %d: %s", n, d)
 log_decision <- function(v, val, why) log_info("DECISION | %s = %s | %s", v, val, why)
 dir.create("logs", recursive=TRUE, showWarnings=FALSE)
 
-suppressPackageStartupMessages({
-  library(usdm)
-  library(dplyr)
-})
+suppressPackageStartupMessages(library(stats))     # no other package; tests/ci_check.sh asks for this call
 
-args          <- commandArgs(trailingOnly = TRUE)
-env_file      <- ifelse(length(args) >= 1, args[1], "data/processed/env_matrix.csv")
-output_dir    <- ifelse(length(args) >= 2, args[2], "outputs")
-vif_threshold <- ifelse(length(args) >= 3, as.numeric(args[3]), 5)
+R_LIMIT <- 0.7
+NOT_PREDICTORS <- c("decimallongitude", "decimallatitude", "longitude", "latitude", "lon", "lat", "x", "y",
+                    "pa", "presence", "cv_fold", "cv_block", "fold")
+MISSING <- c("", "na", "n/a", "nan", "null")          # in any letter case
+listed <- function(x) paste(x, collapse = ", ")
 
-# ── Input precondition checks ─────────────────────────────────────────────────
-if (!file.exists(env_file)) {
-  log_error("Input not found: %s\nProbable cause: previous step did not complete.\nCheck: outputs of the previous skill.\nPrevious skill: species-distribution-modeling", env_file)
-  stop("Missing input: ", env_file)
+# Coordinates, response, folds and identifiers such as ID, site_id or siteID.
+not_predictor <- function(name) {
+  tolower(name) %in% NOT_PREDICTORS | grepl("(^|[_. ])(id|fid|objectid)$", tolower(name)) | grepl("[a-z]I[dD]$", name)
 }
 
-log_decision("vif_threshold", vif_threshold, "VIF threshold for stepwise predictor exclusion; standard ecological threshold is 5 or 10")
-
-dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
-
-# ── Load ───────────────────────────────────────────────────────────────────
-log_step(1, "Load environmental predictor matrix")
-tryCatch({
-  log_info("Loading: %s", env_file)
-  env <- read.csv(env_file) |> na.omit()
-  log_info("Variables: %d | Rows: %d", ncol(env), nrow(env))
-
-  if (nrow(env) < 30) {
-    log_warn("Low row count (%d). Correlation estimates may be unstable with n < 30.", nrow(env))
+# Read a CSV, without the columns that have no name.
+read_table <- function(path) {
+  lines <- readLines(path, warn = FALSE, encoding = "UTF-8")
+  if (!all(validUTF8(lines))) stop(path, " is not in UTF-8. Save the file as CSV UTF-8")
+  if (length(lines) && !grepl(",", lines[1]) && grepl("[;\t]", lines[1])) {
+    stop(path, " has one column. Save it with commas between columns and a decimal point")
   }
-  if (ncol(env) < 2) {
-    log_error("Only %d variable found. Collinearity analysis requires at least 2 predictors.\nProbable cause: Incorrect CSV or no numeric predictors.\nCheck: env_matrix_csv file format.\nPrevious skill: species-distribution-modeling", ncol(env))
-    stop("At least 2 predictor columns required for collinearity analysis.")
+  raw <- read.csv(text = sub("^\ufeff", "", lines), header = FALSE, colClasses = "character",
+                  na.strings = character(), fill = FALSE, encoding = "UTF-8")
+  raw[] <- lapply(raw, trimws, whitespace = "[\\h\\v]")
+  cols <- unlist(raw[1, ], use.names = FALSE); raw <- raw[-1, , drop = FALSE]
+  if (!nrow(raw)) stop(path, " has no data rows")
+  repeated <- unique(cols[duplicated(cols) & cols != ""])
+  if (length(repeated)) stop("repeated column names: ", listed(repeated), ". Give each column its own name")
+  if (any(cols == "")) log_warn("Left out, no column name: %d column(s), probably row numbers.", sum(cols == ""))
+  names(raw) <- cols; raw <- raw[cols != ""]
+  raw[] <- lapply(raw, function(x) {
+    x[tolower(x) %in% MISSING] <- NA
+    value <- suppressWarnings(as.numeric(x))
+    if (all(is.na(x) | !is.na(value))) value else x
+  })
+  raw
+}
+
+# Numeric predictor columns, rows complete. Everything left out is logged.
+load_predictors <- function(path) {
+  env <- read_table(path)
+  other <- names(env)[not_predictor(names(env))]
+  if (length(other)) log_warn("Left out, not predictors: %s. Rename a column if it is a predictor.", listed(other))
+  env <- env[setdiff(names(env), other)]
+  blank <- vapply(env, function(x) all(is.na(x)), NA)
+  if (any(blank)) stop("columns without any value: ", listed(names(env)[blank]), ". Remove them or extract them again")
+  text <- names(env)[!vapply(env, is.numeric, NA)]
+  mixed <- text[vapply(env[text], function(x) any(!is.na(suppressWarnings(as.numeric(x)))), NA)]
+  if (length(mixed)) stop("columns that mix numbers and text: ", listed(mixed), ". Correct the text values")
+  if (length(text)) log_warn("Left out, not numeric: %s", listed(text))
+  env <- env[setdiff(names(env), text)]
+  if (any(vapply(env, function(x) any(is.infinite(x)), NA))) {
+    stop("infinite values in the table. Replace them with the true value or leave the cell empty")
   }
-}, error = function(e) {
-  log_error("Failed in load_env_matrix: %s\nProbable cause: CSV file missing, malformed, or without numeric columns.\nCheck: path and format of predictor CSV.\nPrevious skill: species-distribution-modeling", conditionMessage(e))
-  stop(e)
-})
-
-# ── Pairwise correlation ───────────────────────────────────────────────────
-log_step(2, "Compute pairwise Pearson correlations")
-tryCatch({
-  cor_mat <- cor(env, method = "pearson")
-  high_cor <- which(abs(cor_mat) > 0.7 & cor_mat != 1, arr.ind = TRUE)
-  high_cor_pairs <- data.frame(
-    var1 = rownames(high_cor),
-    var2 = colnames(cor_mat)[high_cor[, 2]],
-    r    = cor_mat[high_cor]
-  ) |> filter(var1 < var2) |> arrange(desc(abs(r)))
-
-  log_info("Highly correlated pairs (|r| > 0.7): %d pairs found.", nrow(high_cor_pairs))
-  if (nrow(high_cor_pairs) > 0) {
-    log_warn("%d highly correlated predictor pairs (|r| > 0.70) detected. Collinearity reduction required.", nrow(high_cor_pairs))
-    log_info("Highly correlated pairs:\n%s",
-             paste(capture.output(print(high_cor_pairs)), collapse = "\n"))
+  n_na <- colSums(is.na(env)); n_all <- nrow(env)
+  env <- env[complete.cases(env), , drop = FALSE]
+  if (nrow(env) < n_all) {
+    log_warn("%d of %d rows dropped for missing values (%s)", n_all - nrow(env), n_all,
+             listed(paste0(names(env), ": ", n_na)[n_na > 0]))
   }
-}, error = function(e) {
-  log_error("Failed in pairwise_correlation: %s\nProbable cause: non-numeric columns or remaining NA values.\nCheck: CSV data types and result of na.omit.\nPrevious skill: species-distribution-modeling", conditionMessage(e))
-  stop(e)
-})
-
-# ── VIF stepwise reduction ─────────────────────────────────────────────────
-log_step(3, "VIF stepwise predictor reduction")
-tryCatch({
-  log_info("Running VIF stepwise reduction (threshold: %g)...", vif_threshold)
-  vif_result <- vifstep(env, th = vif_threshold)
-  log_info("Variables retained after VIF reduction:\n%s",
-           paste(capture.output(print(vif_result)), collapse = "\n"))
-
-  selected <- vif_result@results$Variables
-  log_info("Final selected predictors (%d): %s", length(selected), paste(selected, collapse = ", "))
-  log_decision("selected_predictors", paste(selected, collapse = ", "),
-               paste0("VIF stepwise retained these predictors below threshold ", vif_threshold))
-
-  n_removed <- ncol(env) - length(selected)
-  if (n_removed > 0) {
-    log_warn("%d predictors removed by VIF > %g. Review whether ecologically important variables were excluded.", n_removed, vif_threshold)
+  if (ncol(env) < 2) stop(ncol(env), " numeric predictor found; at least 2 are needed")
+  if (nrow(env) < ncol(env) + 2) {
+    stop(nrow(env), " complete rows for ", ncol(env),
+         " predictors. Use more rows, or remove the columns with most missing values")
   }
-}, error = function(e) {
-  log_error("Failed in vif_stepwise_reduction: %s\nProbable cause: singular matrix, constant predictors, or usdm package failure.\nCheck: variance of each predictor and usdm package installation.\nPrevious skill: species-distribution-modeling", conditionMessage(e))
-  stop(e)
-})
+  env
+}
 
-# ── Outputs ────────────────────────────────────────────────────────────────
-log_step(4, "Write collinearity outputs")
+# VIF = diagonal of the inverse correlation matrix; infinite for predictors in an exact linear relation.
+vif <- function(cor_mat) {
+  e <- eigen(cor_mat, symmetric = TRUE); exact <- e$values < 1e-10
+  out <- drop(e$vectors[, !exact, drop = FALSE]^2 %*% (1 / e$values[!exact]))
+  out[rowSums(e$vectors[, exact, drop = FALSE]^2 > 1e-12) > 0] <- Inf
+  out
+}
+
 tryCatch({
-  write.csv(high_cor_pairs, file.path(output_dir, "high_correlation_pairs.csv"), row.names = FALSE)
-  write.csv(vif_result@results, file.path(output_dir, "vif_results.csv"), row.names = FALSE)
-  writeLines(selected, file.path(output_dir, "selected_predictors.txt"))
+  args       <- commandArgs(trailingOnly = TRUE)
+  env_file   <- if (length(args) >= 1) args[1] else "data/processed/env_matrix.csv"
+  output_dir <- if (length(args) >= 2) args[2] else "outputs"
+  threshold  <- if (length(args) >= 3) suppressWarnings(as.numeric(args[3])) else 5
+  if (!is.finite(threshold) || threshold <= 1) {
+    stop("vif_threshold must be a number above 1 (usual values: 5 or 10), not ", args[3])
+  }
+  if (!file.exists(env_file)) {
+    stop("input not found: ", env_file, ". Create it with stack_and_extract (skill geoprocessing-for-ecology)")
+  }
+  log_decision("vif_threshold", threshold, "A predictor is removed while its VIF is above this value")
+
+  log_step(1, "Load environmental predictor matrix")
+  env <- load_predictors(env_file)
+  constant <- names(env)[vapply(env, function(x) max(x) == min(x), NA)]
+  if (length(constant)) log_warn("Removed, same value in every row: %s", listed(constant))
+  env <- env[setdiff(names(env), constant)]; vars <- names(env)
+  if (!length(vars)) stop("every predictor is constant")
+  row_number <- vars[vapply(env, function(x) all(diff(sort(x)) == 1), NA)]
+  if (length(row_number)) {
+    log_warn("Looks like a row number, not a predictor: %s. Remove it from the table if so.", listed(row_number))
+  }
+  log_info("Predictors: %d | Rows: %d", length(vars), nrow(env))
+  if (nrow(env) < 30) log_warn("Only %d rows: correlations and VIF are unstable below 30.", nrow(env))
+
+  log_step(2, "Compute pairwise Pearson correlations")
+  cor_mat <- cor(env)
+  at <- which(t(upper.tri(cor_mat) & abs(cor_mat) > R_LIMIT), arr.ind = TRUE)     # row by row, as in Python
+  pairs <- data.frame(var1 = vars[at[, 2]], var2 = vars[at[, 1]], r = round(cor_mat[at], 4))
+  pairs <- pairs[order(-abs(pairs$r)), ]
+  log_info("Pairs with |r| > %g: %d\n%s", R_LIMIT, nrow(pairs),
+           if (nrow(pairs)) paste(capture.output(print(pairs, row.names = FALSE)), collapse = "\n") else "")
+
+  log_step(3, "VIF stepwise predictor reduction")
+  selected <- vars; step <- when_removed <- setNames(rep(NA_real_, length(vars)), vars)
+  repeat {                                             # on a tie the later column goes
+    v <- vif(cor_mat[selected, selected, drop = FALSE])
+    if (max(v) <= threshold) break
+    worst <- max(which(v >= max(v) * (1 - 1e-8)))
+    step[selected[worst]] <- sum(!is.na(step)) + 1; when_removed[selected[worst]] <- v[worst]
+    log_info("Removed %d: '%s' (VIF = %.4g)", as.integer(step[selected[worst]]), selected[worst], v[worst])
+    selected <- selected[-worst]
+  }
+  log_decision("selected_predictors", listed(selected), sprintf("all VIF <= %g", threshold))
+  if (any(!is.na(step))) log_warn("%d predictors removed by VIF. Check that none is ecologically important.", sum(!is.na(step)))
+  left <- pairs[pairs$var1 %in% selected & pairs$var2 %in% selected, ]
+  if (nrow(left)) {
+    log_warn("Selected predictors that still have |r| > %g: %s. Keep one of each pair.", R_LIMIT,
+             paste(left$var1, left$var2, sep = " ~ ", collapse = "; "))
+  }
+
+  log_step(4, "Write collinearity outputs")
+  off <- abs(cor_mat); diag(off) <- 0
+  report <- data.frame(variable = vars, VIF = round(vif(cor_mat), 4), max_abs_r = round(apply(off, 1, max), 4),
+                       decision = ifelse(is.na(step), "keep", "remove"), step = step,
+                       VIF_when_removed = round(when_removed, 4))
+  if (length(constant)) {
+    report <- rbind(report, data.frame(variable = constant, VIF = NA, max_abs_r = NA, decision = "remove (constant)",
+                                       step = NA, VIF_when_removed = NA))
+  }
+  dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
+  save_csv <- function(x, file) write.csv(x, file.path(output_dir, file), row.names = FALSE, na = "",
+                                        fileEncoding = "UTF-8")
+  save_csv(report, "collinearity_report.csv")
+  save_csv(pairs, "high_correlation_pairs.csv")
+  save_csv(data.frame(variable = selected, VIF = round(v, 4), Variables = selected), "vif_results.csv")
+  writeLines(enc2utf8(selected), file.path(output_dir, "selected_predictors.txt"), useBytes = TRUE)
   log_info("Outputs written to: %s", output_dir)
 }, error = function(e) {
-  log_error("Failed in write_outputs: %s\nProbable cause: write permissions or non-existent output directory.\nCheck: output_dir and filesystem permissions.\nPrevious skill: species-distribution-modeling", conditionMessage(e))
+  log_error("Collinearity check stopped: %s", conditionMessage(e))
   stop(e)
 })

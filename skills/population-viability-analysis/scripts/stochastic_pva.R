@@ -1,18 +1,23 @@
 # ecological-agent-skills / Copyright (C) 2026 Francisco Diego Barros Barata
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Usage: Rscript stochastic_pva.R <vital_rates_csv> <output_dir> [n_init] [t_max] [n_sim] [quasi_ext]
+# Usage: Rscript stochastic_pva.R <vital_rates_csv> <output_dir> [n_init] [t_max] [n_sim] [quasi_ext] [--gen_time G] [--seed 42] [--fecundity a_1_2,a_1_3] [--method draws] [--demographic]
 #
-# Stochastic PVA via Monte Carlo simulation. Vital rates are drawn each year
-# from Beta distributions (survival/stasis) or Lognormal distributions
-# (fecundity), parameterised from observed inter-annual variation.
+# Stochastic population viability analysis (time step: one year), same method as pva_analysis.py.
 #
-# Outputs:
-#   stochastic_pva_results.csv    — P(quasi-extinction), MTE, lambda_s per threshold
-#   extinction_curve.csv          — P(ext) vs time
-#   trajectory_plot.png           — 200 stochastic trajectories + median
-#   extinction_curve.png          — Cumulative extinction probability over time
-#   iucn_criterion_e.csv          — IUCN Criterion E classification
+#   vital_rates_csv  one row per year, columns a_i_j (rate from stage j to stage i), year, and optional N (or population_N);
+#                    CSV UTF-8 with commas
+#   n_init           start size (default: N of the latest year that has one)
+#   quasi_ext        an event is the first year with N <= this value (default 50)
+#   --gen_time       generation time in years (default: from the mean matrix)
+#   --fecundity      full list of the elements that are reproduction; all others are survival/growth
+#                    (default: row 1 without a_1_1, because a_1_1 is stasis in a stage model)
+#   --method         draws = independent Beta (survival) and lognormal (fecundity) draws;
+#                    years = resample whole observed years, which keeps the correlations
+#   --demographic    add chance in the fate of each individual (binomial, Poisson)
+#
+# Outputs: stochastic_pva_results.csv, extinction_curve.csv, iucn_criterion_e.csv,
+#          trajectory_plot.png, extinction_curve.png
 
 # ── Inline logger ─────────────────────────────────────────────────────────────
 SKILL_NAME <- "population-viability-analysis"
@@ -24,335 +29,275 @@ log_step <- function(n, d) log_info("-- STEP %d: %s", n, d)
 log_decision <- function(v, val, why) log_info("DECISION | %s = %s | %s", v, val, why)
 dir.create("logs", recursive=TRUE, showWarnings=FALSE)
 
-suppressPackageStartupMessages(library(popbio))
-suppressPackageStartupMessages(library(dplyr))
-suppressPackageStartupMessages(library(ggplot2))
-
+# Positional arguments come before the --options; write NA to keep a default
 args <- commandArgs(trailingOnly = TRUE)
-if (length(args) < 2) {
-  cat("Usage: Rscript stochastic_pva.R <vital_rates_csv> <output_dir>",
-      "[n_init] [t_max] [n_sim] [quasi_ext]\n")
-  quit(status = 1)
+usage <- "Usage: Rscript stochastic_pva.R <vital_rates_csv> <output_dir> [n_init] [t_max] [n_sim] [quasi_ext] [--gen_time G] [--seed 42] [--fecundity a_1_2,a_1_3] [--method draws] [--demographic]"
+opt <- list()
+while (length(i <- grep("^--", args)) > 0) {
+  i <- i[1]; key <- sub("^--", "", args[i])
+  if (!key %in% c("gen_time", "seed", "fecundity", "method", "demographic")) stop("Unknown option --", key, "\n", usage)
+  if (key == "demographic") { opt[[key]] <- TRUE; args <- args[-i]; next }
+  if (i == length(args)) stop("--", key, " needs a value")
+  opt[[key]] <- args[i + 1]; args <- args[-c(i, i + 1)]
+}
+if (length(args) < 2) { cat(usage, "\n"); quit(status = 1) }
+num <- function(text, default, name, min, whole = FALSE) {
+  if (is.null(text) || is.na(text) || text == "NA") return(default)
+  x <- suppressWarnings(as.numeric(text))
+  if (!is.finite(x) || x < min || (whole && x %% 1 != 0)) stop(name, " must be a ", if (whole) "whole ", "number >= ", min, ", not '", text, "'")
+  x
 }
 
-vr_path    <- args[1]
-output_dir <- args[2]
-n_init     <- if (length(args) >= 3) as.integer(args[3]) else NA_integer_
-t_max      <- if (length(args) >= 4) as.integer(args[4]) else 100L
-n_sim      <- if (length(args) >= 5) as.integer(args[5]) else 1000L
-quasi_ext  <- if (length(args) >= 6) as.numeric(args[6]) else 50
-
-# ── Input precondition checks ─────────────────────────────────────────────────
-if (!file.exists(vr_path)) {
-  log_error("Input not found: %s\nProbable cause: previous step did not complete.\nCheck: outputs of the previous skill.\nPrevious skill: population-viability-analysis (matrix_pva)", vr_path)
-  stop("Missing input: ", vr_path)
+# ── Shared with the other R script of this skill: keep both copies equal ──────
+# Read a comma-separated CSV as trimmed text, with the missing-value codes as NA and without empty rows
+read_table <- function(path) {
+  if (!file.exists(path)) stop("Input not found: ", path, ". Give the path of the vital rates CSV.")
+  lines <- suppressWarnings(readLines(path))
+  if (!all(validUTF8(lines))) stop(path, " is not UTF-8. Save the file as CSV UTF-8.")
+  Encoding(lines) <- "UTF-8"; lines[1] <- sub("^\ufeff", "", lines[1])
+  if (grepl(";", lines[1])) stop(path, " uses ; between columns. Use commas between columns and a point for decimals.")
+  raw <- tryCatch(read.csv(text = lines, header = FALSE, colClasses = "character", na.strings = character(), fill = FALSE, encoding = "UTF-8"),
+                  error = function(e) stop(path, " needs a header and rows of data, all with the same number of columns (", conditionMessage(e), "). Correct the file."))
+  raw[] <- lapply(raw, trimws, whitespace = "[\\h\\v]")
+  col_names <- unlist(raw[1, ])
+  twice <- col_names[duplicated(col_names) & col_names != ""]
+  if (length(twice) > 0) stop("Column ", twice[1], " appears twice. Keep one.")
+  vr <- raw[-1, , drop = FALSE]; names(vr) <- col_names
+  vr[] <- lapply(vr, function(x) replace(x, x %in% c("", "NA", "N/A", "NaN", "nan", "NULL", "null"), NA))
+  vr <- vr[rowSums(!is.na(vr)) > 0, , drop = FALSE]
+  if (nrow(vr) == 0) stop(path, " needs a header and rows of data. Correct the file.")
+  vr
 }
-
-log_decision("t_max", t_max, "Time horizon in years for stochastic simulation")
-log_decision("n_sim", n_sim, "Number of Monte Carlo simulation replicates")
-log_decision("quasi_ext", quasi_ext, "Quasi-extinction threshold in individuals (IUCN Criterion E basis)")
-log_decision("n_init", ifelse(is.na(n_init), "from_data", n_init), "Initial N; NA means read from vital_rates_csv last year or default 1000")
-
-dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
-
-# ── Load vital rates ─────────────────────────────────────────────────────────
-log_step(1, "Load vital rates CSV and detect matrix structure")
-tryCatch({
-  vr <- read.csv(vr_path)
-  log_info("Loaded vital rates: %d rows, %d columns.", nrow(vr), ncol(vr))
-
-  mat_cols <- grep("^a_[0-9]+_[0-9]+$", names(vr), value = TRUE)
-  if (length(mat_cols) == 0) {
-    log_error("No matrix element columns (a_i_j) found in CSV.\nProbable cause: incorrect vital rates file format.\nCheck: CSV column names.\nPrevious skill: population-viability-analysis (matrix_pva)")
-    stop("No matrix element columns (a_i_j) found in vital_rates_csv.")
+# One column as numbers; text that is not a number stops the run
+numbers <- function(vr, name) {
+  x <- suppressWarnings(as.numeric(vr[[name]]))
+  bad <- vr[[name]][!is.na(vr[[name]]) & !is.finite(x)]
+  if (length(bad) > 0) stop("Column ", name, " is not numeric: '", bad[1], "'. ",
+                            if (tolower(name) == "year") "For an interval such as 2001-2002, write the year of the second census. ",
+                            "Use a decimal point, no thousands separator, and no summary rows.")
+  x
+}
+# Table in order of year, rates X (years x elements), row and column index, fecundity flag, number of stages
+load_rates <- function(path, fecundity) {
+  vr <- read_table(path)
+  cols <- grep("^a_[1-9][0-9]*_[1-9][0-9]*$", names(vr), value = TRUE)
+  odd <- setdiff(grep("^a[^a-z0-9]*[0-9]+[^a-z0-9]*[0-9]+[^a-z0-9]*$", names(vr), value = TRUE, ignore.case = TRUE), cols)
+  if (length(odd) > 0) stop("These columns look like rates but are not named a_i_j: ", paste(odd, collapse = ", "), ". Rename them, for example a_2_1.")
+  if (length(cols) == 0) stop("No a_i_j column found. Name the rate from stage j to stage i as a_i_j, for example a_2_1.")
+  log_decision("elements", paste(cols, collapse = ", "), "All other elements of the matrix are 0")
+  year <- which(tolower(names(vr)) == "year")
+  if (length(year) > 0) {
+    y <- numbers(vr, names(vr)[year[1]])
+    if (length(year) > 1 || anyNA(y) || anyDuplicated(y)) stop("Give one column year, with a different year in every row.")
+    rownames(vr) <- paste("year", y); vr <- vr[order(y), , drop = FALSE]
+  } else {
+    log_warn("No column named year: each row counts as one year and the rows are taken in file order, the last one as the latest.")
+    rownames(vr) <- paste("row", seq_len(nrow(vr)))
   }
-
-  if (nrow(vr) < 5) {
-    log_warn("Short time series (%d anos). Variance estimates may be imprecise; high n_sim recommended.", nrow(vr))
+  row <- as.integer(sub("^a_([0-9]+)_.*", "\\1", cols)); col <- as.integer(sub(".*_", "", cols))
+  k <- max(row, col)
+  if (!setequal(c(row, col), seq_len(k))) stop("Stages must be numbered 1 to ", k, " without gaps. Check the a_i_j column names.")
+  X <- matrix(unlist(lapply(cols, numbers, vr = vr)), nrow(vr), dimnames = list(NULL, cols))
+  gaps <- rowSums(is.na(X)) > 0
+  if (any(gaps)) log_warn("%d of %d years have a missing rate and are left out of the rates.", sum(gaps), nrow(X))
+  X <- X[!gaps, , drop = FALSE]
+  if (nrow(X) == 0 || any(X < 0)) stop("Rates must be >= 0, with at least one complete year. Correct the a_i_j columns.")
+  first_row <- row == 1 & (col > 1 | k == 1)
+  if (!is.null(fecundity)) {
+    given <- trimws(strsplit(fecundity, ",")[[1]])
+    if (!all(given %in% cols)) stop("--fecundity names columns that do not exist: ", paste(setdiff(given, cols), collapse = ", "))
+    fec <- cols %in% given
+    left_out <- cols[first_row & !fec & colSums(X) > 0]
+    if (length(left_out) > 0) log_warn("%s not in --fecundity, so taken as survival back to stage 1. --fecundity replaces the default list: if they are reproduction, give the full list.", paste(left_out, collapse = ", "))
+  } else {
+    fec <- first_row
+    if (k > 1 && any(X[, row == 1 & col == 1] > 0)) log_warn("a_1_1 is taken as stasis (survival). If it is reproduction, use --fecundity %s", paste(c("a_1_1", cols[fec]), collapse = ","))
   }
-
-  indices <- regmatches(mat_cols, gregexpr("[0-9]+", mat_cols))
-  k       <- max(sapply(indices, function(x) max(as.integer(x))))
-  log_info("Matrix dimension detected: %d x %d", k, k)
-  log_decision("k", k, "Matrix dimension inferred from max index in vital rate column names")
-}, error = function(e) {
-  log_error("Failed in load_vital_rates: %s\nProbable cause: malformed CSV file or missing.\nCheck: path and format of vital rates CSV.\nPrevious skill: population-viability-analysis (matrix_pva)", conditionMessage(e))
-  stop(e)
-})
-
-# Per-element mean and variance
-log_step(2, "Compute per-element mean and variance for distribution parameterisation")
-tryCatch({
-  vr_stats <- lapply(mat_cols, function(col) {
-    x    <- vr[[col]][!is.na(vr[[col]])]
-    mu   <- mean(x)
-    sig2 <- var(x)
-    list(col = col, mu = mu, sig2 = sig2)
-  })
-  names(vr_stats) <- mat_cols
-  log_info("Vital rate statistics computed for %d matrix elements.", length(vr_stats))
-}, error = function(e) {
-  log_error("Failed in compute_vr_stats: %s\nProbable cause: columns with all NA values.\nCheck: completeness of vital rates data.\nPrevious skill: population-viability-analysis (matrix_pva)", conditionMessage(e))
-  stop(e)
-})
-
-# ── Beta distribution parameterisation (for survival/stasis: bounded [0,1]) ──
-beta_params <- function(mu, sig2) {
-  if (is.na(sig2) || sig2 <= 0 || mu <= 0 || mu >= 1) return(NULL)
-  # Cap variance to stay in valid Beta range
-  max_sig2 <- mu * (1 - mu) - 1e-6
-  sig2_use  <- min(sig2, max_sig2 * 0.95)
-  denom <- mu * (1 - mu) / sig2_use - 1
-  list(shape1 = mu * denom, shape2 = (1 - mu) * denom)
+  log_decision("fecundity", paste(cols[fec], collapse = ", "), "All other elements are survival or growth")
+  for (j in seq_len(k)) {
+    total <- rowSums(X[, col == j & !fec, drop = FALSE])
+    if (any(total > 1 + 1e-6)) stop(sprintf("Survival out of stage %d sums to %.3f in one year, above 1. Correct the rates, or list all the elements that are reproduction in --fecundity.", j, max(total)))
+  }
+  list(vr = vr, X = X, row = row, col = col, fec = fec, k = k)
+}
+to_matrix <- function(values, d) { A <- matrix(0, d$k, d$k); A[cbind(d$row, d$col)] <- values; A }
+growth_rate <- function(A) max(Re(eigen(A, only.values = TRUE)$values))
+# Growth rate, stable stage w, reproductive value v, sensitivity, elasticity, and
+# generation time (mean age of parents at the stable stage) from the fecundity part F
+eigen_analysis <- function(A, F) {
+  dominant <- function(M) { e <- eigen(M); x <- abs(Re(e$vectors[, which.max(Re(e$values))])); x / sum(x) }
+  lam <- growth_rate(A); w <- dominant(A); v <- dominant(t(A))
+  if (lam < 1e-12 || sum(v * w) < 1e-12) stop("The mean matrix has no single growth rate. Check that every stage leads to reproduction or survival.")
+  apart <- which(v < 1e-12 | w < 1e-12)
+  if (length(apart) > 0) log_warn("The life cycle is not connected: stage %s has no reproductive value or no share in the stable stage distribution, so lambda describes only a part of it. Leave out a post-reproductive stage.", paste(apart, collapse = ", "))
+  S <- outer(v, w) / sum(v * w); births <- sum(v * (F %*% w))
+  list(lambda = lam, w = w, v = v / (if (v[1] > 1e-12) v[1] else max(v)), S = S, E = S * A / lam,
+       gen_time = if (births > 1e-12 && nrow(A) > 1) lam * sum(v * w) / births else NA_real_)
+}
+# Latest count in population_N or N; NA when the table has none
+last_count <- function(vr) {
+  name <- intersect(c("population_N", "N"), names(vr))[1]
+  i <- if (is.na(name)) integer(0) else which(!is.na(numbers(vr, name)))
+  if (length(i) == 0) return(NA_real_)
+  i <- max(i); log_info("Latest count: column %s, %s", name, rownames(vr)[i])
+  if (i < nrow(vr)) log_warn("The latest count is from %s, but the table ends in %s. Give n_init if the size has changed.", rownames(vr)[i], rownames(vr)[nrow(vr)])
+  numbers(vr, name)[i]
 }
 
-# Lognormal parameterisation (for fecundity: unbounded > 0)
-lnorm_params <- function(mu, sig2) {
-  if (is.na(sig2) || sig2 <= 0 || mu <= 0) return(NULL)
-  sigma2_ln <- log(1 + sig2 / mu^2)
-  mu_ln     <- log(mu) - sigma2_ln / 2
-  list(meanlog = mu_ln, sdlog = sqrt(sigma2_ln))
-}
-
-# ── Draw a random matrix ──────────────────────────────────────────────────────
-draw_matrix <- function() {
-  A <- matrix(0, k, k)
-  for (vs in vr_stats) {
-    idx <- as.integer(regmatches(vs$col, gregexpr("[0-9]+", vs$col))[[1]])
-    i   <- idx[1]; j <- idx[2]
-    # Fecundity row (row 1): lognormal; survival/stasis: beta
-    if (i == 1 && vs$mu > 0) {
-      params <- lnorm_params(vs$mu, vs$sig2)
-      val    <- if (!is.null(params)) max(0, rlnorm(1, params$meanlog, params$sdlog))
-                else vs$mu
+# n random years (n x elements) and how many had survival rescaled to a sum of 1
+draw_rates <- function(d, method, n) {
+  if (method == "years") return(list(R = d$X[sample.int(nrow(d$X), n, replace = TRUE), , drop = FALSE], over = 0))
+  R <- matrix(colMeans(d$X), n, ncol(d$X), byrow = TRUE)
+  for (i in seq_len(ncol(R))) {
+    mu <- R[1, i]; v <- var(d$X[, i])
+    if (v < 1e-15) next
+    if (d$fec[i]) {
+      s2 <- log1p(v / mu^2)
+      R[, i] <- rlnorm(n, log(mu) - s2 / 2, sqrt(s2))
     } else {
-      params <- beta_params(vs$mu, vs$sig2)
-      val    <- if (!is.null(params)) rbeta(1, params$shape1, params$shape2)
-                else min(max(vs$mu, 0), 1)
+      phi <- mu * (1 - mu) / min(v, 0.95 * mu * (1 - mu)) - 1
+      R[, i] <- rbeta(n, mu * phi, (1 - mu) * phi)
     }
-    A[i, j] <- val
   }
-  A
+  over <- logical(n)
+  for (j in unique(d$col)) {
+    cells <- d$col == j & !d$fec
+    total <- rowSums(R[, cells, drop = FALSE])
+    over <- over | total > 1
+    R[, cells] <- R[, cells] / pmax(total, 1)
+  }
+  list(R = R, over = sum(over))
+}
+# One year for all runs (n: runs x stages)
+advance <- function(n, R, d, demographic) {
+  new <- 0 * n
+  big <- 1e6                         # above this, chance among individuals is negligible
+  left <- n; p_left <- n * 0 + 1     # individuals, and probability, not yet given a fate
+  for (e in seq_len(ncol(R))) {
+    i <- d$row[e]; j <- d$col[e]
+    if (!demographic) {
+      m <- R[, e] * n[, j]
+    } else if (d$fec[e]) {
+      mean <- R[, e] * n[, j]
+      m <- ifelse(mean > big, round(mean), rpois(nrow(n), pmin(mean, big)))
+    } else {
+      p <- pmin(pmax(R[, e] / pmax(p_left[, j], 1e-12), 0), 1)
+      m <- ifelse(left[, j] > big, round(left[, j] * p), rbinom(nrow(n), pmin(left[, j], big), p))
+      left[, j] <- left[, j] - m; p_left[, j] <- p_left[, j] - R[, e]
+    }
+    new[, i] <- new[, i] + m
+  }
+  new
 }
 
-# ── Initial population vector ─────────────────────────────────────────────────
-log_step(3, "Compute mean matrix and stable stage distribution for initial vector")
 tryCatch({
-  A_mean <- matrix(0, k, k)
-  for (vs in vr_stats) {
-    idx <- as.integer(regmatches(vs$col, gregexpr("[0-9]+", vs$col))[[1]])
-    A_mean[idx[1], idx[2]] <- vs$mu
+  out_dir     <- args[2]
+  n0          <- num(args[3], NA_real_, "n_init", 1, whole = TRUE)
+  t_max       <- num(args[4], 100, "t_max", 1, whole = TRUE)
+  n_sim       <- num(args[5], 1000, "n_sim", 1, whole = TRUE)
+  quasi_ext   <- num(args[6], 50, "quasi_ext", 0)
+  gen         <- num(opt$gen_time, NA_real_, "--gen_time", 1e-6)
+  seed        <- num(opt$seed, 42, "--seed", 0, whole = TRUE)
+  method      <- if (is.null(opt$method)) "draws" else opt$method
+  demographic <- isTRUE(opt$demographic)
+  if (!method %in% c("draws", "years")) stop("--method must be draws or years")
+  if (quasi_ext < 1 && !demographic) stop("Without --demographic N is not a whole number and never reaches 0. Use quasi_ext = 1 or add --demographic.")
+  set.seed(seed)
+  log_decision("seed", seed, "Same seed and input give the same result")
+
+  log_step(1, "Load vital rates")
+  d <- load_rates(args[1], opt$fecundity)
+  suppressPackageStartupMessages(library(ggplot2))
+  log_info("%d complete years, %d stages", nrow(d$X), d$k)
+
+  log_step(2, "Mean matrix, initial population size and generation time")
+  mu <- colMeans(d$X)
+  e  <- eigen_analysis(to_matrix(mu, d), to_matrix(mu * d$fec, d))
+  given <- !is.na(n0)
+  if (!given) n0 <- last_count(d$vr)
+  if (is.na(n0)) stop("No initial population size. Give n_init, or a column N or population_N in the table.")
+  log_decision("n0", format(n0), if (given) "Given as n_init" else "Latest count in the table")
+  if (!is.finite(n0) || n0 <= quasi_ext) stop(sprintf("The start size (%g) is not above the quasi-extinction threshold (%g): the event has already happened. Use a lower quasi_ext.", n0, quasi_ext))
+  from_matrix <- is.na(gen)
+  if (from_matrix) gen <- e$gen_time
+  if (is.na(gen)) stop("The generation time cannot be computed (one stage, no fecundity, or a stage without reproduction that dominates lambda: leave it out). Give --gen_time in years.")
+  log_decision("gen_time", round(gen, 3), if (!from_matrix) "Given as --gen_time" else
+    "Mean age of parents at the stable stage: lambda * v'w / (v'Fw); give --gen_time if it is known")
+  if (nrow(d$X) < 2) stop("Variation between years needs at least 2 complete years. Use matrix_pva.R for a single matrix.")
+  if (nrow(d$X) < 5) log_warn("Only %d years: the variance between years is very uncertain.", nrow(d$X))
+  v <- apply(d$X, 2, var)
+  if (method == "draws" && any(!d$fec & v > 0.95 * mu * (1 - mu) & v > 1e-15))
+    log_warn("Some survival rates vary more than a Beta distribution allows; their variance is reduced. Consider --method years.")
+  dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+  log_step(3, "Stochastic simulation")
+  horizon <- max(t_max, 100)
+  log_decision("method", method, sprintf("%d runs of %d years (Criterion E needs up to 100), demographic = %s", as.integer(n_sim), as.integer(horizon), demographic))
+  n <- if (demographic) t(matrix(rmultinom(n_sim, round(n0), e$w), d$k)) else matrix(n0 * e$w, n_sim, d$k, byrow = TRUE)
+  N <- matrix(0, n_sim, horizon + 1); N[, 1] <- rowSums(n); rescaled <- 0
+  for (t in seq_len(horizon)) {
+    x <- draw_rates(d, method, n_sim)
+    n <- advance(n, x$R, d, demographic)
+    N[, t + 1] <- rowSums(n); rescaled <- rescaled + x$over
   }
-  SS <- stable.stage(A_mean)
+  if (rescaled > 0) log_warn("In %.1f%% of the simulated years the survival out of a stage was above 1 and was rescaled to 1, which lowers mean survival. --method years avoids this.", 100 * rescaled / (n_sim * horizon))
+  below <- N[, -1, drop = FALSE] <= quasi_ext
+  first <- max.col(below, "first"); first[rowSums(below) == 0] <- NA               # first year at or below the threshold
+  curve <- vapply(seq_len(horizon), function(t) mean(!is.na(first) & first <= t), 0)
 
-  n0 <- if (!is.na(n_init)) n_init else {
-    if ("population_N" %in% names(vr)) as.integer(tail(vr$population_N, 1))
-    else 1000L
+  log_step(4, "Stochastic growth rate from a separate run without threshold")
+  n <- matrix(e$w, 1000, d$k, byrow = TRUE); logs <- numeric(250)
+  for (t in seq_along(logs)) {
+    n <- advance(n, draw_rates(d, method, 1000)$R, d, FALSE)
+    g <- rowSums(n); n <- n / ifelse(g > 0, g, 1); logs[t] <- mean(log(g))
   }
-  log_decision("n0", n0, "Initial N; from CLI arg or last year in vital_rates_csv or default 1000")
+  lambda_s <- exp(mean(logs[-(1:50)]))
 
-  if (n0 <= quasi_ext) {
-    log_warn("n0 (%d) <= quasi_ext (%g). Population starts below quasi-extinction threshold.", n0, quasi_ext)
-  }
-}, error = function(e) {
-  log_error("Failed in compute_initial_vector: %s\nProbable cause: singular matrix or complex eigenvalues in A_mean.\nCheck: structure of transition matrix.\nPrevious skill: population-viability-analysis (matrix_pva)", conditionMessage(e))
-  stop(e)
-})
+  log_step(5, "Extinction curve and IUCN Criterion E")
+  event <- if (quasi_ext > 1) sprintf("quasi-extinction (N <= %g): upper limit of the extinction risk in this model", quasi_ext) else sprintf("extinction (N <= %g)", quasi_ext)
+  if (quasi_ext > 1) log_warn("Criterion E is about extinction. Quasi-extinction at N <= %g is more likely than extinction, so the category may be too high. Use quasi_ext = 1 with --demographic for Criterion E.", quasi_ext)
+  if (quasi_ext < 20 && !demographic) log_warn("Without chance among individuals the risk of very small populations is too low. Add --demographic.")
+  ext_df <- data.frame(time = seq_len(t_max), p_extinction = round(curve[seq_len(t_max)], 4))
+  write.csv(ext_df, file.path(out_dir, "extinction_curve.csv"), row.names = FALSE)
+  years <- round(c(min(100, max(10, 3 * gen)), min(100, max(20, 5 * gen)), 100))
+  iucn <- data.frame(category = c("CR", "EN", "VU"), threshold = c(0.5, 0.2, 0.1), time_horizon = years, p_extinction = round(curve[years], 4))
+  iucn$qualifies <- iucn$p_extinction >= iucn$threshold
+  iucn$p_se <- round(sqrt(iucn$p_extinction * (1 - iucn$p_extinction) / n_sim), 4)
+  iucn$event <- event
+  write.csv(iucn, file.path(out_dir, "iucn_criterion_e.csv"), row.names = FALSE)
+  for (i in which(abs(iucn$p_extinction - iucn$threshold) < 2 * iucn$p_se))
+    log_warn("P = %.3f is within simulation error of the %s limit. Increase n_sim.", iucn$p_extinction[i], iucn$category[i])
+  risk_cat <- c(iucn$category[iucn$qualifies], "Not met")[1]
 
-# ── Monte Carlo simulation ────────────────────────────────────────────────────
-log_step(4, "Monte Carlo stochastic simulation")
-log_info("Running %d stochastic simulations (t_max = %d, Ne = %g, N0 = %d)...",
-         n_sim, t_max, quasi_ext, n0)
+  log_step(6, "Write results")
+  hit <- first[!is.na(first) & first <= t_max]
+  q <- if (length(hit) >= 10) quantile(hit, c(0.5, 0.025, 0.975)) else rep(NA, 3)
+  results <- c(n_simulations = n_sim, n_init = n0, quasi_ext_threshold = quasi_ext, t_max = t_max, p_extinction = round(curve[t_max], 4),
+    mte_mean_yr = if (length(hit) > 0) round(mean(hit), 1) else NA, mte_CI_2.5 = round(q[[2]], 1), mte_CI_97.5 = round(q[[3]], 1),
+    lambda_s = round(lambda_s, 4), iucn_category = risk_cat, mte_median_yr = round(q[[1]], 1), mte_runs_used = length(hit),
+    median_time_all_runs_yr = which(curve[seq_len(t_max)] >= 0.5)[1], generation_time_yr = round(gen, 2), seed = seed,
+    method = method, demographic = demographic, event = event)
+  write.csv(data.frame(metric = names(results), value = unname(results)), file.path(out_dir, "stochastic_pva_results.csv"), row.names = FALSE)
+  log_info("P(N <= %g within %d years) = %.4f; lambda_s = %.4f; Criterion E: %s", quasi_ext, as.integer(t_max), curve[t_max], lambda_s, risk_cat)
+  log_info("Mean and median time use only the %d of %d runs that reached the threshold within %d years.", length(hit), as.integer(n_sim), as.integer(t_max))
 
-tryCatch({
-  all_N     <- matrix(NA_real_, n_sim, t_max + 1)
-  ext_times <- rep(NA_integer_, n_sim)
-
-  for (s in seq_len(n_sim)) {
-    n_vec      <- round(n0 * SS)
-    N_total    <- numeric(t_max + 1)
-    N_total[1] <- sum(n_vec)
-    extinct    <- FALSE
-
-    for (t in seq_len(t_max)) {
-      if (!extinct) {
-        A_t   <- draw_matrix()
-        n_vec <- A_t %*% n_vec
-        N_t   <- sum(n_vec)
-        N_total[t + 1] <- N_t
-
-        if (N_t <= quasi_ext) {
-          extinct            <- TRUE
-          ext_times[s]       <- t
-          N_total[(t + 1):length(N_total)] <- 0
-        }
-      }
-    }
-    all_N[s, ] <- N_total
-  }
-  log_info("Simulations complete. Extinctions observed: %d / %d (%.1f%%)",
-           sum(!is.na(ext_times)), n_sim, 100 * mean(!is.na(ext_times)))
-}, error = function(e) {
-  log_error("Failed in monte_carlo_simulation: %s\nProbable cause: parameter sampling error or numerical overflow.\nCheck: distribution parameters (mu, sig2) for each matrix element.\nPrevious skill: population-viability-analysis (matrix_pva)", conditionMessage(e))
-  stop(e)
-})
-
-# ── Extinction probability over time ──────────────────────────────────────────
-log_step(5, "Compute extinction probability curve over time")
-tryCatch({
-  ext_curve <- numeric(t_max)
-  for (t in seq_len(t_max)) {
-    ext_curve[t] <- mean(!is.na(ext_times) & ext_times <= t, na.rm = TRUE)
-  }
-
-  ext_df <- data.frame(time = seq_len(t_max), p_extinction = ext_curve)
-  write.csv(ext_df, file.path(output_dir, "extinction_curve.csv"), row.names = FALSE)
-  log_info("Extinction curve written. P(ext at t=%d) = %.4f", t_max, ext_curve[t_max])
-}, error = function(e) {
-  log_error("Failed in extinction_curve: %s\nProbable cause: malformed ext_times vector or inaccessible output directory.\nCheck: output_dir and simulation results.\nPrevious skill: population-viability-analysis (matrix_pva)", conditionMessage(e))
-  stop(e)
-})
-
-# ── IUCN thresholds ───────────────────────────────────────────────────────────
-log_step(6, "Classify IUCN Criterion E category")
-tryCatch({
-  # IUCN Criterion E time horizons (generation time = t_max / 5 as approximation)
-  gen_time <- t_max / 5  # placeholder; adjust if generation time known
-  log_decision("gen_time", gen_time, "Approximated as t_max/5; replace with known generation time if available")
-
-  iucn_df <- data.frame(
-    category    = c("CR", "EN", "VU"),
-    threshold   = c(0.50, 0.20, 0.10),
-    time_horizon = c(min(100, max(10, 3 * gen_time)),
-                     min(100, max(20, 5 * gen_time)),
-                     100)
-  )
-  iucn_df$p_extinction <- sapply(round(iucn_df$time_horizon), function(T) {
-    t_use <- min(T, t_max)
-    ext_curve[t_use]
-  })
-  iucn_df$qualifies <- iucn_df$p_extinction >= iucn_df$threshold
-  write.csv(iucn_df, file.path(output_dir, "iucn_criterion_e.csv"), row.names = FALSE)
-
-  # Overall risk category
-  risk_cat <- if (iucn_df$qualifies[iucn_df$category == "CR"]) "CR" else
-              if (iucn_df$qualifies[iucn_df$category == "EN"]) "EN" else
-              if (iucn_df$qualifies[iucn_df$category == "VU"]) "VU" else "LC/NT"
-
-  log_info("P(quasi-extinction <= %g at t = %d yr) = %.3f", quasi_ext, t_max, ext_curve[t_max])
-  log_info("IUCN Criterion E category: %s", risk_cat)
-
-  if (risk_cat %in% c("CR", "EN")) {
-    log_warn("IUCN category %s detected. Consider urgent conservation measures.", risk_cat)
-  }
-}, error = function(e) {
-  log_error("Failed in iucn_classification: %s\nProbable cause: empty extinction curve or invalid temporal horizons.\nCheck: simulation results and t_max parameter.\nPrevious skill: population-viability-analysis (matrix_pva)", conditionMessage(e))
-  stop(e)
-})
-
-# ── Results summary ────────────────────────────────────────────────────────────
-log_step(7, "Compute MTE, stochastic lambda_s, and write results summary")
-tryCatch({
-  # MTE
-  valid_ext <- ext_times[!is.na(ext_times)]
-  mte_mean  <- if (length(valid_ext) > 0) mean(valid_ext) else Inf
-  mte_ci    <- if (length(valid_ext) >= 10)
-                 quantile(valid_ext, c(0.025, 0.975)) else c(NA, NA)
-
-  if (length(valid_ext) < 10) {
-    log_warn("Fewer than 10 extinctions observed (%d). MTE confidence interval not calculated.", length(valid_ext))
-  }
-
-  # Stochastic growth rate (log lambda_s) — SURVIVOR-CONDITIONED
-  log_Ns <- log(all_N[, ncol(all_N)])
-  n_surviving <- sum(is.finite(log_Ns) & log_Ns > 0)
-  n_total_sims <- nrow(all_N)
-  log_Ns <- log_Ns[is.finite(log_Ns) & log_Ns > 0]
-  lambda_s <- if (length(log_Ns) > 0) exp(mean(log_Ns - log(n0)) / t_max) else NA
-  if (n_surviving < n_total_sims) {
-    log_warn("lambda_s is conditioned on %d/%d surviving simulations (%.1f%% extinct). Estimate is biased upward.",
-             n_surviving, n_total_sims, (1 - n_surviving / n_total_sims) * 100)
-  }
-  log_decision("lambda_s", ifelse(is.na(lambda_s), "NA", round(lambda_s, 4)),
-               sprintf("Stochastic growth rate from %d/%d surviving simulations (survivor-conditioned)", n_surviving, n_total_sims))
-
-  # Results summary
-  results_df <- data.frame(
-    metric = c("n_simulations", "n_init", "quasi_ext_threshold", "t_max",
-               "p_extinction", "mte_mean_yr", "mte_CI_2.5", "mte_CI_97.5",
-               "lambda_s", "iucn_category"),
-    value  = c(n_sim, n0, quasi_ext, t_max,
-               round(ext_curve[t_max], 4),
-               round(mte_mean, 1), round(mte_ci[1], 1), round(mte_ci[2], 1),
-               round(lambda_s, 4), risk_cat)
-  )
-  write.csv(results_df, file.path(output_dir, "stochastic_pva_results.csv"),
-            row.names = FALSE)
-  log_info("Results written.")
-  log_info("Summary:\n%s", paste(capture.output(print(results_df)), collapse = "\n"))
-}, error = function(e) {
-  log_error("Failed in results_summary: %s\nProbable cause: error in MTE or lambda_s calculation.\nCheck: simulation results all_N and ext_times.\nPrevious skill: population-viability-analysis (matrix_pva)", conditionMessage(e))
-  stop(e)
-})
-
-# ── Trajectory plot ───────────────────────────────────────────────────────────
-log_step(8, "Generate stochastic trajectory plot")
-tryCatch({
-  # Sample 200 trajectories for plot
-  plot_idx <- sample(seq_len(n_sim), min(200, n_sim))
-  traj_df  <- data.frame(
-    time = rep(0:t_max, length(plot_idx)),
-    N    = as.vector(t(all_N[plot_idx, ])),
-    sim  = rep(plot_idx, each = t_max + 1)
-  )
-
-  med_N <- apply(all_N, 2, median, na.rm = TRUE)
-  med_df <- data.frame(time = 0:t_max, N = med_N)
-
-  p_traj <- ggplot() +
-    geom_line(data = traj_df,
-              aes(x = time, y = N, group = sim),
-              alpha = 0.08, colour = "#2166AC", linewidth = 0.4) +
-    geom_line(data = med_df, aes(x = time, y = N),
-              colour = "darkblue", linewidth = 1.5) +
-    geom_hline(yintercept = quasi_ext, linetype = "dashed", colour = "red") +
-    scale_y_continuous(labels = scales::comma, limits = c(0, NA)) +
-    labs(x = "Time (years)", y = "Population size (N)",
-         title = sprintf("Stochastic PVA (%d simulations, N0 = %d, Ne = %g)",
-                         n_sim, n0, quasi_ext),
-         subtitle = sprintf("P(extinction at t=%d) = %.3f | Category: %s",
-                            t_max, ext_curve[t_max], risk_cat)) +
-    theme_minimal(base_size = 11)
-
-  ggsave(file.path(output_dir, "trajectory_plot.png"), p_traj,
-         width = 9, height = 5, dpi = 150)
-  log_info("Trajectory plot saved.")
-}, error = function(e) {
-  log_error("Failed in trajectory_plot: %s\nProbable cause: ggplot2 error or invalid trajectory data.\nCheck: ggplot2 installation and all_N matrix.\nPrevious skill: population-viability-analysis (matrix_pva)", conditionMessage(e))
-  stop(e)
-})
-
-# ── Extinction curve plot ─────────────────────────────────────────────────────
-log_step(9, "Generate extinction probability curve plot")
-tryCatch({
-  p_ext <- ggplot(ext_df, aes(x = time, y = p_extinction)) +
-    geom_line(linewidth = 1.2, colour = "#D73027") +
-    geom_hline(yintercept = c(0.10, 0.20, 0.50),
-               linetype = "dashed", colour = c("goldenrod", "orange", "red")) +
-    annotate("text", x = t_max * 0.02, y = c(0.52, 0.22, 0.12),
-             label = c("CR >= 50%", "EN >= 20%", "VU >= 10%"),
-             colour = c("red", "orange", "goldenrod"), hjust = 0, size = 3) +
-    labs(x = "Time (years)", y = "Cumulative P(quasi-extinction)",
-         title = sprintf("Extinction probability curve (Ne threshold = %g)", quasi_ext)) +
+  log_step(7, "Plots")
+  shown <- pmax(N[, seq_len(t_max + 1), drop = FALSE], 0.1); some <- seq_len(min(200, n_sim))
+  p <- ggplot(data.frame(time = rep(0:t_max, each = length(some)), N = c(shown[some, ]), run = some), aes(time, N)) +
+    geom_line(aes(group = run), alpha = 0.1, colour = "#2166AC", linewidth = 0.4) +
+    geom_line(data = data.frame(time = 0:t_max, N = apply(shown, 2, median)), colour = "darkblue", linewidth = 1.5) +
+    geom_hline(yintercept = max(quasi_ext, 0.1), linetype = "dashed", colour = "red") + scale_y_log10() +
+    labs(x = "Time (years)", y = "N (log scale)", title = sprintf("%g runs, N0 = %g, threshold = %g", n_sim, n0, quasi_ext),
+         subtitle = "Thick line: median of all runs") + theme_minimal(base_size = 11)
+  ggsave(file.path(out_dir, "trajectory_plot.png"), p, width = 9, height = 5, dpi = 150)
+  p <- ggplot(ext_df, aes(time, p_extinction)) + geom_line(linewidth = 1.2, colour = "#D73027") +
+    geom_point(data = iucn, aes(time_horizon, threshold), size = 2) +
+    geom_text(data = iucn, aes(time_horizon, threshold, label = category), vjust = -1) +
     coord_cartesian(ylim = c(0, 1)) +
-    theme_minimal(base_size = 11)
-
-  ggsave(file.path(output_dir, "extinction_curve.png"), p_ext,
-         width = 8, height = 5, dpi = 150)
-  log_info("Extinction curve plot saved.")
-}, error = function(e) {
-  log_error("Failed in extinction_curve_plot: %s\nProbable cause: ggplot2 error or invalid extinction curve data.\nCheck: ggplot2 installation and ext_df.\nPrevious skill: population-viability-analysis (matrix_pva)", conditionMessage(e))
-  stop(e)
+    labs(x = "Time (years)", y = sprintf("P(N <= %g)", quasi_ext), title = "Cumulative probability and the limits of Criterion E") + theme_minimal(base_size = 11)
+  ggsave(file.path(out_dir, "extinction_curve.png"), p, width = 8, height = 5, dpi = 150)
+  log_info("Stochastic PVA complete: %s", out_dir)
+}, error = function(err) {
+  log_error("stochastic_pva.R failed: %s", conditionMessage(err))
+  quit(status = 1)
 })
-
-log_info("Stochastic PVA complete.")

@@ -134,7 +134,7 @@ State the limitation, explain why modelling is unreliable, and suggest alternati
 | BACI (mixed model) | 5 control + 5 impact sites, ≥ 3 time periods | ≥ 10 per group | Report power deficit; fit model with explicit uncertainty caveat |
 | Community ordination (NMDS/PERMANOVA) | 5 sites | ≥ 10 sites | Reduce dimensionality; note low power |
 | GLM (single predictor) | 20 observations | ≥ 50 | Fit with caution; report wide CIs explicitly |
-| PVA (population viability) | 5 years of count data | ≥ 10 years | Do not run stochastic PVA; use deterministic model only |
+| PVA (population viability) | 5 years of vital rates | ≥ 10 years | Do not run stochastic PVA; use deterministic model only |
 
 ---
 

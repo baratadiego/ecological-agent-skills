@@ -1,27 +1,20 @@
 # ecological-agent-skills / Copyright (C) 2026 Francisco Diego Barros Barata
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Usage: Rscript matrix_pva.R <vital_rates_csv> <output_dir> [n_init] [t_max] [quasi_ext]
+# Usage: Rscript matrix_pva.R <vital_rates_csv> <output_dir> [n_init] [t_max] [quasi_ext] [--seed 42] [--fecundity a_1_2,a_1_3]
 #
-# Deterministic and stochastic population viability analysis using
-# stage-structured matrix models (Leslie or Lefkovitch).
+# Deterministic analysis of the mean stage-structured matrix (time step: one year).
 #
-# Arguments:
-#   vital_rates_csv — CSV with vital rate time series:
-#                     columns: year, stage_i_to_j (survival/growth),
-#                     fecundity_i (fecundity), population_N (total census count)
-#   output_dir      — Directory for output files
-#   n_init          — Initial population size (default: from vital_rates_csv last year N)
-#   t_max           — Time horizon in years (default: 100)
-#   quasi_ext       — Quasi-extinction threshold in individuals (default: 50)
+#   vital_rates_csv  one row per year, columns a_i_j (rate from stage j to stage i), year, and optional N (or population_N);
+#                    CSV UTF-8 with commas
+#   n_init           start size of the projection (default: N of the latest year that has one)
+#   quasi_ext        line drawn in the projection plot (default 50)
+#   --seed           seed of the bootstrap
+#   --fecundity      full list of the elements that are reproduction; all others are survival/growth
+#                    (default: row 1 without a_1_1, because a_1_1 is stasis in a stage model)
 #
-# Alternatively, provide a matrix directly via --matrix_csv argument (rows=cols of A)
-#
-# Outputs:
-#   lambda_summary.csv       — λ, sensitivity, elasticity matrices
-#   stable_stage.csv         — Stable stage distribution
-#   pva_trajectories.png     — Deterministic projection plot
-#   elasticity_heatmap.png   — Elasticity visualisation
+# Outputs: lambda_summary.csv, stable_stage.csv, sensitivity_elasticity.csv, vital_rate_cv.csv,
+#          pva_trajectories.png, elasticity_heatmap.png
 
 # ── Inline logger ─────────────────────────────────────────────────────────────
 SKILL_NAME <- "population-viability-analysis"
@@ -33,226 +26,178 @@ log_step <- function(n, d) log_info("-- STEP %d: %s", n, d)
 log_decision <- function(v, val, why) log_info("DECISION | %s = %s | %s", v, val, why)
 dir.create("logs", recursive=TRUE, showWarnings=FALSE)
 
-suppressPackageStartupMessages(library(popbio))
-suppressPackageStartupMessages(library(dplyr))
-suppressPackageStartupMessages(library(ggplot2))
-suppressPackageStartupMessages(library(tidyr))
-
+# Positional arguments come before the --options; write NA to keep a default
 args <- commandArgs(trailingOnly = TRUE)
-if (length(args) < 2) {
-  cat("Usage: Rscript matrix_pva.R <vital_rates_csv> <output_dir>",
-      "[n_init] [t_max] [quasi_ext]\n")
+usage <- "Usage: Rscript matrix_pva.R <vital_rates_csv> <output_dir> [n_init] [t_max] [quasi_ext] [--seed 42] [--fecundity a_1_2,a_1_3]"
+opt <- list()
+while (length(i <- grep("^--", args)) > 0) {
+  i <- i[1]; key <- sub("^--", "", args[i])
+  if (!key %in% c("seed", "fecundity")) stop("Unknown option --", key, "\n", usage)
+  if (i == length(args)) stop("--", key, " needs a value")
+  opt[[key]] <- args[i + 1]; args <- args[-c(i, i + 1)]
+}
+if (length(args) < 2) { cat(usage, "\n"); quit(status = 1) }
+num <- function(text, default, name, min, whole = FALSE) {
+  if (is.null(text) || is.na(text) || text == "NA") return(default)
+  x <- suppressWarnings(as.numeric(text))
+  if (!is.finite(x) || x < min || (whole && x %% 1 != 0)) stop(name, " must be a ", if (whole) "whole ", "number >= ", min, ", not '", text, "'")
+  x
+}
+
+# ── Shared with the other R script of this skill: keep both copies equal ──────
+# Read a comma-separated CSV as trimmed text, with the missing-value codes as NA and without empty rows
+read_table <- function(path) {
+  if (!file.exists(path)) stop("Input not found: ", path, ". Give the path of the vital rates CSV.")
+  lines <- suppressWarnings(readLines(path))
+  if (!all(validUTF8(lines))) stop(path, " is not UTF-8. Save the file as CSV UTF-8.")
+  Encoding(lines) <- "UTF-8"; lines[1] <- sub("^\ufeff", "", lines[1])
+  if (grepl(";", lines[1])) stop(path, " uses ; between columns. Use commas between columns and a point for decimals.")
+  raw <- tryCatch(read.csv(text = lines, header = FALSE, colClasses = "character", na.strings = character(), fill = FALSE, encoding = "UTF-8"),
+                  error = function(e) stop(path, " needs a header and rows of data, all with the same number of columns (", conditionMessage(e), "). Correct the file."))
+  raw[] <- lapply(raw, trimws, whitespace = "[\\h\\v]")
+  col_names <- unlist(raw[1, ])
+  twice <- col_names[duplicated(col_names) & col_names != ""]
+  if (length(twice) > 0) stop("Column ", twice[1], " appears twice. Keep one.")
+  vr <- raw[-1, , drop = FALSE]; names(vr) <- col_names
+  vr[] <- lapply(vr, function(x) replace(x, x %in% c("", "NA", "N/A", "NaN", "nan", "NULL", "null"), NA))
+  vr <- vr[rowSums(!is.na(vr)) > 0, , drop = FALSE]
+  if (nrow(vr) == 0) stop(path, " needs a header and rows of data. Correct the file.")
+  vr
+}
+# One column as numbers; text that is not a number stops the run
+numbers <- function(vr, name) {
+  x <- suppressWarnings(as.numeric(vr[[name]]))
+  bad <- vr[[name]][!is.na(vr[[name]]) & !is.finite(x)]
+  if (length(bad) > 0) stop("Column ", name, " is not numeric: '", bad[1], "'. ",
+                            if (tolower(name) == "year") "For an interval such as 2001-2002, write the year of the second census. ",
+                            "Use a decimal point, no thousands separator, and no summary rows.")
+  x
+}
+# Table in order of year, rates X (years x elements), row and column index, fecundity flag, number of stages
+load_rates <- function(path, fecundity) {
+  vr <- read_table(path)
+  cols <- grep("^a_[1-9][0-9]*_[1-9][0-9]*$", names(vr), value = TRUE)
+  odd <- setdiff(grep("^a[^a-z0-9]*[0-9]+[^a-z0-9]*[0-9]+[^a-z0-9]*$", names(vr), value = TRUE, ignore.case = TRUE), cols)
+  if (length(odd) > 0) stop("These columns look like rates but are not named a_i_j: ", paste(odd, collapse = ", "), ". Rename them, for example a_2_1.")
+  if (length(cols) == 0) stop("No a_i_j column found. Name the rate from stage j to stage i as a_i_j, for example a_2_1.")
+  log_decision("elements", paste(cols, collapse = ", "), "All other elements of the matrix are 0")
+  year <- which(tolower(names(vr)) == "year")
+  if (length(year) > 0) {
+    y <- numbers(vr, names(vr)[year[1]])
+    if (length(year) > 1 || anyNA(y) || anyDuplicated(y)) stop("Give one column year, with a different year in every row.")
+    rownames(vr) <- paste("year", y); vr <- vr[order(y), , drop = FALSE]
+  } else {
+    log_warn("No column named year: each row counts as one year and the rows are taken in file order, the last one as the latest.")
+    rownames(vr) <- paste("row", seq_len(nrow(vr)))
+  }
+  row <- as.integer(sub("^a_([0-9]+)_.*", "\\1", cols)); col <- as.integer(sub(".*_", "", cols))
+  k <- max(row, col)
+  if (!setequal(c(row, col), seq_len(k))) stop("Stages must be numbered 1 to ", k, " without gaps. Check the a_i_j column names.")
+  X <- matrix(unlist(lapply(cols, numbers, vr = vr)), nrow(vr), dimnames = list(NULL, cols))
+  gaps <- rowSums(is.na(X)) > 0
+  if (any(gaps)) log_warn("%d of %d years have a missing rate and are left out of the rates.", sum(gaps), nrow(X))
+  X <- X[!gaps, , drop = FALSE]
+  if (nrow(X) == 0 || any(X < 0)) stop("Rates must be >= 0, with at least one complete year. Correct the a_i_j columns.")
+  first_row <- row == 1 & (col > 1 | k == 1)
+  if (!is.null(fecundity)) {
+    given <- trimws(strsplit(fecundity, ",")[[1]])
+    if (!all(given %in% cols)) stop("--fecundity names columns that do not exist: ", paste(setdiff(given, cols), collapse = ", "))
+    fec <- cols %in% given
+    left_out <- cols[first_row & !fec & colSums(X) > 0]
+    if (length(left_out) > 0) log_warn("%s not in --fecundity, so taken as survival back to stage 1. --fecundity replaces the default list: if they are reproduction, give the full list.", paste(left_out, collapse = ", "))
+  } else {
+    fec <- first_row
+    if (k > 1 && any(X[, row == 1 & col == 1] > 0)) log_warn("a_1_1 is taken as stasis (survival). If it is reproduction, use --fecundity %s", paste(c("a_1_1", cols[fec]), collapse = ","))
+  }
+  log_decision("fecundity", paste(cols[fec], collapse = ", "), "All other elements are survival or growth")
+  for (j in seq_len(k)) {
+    total <- rowSums(X[, col == j & !fec, drop = FALSE])
+    if (any(total > 1 + 1e-6)) stop(sprintf("Survival out of stage %d sums to %.3f in one year, above 1. Correct the rates, or list all the elements that are reproduction in --fecundity.", j, max(total)))
+  }
+  list(vr = vr, X = X, row = row, col = col, fec = fec, k = k)
+}
+to_matrix <- function(values, d) { A <- matrix(0, d$k, d$k); A[cbind(d$row, d$col)] <- values; A }
+growth_rate <- function(A) max(Re(eigen(A, only.values = TRUE)$values))
+# Growth rate, stable stage w, reproductive value v, sensitivity, elasticity, and
+# generation time (mean age of parents at the stable stage) from the fecundity part F
+eigen_analysis <- function(A, F) {
+  dominant <- function(M) { e <- eigen(M); x <- abs(Re(e$vectors[, which.max(Re(e$values))])); x / sum(x) }
+  lam <- growth_rate(A); w <- dominant(A); v <- dominant(t(A))
+  if (lam < 1e-12 || sum(v * w) < 1e-12) stop("The mean matrix has no single growth rate. Check that every stage leads to reproduction or survival.")
+  apart <- which(v < 1e-12 | w < 1e-12)
+  if (length(apart) > 0) log_warn("The life cycle is not connected: stage %s has no reproductive value or no share in the stable stage distribution, so lambda describes only a part of it. Leave out a post-reproductive stage.", paste(apart, collapse = ", "))
+  S <- outer(v, w) / sum(v * w); births <- sum(v * (F %*% w))
+  list(lambda = lam, w = w, v = v / (if (v[1] > 1e-12) v[1] else max(v)), S = S, E = S * A / lam,
+       gen_time = if (births > 1e-12 && nrow(A) > 1) lam * sum(v * w) / births else NA_real_)
+}
+# Latest count in population_N or N; NA when the table has none
+last_count <- function(vr) {
+  name <- intersect(c("population_N", "N"), names(vr))[1]
+  i <- if (is.na(name)) integer(0) else which(!is.na(numbers(vr, name)))
+  if (length(i) == 0) return(NA_real_)
+  i <- max(i); log_info("Latest count: column %s, %s", name, rownames(vr)[i])
+  if (i < nrow(vr)) log_warn("The latest count is from %s, but the table ends in %s. Give n_init if the size has changed.", rownames(vr)[i], rownames(vr)[nrow(vr)])
+  numbers(vr, name)[i]
+}
+
+tryCatch({
+  out_dir   <- args[2]
+  n_init    <- num(args[3], NA_real_, "n_init", 1)
+  t_max     <- num(args[4], 100, "t_max", 1, whole = TRUE)
+  quasi_ext <- num(args[5], 50, "quasi_ext", 0)
+  set.seed(num(opt$seed, 42, "--seed", 0, whole = TRUE))
+
+  log_step(1, "Load vital rates")
+  d <- load_rates(args[1], opt$fecundity)
+  suppressPackageStartupMessages(library(ggplot2))
+  log_info("%d complete years, %d stages", nrow(d$X), d$k)
+  dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+  log_step(2, "Growth rate, sensitivity and elasticity of the mean matrix")
+  mu <- colMeans(d$X)
+  A  <- to_matrix(mu, d)
+  e  <- eigen_analysis(A, to_matrix(mu * d$fec, d))
+  ny <- nrow(d$X)
+  ci <- if (ny < 2) c(NA, NA) else
+    quantile(replicate(1000, growth_rate(to_matrix(colMeans(d$X[sample.int(ny, replace = TRUE), , drop = FALSE]), d))), c(0.025, 0.975))
+  log_info("lambda = %.4f (bootstrap of years, 95%% CI %.4f to %.4f)", e$lambda, ci[1], ci[2])
+  r <- log(e$lambda)
+  write.csv(data.frame(
+    metric = c("lambda", "log_lambda", "doubling_time_yr", "halving_time_yr", "sum_elasticity", "lambda_CI_2.5", "lambda_CI_97.5", "generation_time_yr"),
+    value  = round(c(e$lambda, r, if (r > 1e-9) log(2) / r else NA, if (r < -1e-9) -log(2) / r else NA, sum(e$E), ci, e$gen_time), 6)),
+    file.path(out_dir, "lambda_summary.csv"), row.names = FALSE)
+  write.csv(data.frame(stage = seq_len(d$k), proportion = round(e$w, 6), repro_value = round(e$v, 6)),
+            file.path(out_dir, "stable_stage.csv"), row.names = FALSE)
+  se <- data.frame(row_stage = c(row(A)), col_stage = c(col(A)), sensitivity = c(e$S), elasticity = c(e$E))
+  write.csv(se, file.path(out_dir, "sensitivity_elasticity.csv"), row.names = FALSE)
+
+  log_step(3, "Variation of each rate between years")
+  sdev <- apply(d$X, 2, sd)
+  cv <- data.frame(element = colnames(d$X), mean_val = mu, sd_val = sdev, CV = ifelse(mu > 0, sdev / mu, NA))
+  write.csv(cv, file.path(out_dir, "vital_rate_cv.csv"), row.names = FALSE)
+  high <- cv$element[!is.na(cv$CV) & cv$CV > 0.3]
+  if (length(high) > 0) log_warn("CV above 0.30 in %s: run stochastic_pva.R too.", paste(high, collapse = ", "))
+
+  log_step(4, "Deterministic projection from the stable stage distribution")
+  n0 <- if (is.na(n_init)) last_count(d$vr) else n_init
+  index <- is.na(n0)
+  if (index) { n0 <- 100; log_warn("No n_init and no N or population_N column: the plot is an index that starts at 100, not a count.") }
+  log_decision("n0", format(n0), if (index) "Index" else if (is.na(n_init)) "Latest count in the table" else "Given as n_init")
+  p <- ggplot(data.frame(time = 0:t_max, N = n0 * e$lambda^(0:t_max)), aes(time, N)) +
+    geom_line(linewidth = 1.2, colour = "#2166AC") + scale_y_log10() +
+    labs(x = "Time (years)", y = if (index) "Index (start = 100, log scale)" else "N (log scale)",
+         title = sprintf("Deterministic projection (lambda = %.4f)", e$lambda)) + theme_minimal(base_size = 11)
+  if (!index && quasi_ext > 0) p <- p + geom_hline(yintercept = quasi_ext, linetype = "dashed", colour = "red")
+  ggsave(file.path(out_dir, "pva_trajectories.png"), p, width = 8, height = 5, dpi = 150)
+
+  log_step(5, "Elasticity heatmap")
+  p <- ggplot(se, aes(factor(col_stage), factor(row_stage, levels = rev(seq_len(d$k))), fill = elasticity)) +
+    geom_tile(colour = "white") + geom_text(aes(label = round(elasticity, 3)), size = 3) +
+    scale_fill_gradient(low = "white", high = "steelblue") +
+    labs(x = "From stage (column)", y = "To stage (row)", fill = "Elasticity") + theme_minimal(base_size = 10)
+  ggsave(file.path(out_dir, "elasticity_heatmap.png"), p, width = 5, height = 4.5, dpi = 150)
+  log_info("Matrix analysis complete: %s", out_dir)
+}, error = function(err) {
+  log_error("matrix_pva.R failed: %s", conditionMessage(err))
   quit(status = 1)
-}
-
-vr_path   <- args[1]
-output_dir <- args[2]
-n_init    <- if (length(args) >= 3) as.integer(args[3]) else NA_integer_
-t_max     <- if (length(args) >= 4) as.integer(args[4]) else 100L
-quasi_ext <- if (length(args) >= 5) as.numeric(args[5]) else 50
-
-# ── Input precondition checks ─────────────────────────────────────────────────
-if (!file.exists(vr_path)) {
-  log_error("Input not found: %s\nProbable cause: previous step did not complete.\nCheck: outputs of the previous skill.\nPrevious skill: species-distribution-modeling", vr_path)
-  stop("Missing input: ", vr_path)
-}
-
-log_decision("t_max", t_max, "Time horizon in years for population projection")
-log_decision("quasi_ext", quasi_ext, "Quasi-extinction threshold in individuals (IUCN-based)")
-log_decision("n_init", ifelse(is.na(n_init), "from_data", n_init), "Initial population size; NA means read from vital_rates_csv last year")
-
-dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
-
-# ── Load vital rates ─────────────────────────────────────────────────────────
-log_step(1, "Load vital rates CSV")
-tryCatch({
-  vr <- read.csv(vr_path)
-  log_info("Loaded vital rates: %d rows, %d columns.", nrow(vr), ncol(vr))
-}, error = function(e) {
-  log_error("Failed in load_vital_rates: %s\nProbable cause: malformed CSV file or read permissions.\nCheck: CSV format and correct path.\nPrevious skill: species-distribution-modeling", conditionMessage(e))
-  stop(e)
 })
-
-# Detect matrix structure from column names
-# Expected pattern: a_i_j where i = row, j = col (1-indexed)
-log_step(2, "Detect matrix structure from column names")
-mat_cols <- grep("^a_[0-9]+_[0-9]+$", names(vr), value = TRUE)
-
-if (length(mat_cols) == 0) {
-  log_error("No matrix element columns found.\nProbable cause: CSV has no columns in the a_i_j pattern.\nCheck: column names in vital rates file.")
-  stop("No matrix element columns found. Columns should be named a_1_1, a_1_2, ...")
-}
-
-# Determine matrix dimension
-indices <- regmatches(mat_cols, gregexpr("[0-9]+", mat_cols))
-max_idx <- max(sapply(indices, function(x) max(as.integer(x))))
-k       <- max_idx  # matrix dimension k×k
-
-log_info("Matrix dimension: %d x %d", k, k)
-log_decision("k", k, "Matrix dimension inferred from max index in column names")
-
-# Build mean matrix (average across years)
-log_step(3, "Build mean matrix averaged across years")
-tryCatch({
-  A_mean <- matrix(0, k, k)
-  for (col in mat_cols) {
-    idx <- as.integer(regmatches(col, gregexpr("[0-9]+", col))[[1]])
-    i <- idx[1]; j <- idx[2]
-    A_mean[i, j] <- mean(vr[[col]], na.rm = TRUE)
-  }
-  log_info("Mean matrix A built successfully.")
-  log_info("Mean matrix A:\n%s", paste(capture.output(print(round(A_mean, 4))), collapse = "\n"))
-}, error = function(e) {
-  log_error("Failed in build_mean_matrix: %s\nProbable cause: inconsistent column indices or excessive NA values.\nCheck: vital rates data integrity.\nPrevious skill: species-distribution-modeling", conditionMessage(e))
-  stop(e)
-})
-
-# ── Deterministic analysis ────────────────────────────────────────────────────
-log_step(4, "Deterministic analysis: lambda, sensitivity, elasticity")
-tryCatch({
-  lambda_val <- lambda(A_mean)
-  log_info("lambda (dominant eigenvalue) = %.4f", lambda_val)
-
-  if (lambda_val < 0.95) {
-    log_warn("lambda < 0.95 (%.4f) — population in rapid decline. Stochastic PVA and MTE calculation recommended.", lambda_val)
-  } else if (lambda_val < 1.0) {
-    log_warn("lambda < 1.0 (%.4f) — population declining (may be slow).", lambda_val)
-  }
-
-  SS  <- stable.stage(A_mean)
-  RV  <- reproductive.value(A_mean)
-  S   <- sensitivity(A_mean)
-  E   <- elasticity(A_mean)
-
-  log_info("Stable stage distribution: %s", paste(round(SS, 3), collapse = " "))
-  log_info("Reproductive value: %s", paste(round(RV, 3), collapse = " "))
-  log_info("Sum of elasticities = %.4f", sum(E))
-}, error = function(e) {
-  log_error("Failed in deterministic_analysis: %s\nProbable cause: singular matrix or complex eigenvalue.\nCheck: structure of transition matrix and vital rates.\nPrevious skill: species-distribution-modeling", conditionMessage(e))
-  stop(e)
-})
-
-# ── Write λ summary CSV ───────────────────────────────────────────────────────
-log_step(5, "Write lambda summary and sensitivity/elasticity CSVs")
-tryCatch({
-  lam_df <- data.frame(
-    metric     = c("lambda", "log_lambda", "doubling_time_yr", "halving_time_yr"),
-    value      = c(
-      lambda_val,
-      log(lambda_val),
-      ifelse(lambda_val > 1, log(2) / log(lambda_val), NA),
-      ifelse(lambda_val < 1, log(0.5) / log(lambda_val), NA)
-    )
-  )
-  write.csv(lam_df, file.path(output_dir, "lambda_summary.csv"), row.names = FALSE)
-
-  # Write stable stage
-  ss_df <- data.frame(stage = seq_len(k), proportion = round(SS, 4),
-                      repro_value = round(RV, 4))
-  write.csv(ss_df, file.path(output_dir, "stable_stage.csv"), row.names = FALSE)
-
-  # Write sensitivity and elasticity (long format)
-  make_long_mat <- function(mat, name) {
-    as.data.frame(as.table(mat)) %>%
-      rename(row_stage = Var1, col_stage = Var2, !!name := Freq)
-  }
-  SE_df <- left_join(make_long_mat(S, "sensitivity"),
-                     make_long_mat(E, "elasticity"),
-                     by = c("row_stage", "col_stage"))
-  SE_df$row_stage <- as.integer(SE_df$row_stage)
-  SE_df$col_stage <- as.integer(SE_df$col_stage)
-  write.csv(SE_df, file.path(output_dir, "sensitivity_elasticity.csv"), row.names = FALSE)
-  log_info("Sensitivity/elasticity written.")
-}, error = function(e) {
-  log_error("Failed in write_lambda_summary: %s\nProbable cause: write permissions or non-existent output directory.\nCheck: output_dir and filesystem permissions.\nPrevious skill: species-distribution-modeling", conditionMessage(e))
-  stop(e)
-})
-
-# ── Deterministic projection ──────────────────────────────────────────────────
-log_step(6, "Deterministic population projection over t_max years")
-tryCatch({
-  n0 <- if (!is.na(n_init)) n_init else {
-    if ("population_N" %in% names(vr)) as.integer(tail(vr$population_N, 1))
-    else 1000L
-  }
-  log_decision("n0", n0, "Initial N for projection; from CLI arg or last year in data or default 1000")
-
-  # Stage distribution proportional to stable stage
-  n_vec  <- round(n0 * SS)
-
-  proj_df <- data.frame(time = 0, total_N = sum(n_vec))
-  n_cur   <- n_vec
-  for (t in seq_len(t_max)) {
-    n_cur <- A_mean %*% n_cur
-    proj_df <- rbind(proj_df, data.frame(time = t, total_N = sum(n_cur)))
-  }
-
-  p_proj <- ggplot(proj_df, aes(x = time, y = total_N)) +
-    geom_line(linewidth = 1.2, colour = "#2166AC") +
-    geom_hline(yintercept = quasi_ext, linetype = "dashed", colour = "red") +
-    annotate("text", x = t_max * 0.9, y = quasi_ext * 1.2,
-             label = sprintf("Ne = %g", quasi_ext), colour = "red", size = 3) +
-    labs(x = "Time (years)", y = "Population size (N)",
-         title = sprintf("Deterministic projection (lambda = %.4f, N0 = %d)", lambda_val, n0)) +
-    scale_y_continuous(labels = scales::comma) +
-    theme_minimal(base_size = 11)
-
-  ggsave(file.path(output_dir, "pva_trajectories.png"), p_proj,
-         width = 8, height = 5, dpi = 150)
-  log_info("Projection plot saved.")
-}, error = function(e) {
-  log_error("Failed in deterministic_projection: %s\nProbable cause: invalid n_init or matrix multiplication error.\nCheck: matrix dimension and n_init value.\nPrevious skill: species-distribution-modeling", conditionMessage(e))
-  stop(e)
-})
-
-# ── Elasticity heatmap ────────────────────────────────────────────────────────
-log_step(7, "Generate elasticity heatmap")
-tryCatch({
-  stage_labels <- paste0("Stage ", seq_len(k))
-  E_df <- expand.grid(Row = seq_len(k), Col = seq_len(k))
-  E_df$Elasticity <- as.vector(E)
-
-  p_el <- ggplot(E_df, aes(x = Col, y = Row, fill = Elasticity)) +
-    geom_tile(colour = "white") +
-    geom_text(aes(label = round(Elasticity, 3)), size = 3) +
-    scale_fill_gradient2(low = "white", high = "steelblue", mid = "lightblue",
-                         midpoint = max(E) / 2) +
-    scale_x_continuous(breaks = seq_len(k), labels = stage_labels) +
-    scale_y_reverse(breaks = seq_len(k), labels = stage_labels) +
-    labs(x = "From stage (column)", y = "To stage (row)",
-         fill = "Elasticity",
-         title = "Elasticity matrix") +
-    theme_minimal(base_size = 10)
-
-  ggsave(file.path(output_dir, "elasticity_heatmap.png"), p_el,
-         width = 5, height = 4.5, dpi = 150)
-  log_info("Elasticity heatmap saved.")
-}, error = function(e) {
-  log_error("Failed in elasticity_heatmap: %s\nProbable cause: ggplot2 error or write permissions.\nCheck: ggplot2 installation and output_dir.\nPrevious skill: species-distribution-modeling", conditionMessage(e))
-  stop(e)
-})
-
-# ── CV check ─────────────────────────────────────────────────────────────────
-log_step(8, "Compute vital rate coefficients of variation")
-tryCatch({
-  cv_df <- data.frame(element = mat_cols)
-  cv_df$mean_val <- sapply(mat_cols, function(c) mean(vr[[c]], na.rm = TRUE))
-  cv_df$sd_val   <- sapply(mat_cols, function(c) sd(vr[[c]], na.rm = TRUE))
-  cv_df$CV       <- cv_df$sd_val / cv_df$mean_val
-  high_cv <- cv_df[!is.na(cv_df$CV) & cv_df$CV > 0.30, ]
-
-  log_info("Vital rate coefficients of variation computed for %d elements.", nrow(cv_df))
-
-  if (nrow(high_cv) > 0) {
-    log_warn("Elements with high CV (> 0.30) detected (%d) — stochastic PVA recommended: %s",
-             nrow(high_cv), paste(high_cv$element, collapse = ", "))
-  }
-
-  write.csv(cv_df, file.path(output_dir, "vital_rate_cv.csv"), row.names = FALSE)
-  log_info("Vital rate CV table written.")
-}, error = function(e) {
-  log_error("Failed in cv_check: %s\nProbable cause: time series too short or excessive NA values.\nCheck: number of years in vital rates CSV.\nPrevious skill: species-distribution-modeling", conditionMessage(e))
-  stop(e)
-})
-
-log_info("Matrix PVA complete.")

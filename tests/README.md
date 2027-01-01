@@ -125,8 +125,8 @@ Example: `test_script_produces_outputs`, `test_recovery_script_produces_files`.
 | `pytest` | All Python tests |
 | `numpy`, `pandas`, `scipy` | All Python tests |
 | `scikit-learn` | `test_model_validation.py`, `test_predictive_modeling.py` |
-| `scikit-bio` | `test_community_ecology.py` (optional — skipped if missing) |
+| `scikit-bio` | One comparison in `test_community_scripts.py` (optional — skipped if missing) |
 | `testthat` | All R tests |
-| `vegan` | `test-community-ecology.R` (optional — skipped if missing) |
+| `vegan` | `test-community-ecology.R`, `test-community-scripts.R` (optional — skipped if missing) |
 | `unmarked` | `test-occupancy.R` (optional — skipped if missing) |
 | `glmmTMB` | `test-baci-impact.R` (optional — skipped if missing) |
