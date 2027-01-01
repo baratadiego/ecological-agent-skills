@@ -21,7 +21,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from tasks import TASKS  # noqa: E402
+from tasks import HARD, TASKS  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 CONDITIONS = ("without", "with")
@@ -116,6 +116,9 @@ def run_one(task, condition, seed, model, max_usd, out, timeout):
         if (work / "results").is_dir():
             shutil.copytree(work / "results", dest / "results")
         remove_key(dest)
+    # In the log of the job too, where it can be read without downloading the files
+    for name, check in checks.items():
+        print(f"  {'passed' if check['passed'] else 'FAILED'}  {name}: {check['detail']}", flush=True)
     (dest / "checks.json").write_text(json.dumps(checks, indent=2), encoding="utf-8")
     remove_key(dest)
     return {"task": task, "condition": condition, "seed": seed, "model": model,
@@ -156,7 +159,8 @@ def main():
     ap.add_argument("--model", required=True)
     ap.add_argument("--max-usd", type=float, required=True, help="most that one run may cost")
     ap.add_argument("--out", type=Path, required=True)
-    ap.add_argument("--tasks", nargs="+", choices=list(TASKS), default=list(TASKS))
+    ap.add_argument("--tasks", nargs="+", choices=list(TASKS), default=list(HARD),
+                    help="default: the hard ones")
     ap.add_argument("--seeds", nargs="+", type=int, default=[1, 2, 5],
                     help="in these, elevation has no effect by chance either")
     ap.add_argument("--timeout-minutes", type=float, default=40)

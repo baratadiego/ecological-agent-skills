@@ -9,8 +9,12 @@ on:
       model:
         description: Model ID
         required: true
+      tasks:
+        description: "Tasks, separated by spaces: 2 runs each per seed"
+        default: "sdm_bias sdm_future occupancy_detection"
+        required: true
       seeds:
-        description: "Seeds, separated by spaces: 4 runs each (1 2 5 is the full pilot)"
+        description: "Seeds, separated by spaces (1 2 5 is the full pilot)"
         default: "1"
         required: true
       max_usd:
@@ -74,11 +78,13 @@ jobs:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           MODEL: ${{ inputs.model }}
+          TASKS: ${{ inputs.tasks }}
           SEEDS: ${{ inputs.seeds }}
           MAX_USD: ${{ inputs.max_usd }}
         run: |
+          read -ra tasks <<< "$TASKS"
           read -ra seeds <<< "$SEEDS"
-          python benchmark/simulated/run.py --model "$MODEL" --max-usd "$MAX_USD" --seeds "${seeds[@]}" \
+          python benchmark/simulated/run.py --model "$MODEL" --max-usd "$MAX_USD" --tasks "${tasks[@]}" --seeds "${seeds[@]}" \
             --out "$RUNNER_TEMP/benchmark" --execute | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Keep the results

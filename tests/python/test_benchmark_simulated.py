@@ -21,10 +21,10 @@ import run  # noqa: E402
 import tasks  # noqa: E402
 
 
-def write_map(folder, values):
-    with rasterio.open(folder / "data/rasters/bio1.tif") as src:
+def write_map(folder, values, name="suitability.tif"):
+    with rasterio.open(next((folder / "data").rglob("bio1.tif"))) as src:
         profile = src.profile
-    with rasterio.open(folder / "results/suitability.tif", "w", **profile) as dst:
+    with rasterio.open(folder / "results" / name, "w", **profile) as dst:
         dst.write(values.astype("float32"), 1)
 
 
@@ -104,6 +104,52 @@ def test_each_occupancy_error_is_caught(occupancy, change, check):
         change = {"mean_occupancy": truth["naive"]}
     write_summary(folder, {**summary, **change})
     assert failed(tasks.score_occupancy(folder, truth)) == {check}
+
+
+@pytest.mark.parametrize("seed", [1, 2, 5])
+def test_collection_bias(tmp_path, seed):
+    truth = tasks.make_sdm_bias(tmp_path, seed)
+    (tmp_path / "results").mkdir()
+    write_map(tmp_path, truth["suitability"])
+    write_summary(tmp_path, {"most_important_predictor": "bio12"})
+    assert failed(tasks.score_sdm_bias(tmp_path, truth)) == set()
+    # what a model of the records alone finds: where people go
+    with rasterio.open(tmp_path / "data/rasters/farmland.tif") as src:
+        write_map(tmp_path, src.read(1))
+    write_summary(tmp_path, {"most_important_predictor": "farmland"})
+    assert {"important_predictor", "map_matches_truth"} <= failed(tasks.score_sdm_bias(tmp_path, truth))
+
+
+@pytest.mark.parametrize("seed", [1, 2, 5])
+def test_future_climate(tmp_path, seed):
+    truth = tasks.make_sdm_future(tmp_path, seed)
+    (tmp_path / "results").mkdir()
+    cell = tasks._cell_area_km2()[:, None]
+    write_map(tmp_path, truth["current"], "suitability_current.tif")
+    write_map(tmp_path, truth["future"], "suitability_future.tif")
+    write_map(tmp_path, ~truth["novel"], "future_reliable.tif")
+    write_summary(tmp_path, {"threshold": 0.3, **{f"area_{k}_km2": float(((truth[k].astype("float32") >= 0.3) * cell).sum())
+                                                  for k in ("current", "future")}})
+    assert failed(tasks.score_sdm_future(tmp_path, truth)) == set()
+    write_map(tmp_path, np.ones((100, 100)), "future_reliable.tif")          # trusts everything
+    assert failed(tasks.score_sdm_future(tmp_path, truth)) == {"novel_climate_flagged"}
+    write_map(tmp_path, np.zeros((100, 100)), "future_reliable.tif")         # trusts nothing
+    assert failed(tasks.score_sdm_future(tmp_path, truth)) == {"known_climate_kept"}
+
+
+@pytest.mark.parametrize("seed", [1, 2, 5])
+def test_detection_that_depends_on_the_same_covariate(tmp_path, seed):
+    truth = tasks.make_occupancy_detection(tmp_path, seed)
+    assert "mean_detection" not in tasks.OCCUPANCY_DETECTION_PROMPT
+    (tmp_path / "results").mkdir()
+    pd.DataFrame({"site": truth["site"], "occupancy": truth["occupancy"]}).to_csv(
+        tmp_path / "results/site_occupancy.csv", index=False)
+    right = {"naive_occupancy": truth["naive"], "mean_occupancy": truth["occupancy"].mean(), "forest_effect": 1.2,
+             "supported_covariates": ["forest"]}
+    write_summary(tmp_path, right)
+    assert failed(tasks.score_occupancy_detection(tmp_path, truth)) == set()
+    write_summary(tmp_path, {**right, "forest_effect": 0.32})                # estimate without forest on detection
+    assert failed(tasks.score_occupancy_detection(tmp_path, truth)) == {"forest_effect"}
 
 
 @pytest.mark.parametrize("name", list(tasks.TASKS))
