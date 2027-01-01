@@ -1,7 +1,7 @@
 # ecological-agent-skills / Copyright (C) 2026 Francisco Diego Barros Barata
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Usage: Rscript power_analysis_baci.R <output_dir> [effect_size] [n_sites] [n_surveys] [alpha] [variance_estimate]
+# Usage: Rscript power_analysis_baci.R <output_dir> [effect_size] [n_sites] [n_surveys] [alpha] [variance_estimate] [change_variance]
 # Compute statistical power for BACI designs and recommend minimum sample sizes.
 # Outputs: power_curves.png, power_summary.csv, minimum_n_recommendation.md
 
@@ -28,9 +28,10 @@ n_sites           <- if (length(args) >= 3) as.integer(args[3]) else 10
 n_surveys         <- if (length(args) >= 4) as.integer(args[4]) else 4
 alpha             <- if (length(args) >= 5) as.numeric(args[5]) else 0.05
 variance_estimate <- if (length(args) >= 6) as.numeric(args[6]) else 1.0
+change_variance <- if (length(args) >= 7) as.numeric(args[7]) else 0
 
 log_decision("effect_size", effect_size,
-  "Cohen's d: 0.2=small, 0.5=medium, 0.8=large. Use 0.5 if no pilot data available.")
+  "Extra change in impact sites, in units of the response (of the SD between surveys if the variance is 1).")
 log_decision("n_sites",   n_sites,
   "Number of control + impact sites each side. Minimum recommended: 5 per group.")
 log_decision("n_surveys", n_surveys,
@@ -38,25 +39,25 @@ log_decision("n_surveys", n_surveys,
 log_decision("alpha",     alpha,
   "Type I error rate. Standard: 0.05. Use 0.10 for preliminary screening.")
 log_decision("variance_estimate", variance_estimate,
-  "Within-group variance from pilot data or literature. Affects Cohen's d calculation.")
+  "Variance between surveys of the same site within a period.")
+log_decision("change_variance", change_variance,
+  "Variance between sites of the true change. 0 is optimistic: get it from pilot or published data.")
 
 dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
 
 # ── Helper: BACI power ────────────────────────────────────────────────────────
-# BACI interaction term is tested as a two-sample t-test on the difference-in-differences.
-# Effective n per group = n_sites * n_surveys (repeated measures increase precision).
-# Cohen's d adjusted for variance: d = effect_size / sqrt(variance_estimate)
+# The BACI effect is a difference of differences. For one site, the change after - before has variance
+#   change_variance + variance_estimate * (1 / surveys_before + 1 / surveys_after)
+# and the changes of control and impact sites are compared with a two-sample t-test: the replicates are the
+# sites, so df = 2 * n_sites - 2. Surveys are split evenly between before and after.
+# change_variance is how much the true change differs between sites (variance); more surveys do not reduce it.
 
 baci_power <- function(n_s, n_sv, eff, var_est, a) {
-  d_adj  <- eff / sqrt(var_est)
-  n_eff  <- n_s * n_sv          # effective replication per group (control or impact)
-  result <- tryCatch(
-    pwr.t.test(n = n_eff, d = d_adj, sig.level = a, type = "two.sample",
-               alternative = "two.sided"),
-    error = function(e) NULL
-  )
-  if (is.null(result)) return(NA_real_)
-  result$power
+  n_before <- n_sv %/% 2
+  if (n_s < 2 || n_before < 1) return(NA_real_)      # one survey cannot be both before and after
+  var_change <- change_variance + var_est * (1 / n_before + 1 / (n_sv - n_before))
+  tryCatch(pwr.t.test(n = n_s, d = eff / sqrt(var_change), sig.level = a, type = "two.sample",
+                      alternative = "two.sided")$power, error = function(e) NA_real_)
 }
 
 # ── Step 1: Curves — power × n_sites (n_surveys fixed) ───────────────────────
@@ -73,7 +74,7 @@ log_info("Power at n_sites=%d (n_surveys=%d fixed): %.3f",
 
 # ── Step 2: Curves — power × n_surveys (n_sites fixed) ───────────────────────
 log_step(2, "Computing power × n_surveys curve")
-surveys_range <- 1:20
+surveys_range <- 2:20
 pow_vs_surveys <- data.frame(
   n_surveys = surveys_range,
   power     = sapply(surveys_range, function(sv)
@@ -101,7 +102,7 @@ find_min_n_sites <- function(target_power, n_sv, eff, var_est, a) {
   return(NA_integer_)
 }
 find_min_n_surveys <- function(target_power, ns, eff, var_est, a) {
-  for (nv in 1:100) {
+  for (nv in 2:100) {
     if (!is.na(baci_power(ns, nv, eff, var_est, a)) &&
         baci_power(ns, nv, eff, var_est, a) >= target_power) return(nv)
   }
@@ -157,7 +158,7 @@ tryCatch({
     scale_y_continuous(limits = c(0, 1), labels = scales::percent) +
     labs(title = paste0("BACI Power vs. Effect Size (n=", n_sites, " sites, ",
                         n_surveys, " surveys)"),
-         x = "Effect size (Cohen's d)", y = "Statistical Power") +
+         x = "Effect size", y = "Statistical Power") +
     theme_bw()
 
   suppressPackageStartupMessages(library(patchwork))
@@ -179,7 +180,7 @@ tryCatch({
          main = paste0("BACI Power vs Surveys (sites=", n_sites, ")"))
     abline(h = c(0.8, 0.9), lty = 2, col = c("red","darkgreen"))
     plot(pow_vs_eff$effect_size, pow_vs_eff$power, type = "l", col = "#e67e22", lwd = 2,
-         ylim = c(0,1), xlab = "Effect size (Cohen's d)", ylab = "Power",
+         ylim = c(0,1), xlab = "Effect size", ylab = "Power",
          main = "BACI Power vs Effect Size")
     abline(h = c(0.8, 0.9), lty = 2, col = c("red","darkgreen"))
     dev.off()
@@ -194,10 +195,10 @@ log_step(6, "Saving power summary CSV")
 power_current <- baci_power(n_sites, n_surveys, effect_size, variance_estimate, alpha)
 
 summary_df <- data.frame(
-  parameter           = c("effect_size","n_sites","n_surveys","alpha","variance_estimate",
+  parameter           = c("effect_size","n_sites","n_surveys","alpha","variance_estimate","change_variance",
                            "power_current","min_sites_power80","min_sites_power90",
                            "min_surveys_power80","min_surveys_power90"),
-  value               = c(effect_size, n_sites, n_surveys, alpha, variance_estimate,
+  value               = c(effect_size, n_sites, n_surveys, alpha, variance_estimate, change_variance,
                            round(power_current, 4),
                            min_sites_80, min_sites_90,
                            min_surveys_80, min_surveys_90),
@@ -216,11 +217,12 @@ rec_lines <- c(
   paste0("Generated: ", Sys.time()),
   "",
   "## Input Parameters",
-  paste0("- **Effect size (Cohen's d):** ", effect_size),
+  paste0("- **Effect size:** ", effect_size),
   paste0("- **Number of sites (per group):** ", n_sites),
   paste0("- **Survey occasions (before + after):** ", n_surveys),
   paste0("- **Significance level (α):** ", alpha),
-  paste0("- **Variance estimate:** ", variance_estimate),
+  paste0("- **Variance between surveys of a site:** ", variance_estimate),
+  paste0("- **Variance between sites of the true change:** ", change_variance),
   "",
   "## Current Design Power",
   paste0("**Statistical power = ", round(power_current * 100, 1), "%** (", adequacy, ")"),
@@ -248,18 +250,17 @@ rec_lines <- c(
          " (with ", n_sites, " sites)"),
   "",
   "## Interpretation",
-  paste0("- A Cohen's d of **", effect_size, "** corresponds to detecting a ",
-         round(effect_size * sqrt(variance_estimate), 3),
-         " unit difference between impact and control sites, adjusting for σ² = ", variance_estimate, "."),
+  paste0("- The effect is the extra change in impact sites: ", effect_size, " units of the response."),
+  "- The sites are the replicates. More surveys help only up to a point, which the variance between sites sets.",
   "- **Rule of thumb:** BACI studies should have ≥5 control and ≥5 impact sites,",
   "  with ≥3 survey occasions before and ≥3 after the impact.",
   "- If power is insufficient, prioritise adding **sites** (stronger than adding surveys)",
-  "  because spatial replication reduces pseudo-replication bias.",
+  "  because the sites are the replicates.",
   "",
   "## How to Obtain Variance Estimate",
-  "1. **From pilot data:** compute SD of the response variable across sites, then var = SD².",
-  "2. **From literature:** use SD values reported for the same metric and habitat type.",
-  "3. **Conservative default:** use variance_estimate = 1.0 (corresponds to Cohen's d units).",
+  "1. **Variance between surveys:** variance of the repeated surveys of one site in one period, averaged over sites.",
+  "2. **Variance between sites of the true change:** variance of (after - before) between sites, minus the part due to surveys.",
+  "3. **Without data:** variance 1 puts the effect in units of the SD between surveys. Repeat with a site variance above 0, because 0 is optimistic.",
   "",
   "## References",
   "- Cohen, J. (1988). *Statistical Power Analysis for the Behavioral Sciences* (2nd ed.).",

@@ -6,7 +6,8 @@
 fragmentation_analysis.py
 Compute landscape fragmentation metrics from a land cover raster.
 Usage: python fragmentation_analysis.py <landcover_tif> <habitat_class> <output_dir>
-Requires: rasterio, numpy, pandas, scipy, skimage
+Cells without data are not part of the landscape. In degrees, areas and edges use the true size of each cell.
+Requires: rasterio, numpy, pandas, scipy
 """
 import logging
 import sys
@@ -40,44 +41,59 @@ import rasterio
 from scipy import ndimage
 
 
+EARTH_RADIUS_M = 6371007.2                             # sphere with the area of the Earth: cells within 0.6% of WGS84
+
+
 def load_habitat_mask(tif_path: str, habitat_class: int) -> tuple:
+    """Habitat and valid cells, area of each row's cells (ha), and their width and height (m)."""
     with rasterio.open(tif_path) as src:
-        lc = src.read(1).astype(float)
-        res = src.res  # (x_res, y_res) in map units
-        crs_is_projected = src.crs.is_projected if src.crs else False
-    mask = (lc == habitat_class).astype(int)
-    return mask, res, crs_is_projected
+        lc, valid = src.read(1), src.dataset_mask() > 0
+        xres, yres = src.res
+        rows = lc.shape[0]
+        if src.crs and src.crs.is_geographic:
+            top = np.radians(src.bounds.top - np.arange(rows) * yres)
+            bottom = np.radians(src.bounds.top - (np.arange(rows) + 1) * yres)
+            dx = np.radians(xres)
+            area = EARTH_RADIUS_M ** 2 * dx * (np.sin(top) - np.sin(bottom))
+            height = np.full(rows, EARTH_RADIUS_M * np.radians(yres))
+            edge_below = EARTH_RADIUS_M * np.cos(bottom) * dx
+        else:
+            if not src.crs:
+                logger.warning("The raster has no CRS: cell size taken as metres.")
+            unit = src.crs.linear_units_factor[1] if src.crs else 1.0
+            area = np.full(rows, xres * yres * unit ** 2)
+            height, edge_below = np.full(rows, yres * unit), np.full(rows, xres * unit)
+    return (lc == habitat_class) & valid, valid, area / 10000, height, edge_below
+
 
 def label_patches(mask: np.ndarray):
     struct = ndimage.generate_binary_structure(2, 2)  # 8-connectivity
-    labeled, n_patches = ndimage.label(mask, structure=struct)
-    return labeled, n_patches
+    return ndimage.label(mask, structure=struct)
 
-def compute_metrics(mask: np.ndarray, labeled: np.ndarray, n_patches: int,
-                    cell_area_ha: float) -> pd.Series:
-    total_cells = mask.sum()
-    total_area_ha = total_cells * cell_area_ha
-    patch_sizes = ndimage.sum(mask, labeled, range(1, n_patches + 1))
-    patch_areas_ha = np.array(patch_sizes) * cell_area_ha
-    landscape_area_ha = mask.size * cell_area_ha
 
-    largest_patch_ha = patch_areas_ha.max() if len(patch_areas_ha) > 0 else 0
-    lpi = (largest_patch_ha / landscape_area_ha) * 100
-
-    # Effective mesh size: MESH = Σ(Ai²) / A_landscape
-    mesh = np.sum(patch_areas_ha ** 2) / landscape_area_ha
-
+def compute_metrics(mask, valid, labeled, n_patches, area_ha, height_m, edge_below_m) -> pd.Series:
+    cells = np.broadcast_to(area_ha[:, None], mask.shape)
+    landscape = float(cells[valid].sum())
+    patches = np.asarray(ndimage.sum(cells, labeled, np.arange(1, n_patches + 1)), float) if n_patches else np.zeros(1)
+    total = float(cells[mask].sum())
+    # Edge: habitat beside another class. The limit of the data is not an edge.
+    beside = (mask[:, 1:] != mask[:, :-1]) & valid[:, 1:] & valid[:, :-1]
+    below = (mask[1:] != mask[:-1]) & valid[1:] & valid[:-1]
+    edge = float((beside.sum(axis=1) * height_m).sum() + (below.sum(axis=1) * edge_below_m[:-1]).sum())
     return pd.Series({
-        "total_habitat_ha":     round(total_area_ha, 2),
-        "landscape_area_ha":    round(landscape_area_ha, 2),
-        "habitat_cover_pct":    round(100 * total_area_ha / landscape_area_ha, 2),
+        "total_habitat_ha":     round(total, 2),
+        "landscape_area_ha":    round(landscape, 2),
+        "habitat_cover_pct":    round(100 * total / landscape, 2),
         "n_patches":            int(n_patches),
-        "mean_patch_size_ha":   round(float(patch_areas_ha.mean()), 2) if len(patch_areas_ha) > 0 else 0,
-        "median_patch_size_ha": round(float(np.median(patch_areas_ha)), 2) if len(patch_areas_ha) > 0 else 0,
-        "largest_patch_ha":     round(float(largest_patch_ha), 2),
-        "lpi_pct":              round(float(lpi), 3),
-        "mesh_ha":              round(float(mesh), 2),
+        "mean_patch_size_ha":   round(float(patches.mean()), 2),
+        "median_patch_size_ha": round(float(np.median(patches)), 2),
+        "largest_patch_ha":     round(float(patches.max()), 2),
+        "lpi_pct":              round(100 * float(patches.max()) / landscape, 3),
+        "mesh_ha":              round(float((patches ** 2).sum()) / landscape, 2),  # sum(Ai^2) / A
+        "total_edge_m":         round(edge, 1),
+        "edge_density_m_ha":    round(edge / landscape, 3),
     })
+
 
 def main():
     tif_file      = sys.argv[1] if len(sys.argv) > 1 else "data/landcover.tif"
@@ -93,7 +109,7 @@ def main():
         logger.error(
             "Input not found: %s\n"
             "  Probable cause: previous step did not complete.\n"
-            "  Previous skill que deveria ter produzido este input: geoprocessing-for-ecology",
+            "  Previous skill: geoprocessing-for-ecology",
             tif_file
         )
         sys.exit(1)
@@ -101,13 +117,10 @@ def main():
     try:
         log_step(1, "Loading habitat mask from raster")
         logger.info("Loading: %s | Habitat class: %s", tif_file, habitat_class)
-        mask, (xres, yres), projected = load_habitat_mask(tif_file, habitat_class)
-        cell_area_ha = abs(xres * yres) / 10000  # m² → ha (assumes projected CRS)
-        log_decision("cell_area_ha", round(cell_area_ha, 6), "Derived from pixel resolution; assumes projected CRS")
-        if not projected:
-            logger.warning(
-                "Raster appears to be in geographic CRS. Area estimates will be approximate."
-            )
+        mask, valid, area_ha, height_m, edge_below_m = load_habitat_mask(tif_file, habitat_class)
+        if not valid.any():
+            raise ValueError("The raster has no cell with data.")
+        log_decision("cell_area_ha", round(float(area_ha.mean()), 6), "Mean over rows; from the cell size and the CRS")
 
         log_step(2, "Labeling habitat patches with 8-connectivity")
         labeled, n_patches = label_patches(mask)
@@ -116,7 +129,7 @@ def main():
             logger.warning("No patches found for habitat class %d. Check class code.", habitat_class)
 
         log_step(3, "Computing fragmentation metrics")
-        metrics = compute_metrics(mask, labeled, n_patches, cell_area_ha)
+        metrics = compute_metrics(mask, valid, labeled, n_patches, area_ha, height_m, edge_below_m)
         logger.info("Fragmentation Metrics:\n%s", metrics.to_string())
 
         log_step(4, "Writing outputs")

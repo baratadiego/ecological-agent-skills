@@ -8,3 +8,5 @@ median_patch_size_ha,7734.0
 largest_patch_ha,7734.0
 lpi_pct,77.34
 mesh_ha,5981.48
+total_edge_m,115800.0
+edge_density_m_ha,11.58

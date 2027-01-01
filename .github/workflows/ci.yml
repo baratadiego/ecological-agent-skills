@@ -119,7 +119,7 @@ jobs:
         run: |
           Rscript -e "install.packages(c('testthat', 'dplyr', 'readr', 'vegan', 'lme4'))"
           # needed by the tests that run the real scripts; those tests skip without them
-          Rscript -e "install.packages(c('terra', 'sf', 'igraph', 'maxnet', 'gbm', 'randomForest', 'dismo', 'blockCV', 'yaml', 'ggplot2', 'tidyr', 'corrplot', 'unmarked', 'pwr', 'janitor', 'usdm', 'CoordinateCleaner', 'ENMeval', 'jsonlite', 'knitr', 'rmarkdown'))"
+          Rscript -e "install.packages(c('terra', 'sf', 'igraph', 'maxnet', 'gbm', 'randomForest', 'dismo', 'blockCV', 'yaml', 'ggplot2', 'tidyr', 'corrplot', 'unmarked', 'pwr', 'janitor', 'usdm', 'CoordinateCleaner', 'ENMeval', 'jsonlite', 'knitr', 'rmarkdown', 'glmmTMB', 'patchwork'))"
 
       - name: Set up Python and pandoc (examples)
         uses: actions/setup-python@v5

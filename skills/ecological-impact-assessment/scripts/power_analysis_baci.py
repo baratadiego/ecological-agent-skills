@@ -5,7 +5,7 @@
 """
 power_analysis_baci.py
 Compute statistical power for BACI designs and recommend minimum sample sizes.
-Usage: python power_analysis_baci.py <output_dir> [effect_size] [n_sites] [n_surveys] [alpha] [variance_estimate]
+Usage: python power_analysis_baci.py <output_dir> [effect_size] [n_sites] [n_surveys] [alpha] [variance_estimate] [change_variance]
 Outputs: power_curves.png, power_summary.csv, minimum_n_recommendation.md
 Requires: numpy, scipy, matplotlib
 """
@@ -47,37 +47,33 @@ import matplotlib.pyplot as plt
 
 
 # ── Helper: BACI power ──────────────────────────────────────────────────────
-# BACI interaction term is tested as a two-sample t-test on the
-# difference-in-differences. Effective n per group = n_sites * n_surveys.
-# Cohen's d adjusted for variance: d = effect_size / sqrt(variance_estimate)
+# The BACI effect is a difference of differences. For one site, the change after - before has variance
+#   change_variance + variance_estimate * (1 / surveys_before + 1 / surveys_after)
+# and the changes of control and impact sites are compared with a two-sample t-test: the replicates are the
+# sites, so df = 2 * n_sites - 2. Surveys are split evenly between before and after.
+# change_variance is how much the true change differs between sites (variance); more surveys do not reduce it.
 
-def baci_power(n_s: int, n_sv: int, eff: float, var_est: float, a: float) -> float:
-    """Compute power for a BACI design using non-central t distribution."""
-    try:
-        d_adj = eff / math.sqrt(var_est)
-        n_eff = n_s * n_sv  # effective replication per group
-        df = 2 * n_eff - 2  # degrees of freedom for two-sample t-test
-        if df < 1:
-            return float("nan")
-        # Non-centrality parameter
-        ncp = d_adj * math.sqrt(n_eff / 2.0)
-        t_crit = stats.t.ppf(1.0 - a / 2.0, df)
-        # Power = P(|T_ncp| > t_crit) = 1 - P(-t_crit < T_ncp < t_crit)
-        power = 1.0 - (stats.nct.cdf(t_crit, df, ncp) - stats.nct.cdf(-t_crit, df, ncp))
-        return power
-    except Exception:
+def baci_power(n_s: int, n_sv: int, eff: float, var_est: float, a: float, site_var: float = 0.0) -> float:
+    """Power of a BACI with n_s sites per group and n_sv surveys per site (non-central t)."""
+    before = n_sv // 2
+    if n_s < 2 or before < 1:                          # one survey cannot be both before and after
         return float("nan")
+    var_change = site_var + var_est * (1 / before + 1 / (n_sv - before))
+    df = 2 * n_s - 2
+    ncp = eff / math.sqrt(var_change) * math.sqrt(n_s / 2.0)
+    t_crit = stats.t.ppf(1.0 - a / 2.0, df)
+    return float(1.0 - (stats.nct.cdf(t_crit, df, ncp) - stats.nct.cdf(-t_crit, df, ncp)))
 
 
 def find_min_n(target_power: float, vary: str, fixed_n: int, eff: float,
-               var_est: float, a: float, n_sv_or_ns: int) -> int | None:
+               var_est: float, a: float, n_sv_or_ns: int, site_var: float = 0.0) -> int | None:
     """Find minimum n_sites or n_surveys to reach target_power."""
     upper = 200 if vary == "sites" else 100
-    for n in range(2 if vary == "sites" else 1, upper + 1):
+    for n in range(2, upper + 1):
         if vary == "sites":
-            p = baci_power(n, n_sv_or_ns, eff, var_est, a)
+            p = baci_power(n, n_sv_or_ns, eff, var_est, a, site_var)
         else:
-            p = baci_power(n_sv_or_ns, n, eff, var_est, a)
+            p = baci_power(n_sv_or_ns, n, eff, var_est, a, site_var)
         if not math.isnan(p) and p >= target_power:
             return n
     return None
@@ -92,9 +88,10 @@ def main():
     n_surveys         = int(args[3])   if len(args) >= 4 else 4
     alpha             = float(args[4]) if len(args) >= 5 else 0.05
     variance_estimate = float(args[5]) if len(args) >= 6 else 1.0
+    change_variance = float(args[6]) if len(args) >= 7 else 0.0
 
     log_decision("effect_size", effect_size,
-                 "Cohen's d: 0.2=small, 0.5=medium, 0.8=large. Use 0.5 if no pilot data available.")
+                 "Extra change in impact sites, in units of the response (of the SD between surveys if the variance is 1).")
     log_decision("n_sites", n_sites,
                  "Number of control + impact sites each side. Minimum recommended: 5 per group.")
     log_decision("n_surveys", n_surveys,
@@ -102,7 +99,9 @@ def main():
     log_decision("alpha", alpha,
                  "Type I error rate. Standard: 0.05. Use 0.10 for preliminary screening.")
     log_decision("variance_estimate", variance_estimate,
-                 "Within-group variance from pilot data or literature. Affects Cohen's d calculation.")
+                 "Variance between surveys of the same site within a period.")
+    log_decision("change_variance", change_variance,
+                 "Variance between sites of the true change. 0 is optimistic: get it from pilot or published data.")
 
     out_path = Path(output_dir)
     out_path.mkdir(parents=True, exist_ok=True)
@@ -110,30 +109,30 @@ def main():
     # ── Step 1: Power x n_sites ──────────────────────────────────────────────
     log_step(1, "Computing power x n_sites curve")
     sites_range = np.arange(2, 31)
-    pow_vs_sites = np.array([baci_power(int(ns), n_surveys, effect_size, variance_estimate, alpha)
+    pow_vs_sites = np.array([baci_power(int(ns), n_surveys, effect_size, variance_estimate, alpha, change_variance)
                              for ns in sites_range])
-    current_power = baci_power(n_sites, n_surveys, effect_size, variance_estimate, alpha)
+    current_power = baci_power(n_sites, n_surveys, effect_size, variance_estimate, alpha, change_variance)
     logger.info("Power at n_sites=%d (n_surveys=%d fixed): %.3f", n_sites, n_surveys, current_power)
 
     # ── Step 2: Power x n_surveys ────────────────────────────────────────────
     log_step(2, "Computing power x n_surveys curve")
-    surveys_range = np.arange(1, 21)
-    pow_vs_surveys = np.array([baci_power(n_sites, int(nv), effect_size, variance_estimate, alpha)
+    surveys_range = np.arange(2, 21)
+    pow_vs_surveys = np.array([baci_power(n_sites, int(nv), effect_size, variance_estimate, alpha, change_variance)
                                for nv in surveys_range])
 
     # ── Step 3: Power x effect_size ──────────────────────────────────────────
     log_step(3, "Computing power x effect_size curve")
     eff_range = np.arange(0.1, 1.55, 0.05)
-    pow_vs_eff = np.array([baci_power(n_sites, n_surveys, float(e), variance_estimate, alpha)
+    pow_vs_eff = np.array([baci_power(n_sites, n_surveys, float(e), variance_estimate, alpha, change_variance)
                            for e in eff_range])
 
     # ── Step 4: Minimum n calculations ───────────────────────────────────────
     log_step(4, "Calculating minimum n for power = 0.80 and 0.90")
 
-    min_sites_80  = find_min_n(0.80, "sites", n_sites, effect_size, variance_estimate, alpha, n_surveys)
-    min_sites_90  = find_min_n(0.90, "sites", n_sites, effect_size, variance_estimate, alpha, n_surveys)
-    min_surveys_80 = find_min_n(0.80, "surveys", n_surveys, effect_size, variance_estimate, alpha, n_sites)
-    min_surveys_90 = find_min_n(0.90, "surveys", n_surveys, effect_size, variance_estimate, alpha, n_sites)
+    min_sites_80  = find_min_n(0.80, "sites", n_sites, effect_size, variance_estimate, alpha, n_surveys, change_variance)
+    min_sites_90  = find_min_n(0.90, "sites", n_sites, effect_size, variance_estimate, alpha, n_surveys, change_variance)
+    min_surveys_80 = find_min_n(0.80, "surveys", n_surveys, effect_size, variance_estimate, alpha, n_sites, change_variance)
+    min_surveys_90 = find_min_n(0.90, "surveys", n_surveys, effect_size, variance_estimate, alpha, n_sites, change_variance)
 
     logger.info("Min sites for power=0.80: %s | power=0.90: %s (surveys=%d fixed)",
                 min_sites_80, min_sites_90, n_surveys)
@@ -184,7 +183,7 @@ def main():
         ax.axvline(effect_size, linestyle=":", color="grey", linewidth=0.8)
         ax.set_ylim(0, 1)
         ax.set_ylabel("Statistical Power")
-        ax.set_xlabel("Effect size (Cohen's d)")
+        ax.set_xlabel("Effect size")
         ax.set_title(f"BACI Power vs. Effect Size (n={n_sites} sites, {n_surveys} surveys)")
 
         fig.tight_layout()
@@ -207,12 +206,12 @@ def main():
 
     summary_df = pd.DataFrame({
         "parameter": [
-            "effect_size", "n_sites", "n_surveys", "alpha", "variance_estimate",
+            "effect_size", "n_sites", "n_surveys", "alpha", "variance_estimate", "change_variance",
             "power_current", "min_sites_power80", "min_sites_power90",
             "min_surveys_power80", "min_surveys_power90",
         ],
         "value": [
-            effect_size, n_sites, n_surveys, alpha, variance_estimate,
+            effect_size, n_sites, n_surveys, alpha, variance_estimate, change_variance,
             round(current_power, 4),
             min_sites_80 if min_sites_80 is not None else "NA",
             min_sites_90 if min_sites_90 is not None else "NA",
@@ -236,11 +235,12 @@ def main():
 Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
 
 ## Input Parameters
-- **Effect size (Cohen's d):** {effect_size}
+- **Effect size:** {effect_size}
 - **Number of sites (per group):** {n_sites}
 - **Survey occasions (before + after):** {n_surveys}
 - **Significance level (alpha):** {alpha}
-- **Variance estimate:** {variance_estimate}
+- **Variance between surveys of a site:** {variance_estimate}
+- **Variance between sites of the true change:** {change_variance}
 
 ## Current Design Power
 **Statistical power = {round(current_power * 100, 1)}%** ({adequacy})
@@ -258,14 +258,15 @@ Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
 - **Survey occasions:** >= {_fmt(min_surveys_90)} (with {n_sites} sites)
 
 ## Interpretation
-- A Cohen's d of **{effect_size}** corresponds to detecting a {round(effect_size * math.sqrt(variance_estimate), 3)} unit difference between impact and control sites, adjusting for var = {variance_estimate}.
+- The effect is the extra change in impact sites: {effect_size} units of the response.
+- The sites are the replicates. More surveys help only up to a point, which the variance between sites sets.
 - **Rule of thumb:** BACI studies should have >=5 control and >=5 impact sites, with >=3 survey occasions before and >=3 after the impact.
-- If power is insufficient, prioritise adding **sites** (stronger than adding surveys) because spatial replication reduces pseudo-replication bias.
+- If power is insufficient, prioritise adding **sites** (stronger than adding surveys) because the sites are the replicates.
 
 ## How to Obtain Variance Estimate
-1. **From pilot data:** compute SD of the response variable across sites, then var = SD^2.
-2. **From literature:** use SD values reported for the same metric and habitat type.
-3. **Conservative default:** use variance_estimate = 1.0 (corresponds to Cohen's d units).
+1. **Variance between surveys:** variance of the repeated surveys of one site in one period, averaged over sites.
+2. **Variance between sites of the true change:** variance of (after - before) between sites, minus the part due to surveys.
+3. **Without data:** variance 1 puts the effect in units of the SD between surveys. Repeat with a site variance above 0, because 0 is optimistic.
 
 ## References
 - Cohen, J. (1988). *Statistical Power Analysis for the Behavioral Sciences* (2nd ed.).

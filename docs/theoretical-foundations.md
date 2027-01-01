@@ -143,13 +143,13 @@ Reference document justifying the methodological decisions embedded in the ecolo
 
 **Problem**: In Before-After-Control-Impact (BACI) designs, repeated measurements at the same site are not independent. Ignoring this intra-site correlation (pseudoreplication) inflates Type I error rates and produces unreliable p-values for the BA×CI interaction.
 
-**Solution**: Fit a mixed-effects model with `(1|site)` random intercept to absorb between-site variation. The fixed-effect BA×CI interaction then tests the true impact effect with correct degrees of freedom.
+**Solution**: Fit a mixed-effects model with random effects of site, `(1|site)`, and of site within period, `(1|site:period)`. The second is needed when a site has several surveys per period, because sites do not all change by the same amount. The fixed-effect BA×CI interaction then tests the true impact effect with correct degrees of freedom.
 
 **Primary reference**: Underwood, A.J. (1994). On beyond BACI: sampling designs that might reliably detect environmental disturbances. *Ecological Applications*, 4(1), 3–15. doi:10.2307/1942110
 
 **Supporting reference**: Schwarz, C.J. (2015). Analysis of BACI experiments. In *Course Notes for Beginning and Intermediate Statistics*. Available: http://www.stat.sfu.ca/~cschwarz/CourseNotes
 
-**Repository implementation**: `skills/ecological-impact-assessment/scripts/baci_analysis.R`; model specification uses `lmer(response ~ period * treatment + (1|site))`.
+**Repository implementation**: `skills/ecological-impact-assessment/scripts/baci_analysis.R`; model `response ~ period * treatment + (1|site) + (1|site:period)`, fitted with `glmmTMB`, with tests on (sites - 2) degrees of freedom.
 
 ---
 

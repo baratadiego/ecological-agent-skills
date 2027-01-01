@@ -2,12 +2,10 @@
 name: model-validation-and-uncertainty
 description: "Validates predictive models and quantifies uncertainty including AUC/TSS metrics, calibration, extrapolation risk (MOP/MESS/ExDet), and ensemble uncertainty maps. Use this skill when the user needs model performance evaluation, ROC curves, cross-validation results, calibration curves, overfitting diagnostics, prediction intervals, bootstrap uncertainty, sensitivity/specificity assessment, or extrapolation risk analysis."
 skill_version: 1.0.0
-maturity: experimental
+maturity: core
 ---
 
 # Skill: model-validation-and-uncertainty
-
-> **Maturity: experimental.** Example results are unverified and the scripts are not checked against known answers. Check each result against an independent source before using it.
 
 **Domain:** Metrics · Calibration · Sensitivity · External validation · Uncertainty  
 **Phase:** 2 — Modeling  
@@ -72,7 +70,8 @@ Guides the agent through rigorous evaluation of any fitted model: computing perf
 ### 3. Assess Calibration
 - For classifiers: plot mean predicted probability vs. observed occurrence rate across bins
 - For regression: plot predicted vs. observed scatter
-- Compute calibration slope and intercept; values near 1 and 0 are ideal
+- Calibration slope and intercept near 1 and 0 are ideal; a slope below 1 means overconfident predictions
+- With background points instead of absences, calibration has no meaning: use the Boyce index
 
 ### 4. Threshold Selection (for binary predictions)
 - Maximise TSS (Youden's J)
@@ -111,9 +110,11 @@ are written by the agent, not by a script.
 
 | Command | What it does | Writes in `<output_dir>` |
 |---|---|---|
-| `Rscript scripts/validate_sdm.R <predictions_csv> <output_dir>`<br>`python scripts/validate_sdm.py <predictions_csv> <output_dir>` | AUC, maximum TSS and calibration from a table with columns `observed` (0/1) and `predicted` | `performance_metrics.csv`, `calibration_plot.png` |
+| `Rscript scripts/validate_sdm.R <predictions_csv> <output_dir>`<br>`python scripts/validate_sdm.py <predictions_csv> <output_dir>` | AUC, maximum TSS with its cut-off, Boyce index, calibration slope and intercept, from a table with columns `observed` (0/1) and `predicted` | `performance_metrics.csv`, `calibration_plot.png` |
 | `python scripts/validate_model.py <predictions_csv> <output_dir>` | Same for any binary model, with the ROC curve | `performance_metrics.csv`, `calibration_plot.png`, `roc_curve.png` |
 | `Rscript scripts/extrapolation_risk.R <training_stack_tif> <projection_stack_tif> <output_dir>`<br>`python scripts/extrapolation_risk.py <training_stack_tif> <projection_stack_tif> <output_dir>` | MESS and MOP between calibration and projection conditions | `mess_layer.tif`, `mop_layer.tif`, `extrapolation_summary.csv`, `extrapolation_plots.png` |
+
+`validate_sdm.py` and `validate_model.py` share `validation_common.py`; keep it beside them.
 
 ---
 
@@ -136,6 +137,7 @@ are written by the agent, not by a script.
 ## Resources
 
 - `resources/metric-selection-guide.md` — which metrics for which task
+- `resources/extrapolation-risk-guide.md` — MOP, ExDet and MESS
 - `resources/threshold-selection-guide.md` — threshold methods compared
 - `examples/` — calibration plot and uncertainty map examples
 
@@ -143,6 +145,6 @@ are written by the agent, not by a script.
 
 ## Notes
 
-- Never report only training performance
+- Never report only training performance: give `validate_sdm` predictions of data held out from the fit, such as `cv_predictions.csv`
 - Boyce index is preferred over AUC for presence-only SDMs
 - For small samples, report bootstrapped CIs around all metrics

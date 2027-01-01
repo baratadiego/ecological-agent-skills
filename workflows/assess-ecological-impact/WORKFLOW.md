@@ -66,7 +66,7 @@ Invoke when the user wants to evaluate the impact of a disturbance (deforestatio
 
 | Condition | Diagnosis | Recommended Action |
 |---|---|---|
-| BACI interaction p > 0.10 | Effect not detected at current statistical power | Calculate post-hoc power; recommend minimum additional n in report |
+| BACI interaction p > 0.10 | Effect not detected; this does not show that there is none | Report the effect with its 95% CI and say which effects the data cannot exclude. Do not compute power from the observed effect. For a follow-up study, run `power_analysis_baci` with the variances found |
 | Pseudo-replication detected (sites not independent) | Type I error inflation | Use random effects (LMM/GLMM) or aggregate to independent units |
 | Pre-impact period < 2 years | Insufficient baseline for trend estimation | Flag limitation explicitly; conduct sensitivity analysis with different baseline lengths |
 | Control sites show same trend as impact sites pre-impact | BACI parallel-trend assumption violated | Use synthetic control, difference-in-differences with covariate adjustment, or interrupted time series instead |

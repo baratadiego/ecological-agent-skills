@@ -3,7 +3,7 @@
 
 # Usage: Rscript validate_sdm.R <predictions_csv> <output_dir>
 # Compute AUC, TSS, Boyce index and calibration for SDM predictions
-# Requires: PresenceAbsence, ecospat, dplyr, ggplot2
+# Same formulas as validation_common.py. Requires: dplyr, ggplot2
 
 # ── Inline logger ─────────────────────────────────────────────────────────────
 SKILL_NAME <- "model-validation-and-uncertainty"
@@ -54,91 +54,67 @@ if (!all(c("observed", "predicted") %in% names(dat))) {
   stop("Required columns 'observed' and 'predicted' not found.")
 }
 
-log_info("Loaded %d predictions. Prevalence: %.3f", nrow(dat), mean(dat$observed))
-
-n_pos <- sum(dat$observed == 1)
-n_neg <- sum(dat$observed == 0)
-log_decision("evaluation_approach", "AUC + MaxTSS + calibration", "standard triad for binary SDM evaluation")
-log_info("Presences: %d | Absences: %d", n_pos, n_neg)
-
-if (n_pos < 10) {
-  log_warn("Only %d presence records. AUC and TSS estimates will be highly uncertain with so few presences.", n_pos)
+complete <- !is.na(dat$observed) & !is.na(dat$predicted)
+if (!all(complete)) {
+  log_warn("%d rows with missing values were left out.", sum(!complete))
+  dat <- dat[complete, ]
 }
-if (n_neg < 10) {
-  log_warn("Only %d absence/background records. Consider increasing background sample size.", n_neg)
+if (!all(dat$observed %in% c(0, 1))) stop("Column 'observed' must hold only 0 and 1.")
+p <- as.numeric(dat$predicted)
+p1 <- p[dat$observed == 1]; p0 <- p[dat$observed == 0]
+if (length(p1) == 0 || length(p0) == 0) stop("Both presences (1) and absences or background (0) are needed.")
+log_info("Presences: %d | Absences or background: %d", length(p1), length(p0))
+if (min(length(p1), length(p0)) < 10) log_warn("Fewer than 10 records in one class: the metrics are very uncertain.")
+
+log_step(3, "Compute metrics")
+log_decision("threshold_method", "MaxTSS", "maximises sensitivity + specificity")
+
+# AUC: chance that a presence gets a higher value than an absence; ties count half
+auc <- (sum(rank(p)[dat$observed == 1]) - length(p1) * (length(p1) + 1) / 2) / (length(p1) * length(p0))
+
+# TSS at every cut-off (value >= cut-off = presence)
+cuts <- sort(unique(p))
+tss <- findInterval(cuts, sort(p0), left.open = TRUE) / length(p0) - findInterval(cuts, sort(p1), left.open = TRUE) / length(p1)
+best_tss <- max(tss); best_thresh <- cuts[which.max(tss)]
+
+# Continuous Boyce index (Hirzel et al. 2006): 101 windows, each a tenth of the range wide
+boyce <- NA_real_
+width <- diff(range(p)) / 10
+if (width > 0) {
+  start <- seq(min(p), min(p) + 9 * width, length.out = 101)
+  share <- function(v) vapply(start, function(s) mean(v >= s & v <= s + width), numeric(1))
+  f1 <- share(p1); f0 <- share(p0); ok <- f0 > 0
+  ratio <- f1[ok] / f0[ok]; keep <- c(TRUE, diff(ratio) != 0)
+  if (sum(keep) >= 3) boyce <- suppressWarnings(cor(ratio[keep], start[ok][keep], method = "spearman"))
 }
 
-if (any(dat$predicted < 0 | dat$predicted > 1, na.rm = TRUE)) {
-  log_warn("Some predicted values are outside [0, 1]. Check that predictions are probabilities.")
+# Slope and intercept of logit(observed) on logit(predicted): 1 and 0 when the probabilities are right
+slope <- intercept <- NA_real_
+if (any(p < 0 | p > 1)) {
+  log_warn("Predictions outside [0, 1] are not probabilities: calibration was not computed.")
+} else if (width > 0) {
+  x <- qlogis(pmin(pmax(p, 1e-6), 1 - 1e-6))
+  m <- suppressWarnings(glm(dat$observed ~ x, family = binomial(), control = glm.control(maxit = 100)))
+  separated <- min(tapply(x, dat$observed, max)) < max(tapply(x, dat$observed, min))
+  if (m$converged && !separated) { intercept <- coef(m)[[1]]; slope <- coef(m)[[2]] }
 }
+log_info("AUC %.4f | maximum TSS %.4f at %.4g | Boyce %.3f | calibration slope %.3f, intercept %.3f",
+         auc, best_tss, best_thresh, boyce, slope, intercept)
+if (auc < 0.7) log_warn("AUC = %.3f is below 0.70: poor discrimination.", auc)
+log_info("The maximum TSS was chosen on these same data, so it is optimistic. If the zeros are background points, calibration has no meaning: prefer the Boyce index.")
 
-log_step(3, "Compute AUC-ROC")
-tryCatch({
-  roc_data <- dat |> arrange(desc(predicted))
-  roc_data$tpr <- cumsum(roc_data$observed == 1) / n_pos
-  roc_data$fpr <- cumsum(roc_data$observed == 0) / n_neg
-  auc <- abs(sum(diff(roc_data$fpr) * (roc_data$tpr[-1] + roc_data$tpr[-nrow(roc_data)]) / 2))
-  log_info("AUC-ROC: %.3f", auc)
-  if (auc < 0.7) {
-    log_warn("AUC = %.3f is below 0.70. Model discrimination is poor. Consider revisiting predictors or sampling design.", auc)
-  }
-}, error = function(e) {
-  log_error(
-    "Failed in AUC-ROC: %s\nProbable cause: valores NA em 'observed' ou 'predicted', ou apenas uma classe\nCheck: que 'observed' contem 0 e 1 e 'predicted' nao tem NA\nPrevious skill: species-distribution-modelling",
-    conditionMessage(e)
-  )
-  stop(e)
-})
+log_step(4, "Save performance metrics")
+metrics <- data.frame(
+  metric = c("AUC-ROC", "MaxTSS", "Threshold_MaxTSS", "Boyce", "Calibration_slope", "Calibration_intercept"),
+  value  = c(round(c(auc, best_tss), 4), signif(best_thresh, 6), round(c(boyce, slope, intercept), 4))
+)
+write.csv(metrics, file.path(output_dir, "performance_metrics.csv"), row.names = FALSE)
 
-log_step(4, "Compute MaxTSS and optimal threshold")
-log_decision("threshold_method", "MaxTSS", "maximises sensitivity + specificity; robust for SDMs")
-tryCatch({
-  thresholds <- seq(0, 1, by = 0.01)
-  tss_vals <- sapply(thresholds, function(th) {
-    pred_bin <- as.integer(dat$predicted >= th)
-    tp <- sum(pred_bin == 1 & dat$observed == 1)
-    fp <- sum(pred_bin == 1 & dat$observed == 0)
-    tn <- sum(pred_bin == 0 & dat$observed == 0)
-    fn <- sum(pred_bin == 0 & dat$observed == 1)
-    sens <- if ((tp + fn) > 0) tp / (tp + fn) else 0
-    spec <- if ((tn + fp) > 0) tn / (tn + fp) else 0
-    sens + spec - 1
-  })
-  best_tss_idx <- which.max(tss_vals)
-  best_thresh  <- thresholds[best_tss_idx]
-  best_tss     <- tss_vals[best_tss_idx]
-  log_info("MaxTSS: %.3f at threshold: %.2f", best_tss, best_thresh)
-  if (best_tss < 0.4) {
-    log_warn("MaxTSS = %.3f is low. Model may have poor predictive performance.", best_tss)
-  }
-}, error = function(e) {
-  log_error(
-    "Failed in TSS computation: %s\nProbable cause: valores NA ou classe unica em 'observed'\nCheck: que 'observed' contem tanto 0 quanto 1\nPrevious skill: species-distribution-modelling",
-    conditionMessage(e)
-  )
-  stop(e)
-})
-
-log_step(5, "Save performance metrics")
-tryCatch({
-  metrics <- data.frame(
-    metric = c("AUC-ROC", "MaxTSS", "Threshold_MaxTSS"),
-    value  = round(c(auc, best_tss, best_thresh), 4)
-  )
-  write.csv(metrics, file.path(output_dir, "performance_metrics.csv"), row.names = FALSE)
-  log_info("Performance metrics saved.")
-}, error = function(e) {
-  log_error(
-    "Failed in save metrics: %s\nProbable cause: directory sem permissao de escrita\nCheck: output_dir e permissoes do sistema de arquivos\nPrevious skill: model-validation-and-uncertainty (metrics computation)",
-    conditionMessage(e)
-  )
-  stop(e)
-})
-
-log_step(6, "Generate calibration plot")
+log_step(5, "Generate calibration plot")
 tryCatch({
   dat$bin <- cut(dat$predicted, breaks = seq(0, 1, by = 0.1), include.lowest = TRUE)
   cal <- dat |>
+    filter(!is.na(bin)) |>
     group_by(bin) |>
     summarise(mean_pred = mean(predicted), obs_rate = mean(observed), n = n(), .groups = "drop")
 

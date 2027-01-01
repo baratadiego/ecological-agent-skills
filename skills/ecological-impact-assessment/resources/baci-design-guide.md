@@ -19,13 +19,14 @@ BACI (Before-After-Control-Impact) is the gold standard for ecological impact as
 ## Statistical Model
 
 ```
-indicator ~ period * treatment + (1 | site)
+indicator ~ period * treatment + (1 | site) + (1 | site:period)
 ```
 
 - `period`: factor with levels `before` / `after`
 - `treatment`: factor with levels `control` / `impact`
 - `period:treatment`: **the BACI interaction — the effect of interest**
 - `(1 | site)`: random intercept for repeated measures at sites
+- `(1 | site:period)`: sites do not all change by the same amount. Without it, repeated surveys count as replicates. Needs two or more surveys per site and period
 
 The BACI effect = difference in before-after change between impact and control sites.
 
@@ -44,12 +45,12 @@ The BACI effect = difference in before-after change between impact and control s
 | Control site affected by disturbance | BACI estimate biased toward zero | Verify spatial separation |
 | Very short pre-disturbance baseline | Parallel trend assumption unverifiable | Report as limitation |
 | Pseudoreplication (subsamples as sites) | Inflated degrees of freedom, false significance | Use random effects or aggregate |
-| No random effects for repeated sites | Underestimated standard errors | Always include `(1|site)` |
+| No random effects for repeated sites | Underestimated standard errors | Always include `(1|site)`, and `(1|site:period)` with repeated surveys |
 
 ## Effect Size Reporting
 
 For the BACI interaction (β_BACI):
 
-- **Linear scale (Gaussian):** Report β, 95% CI, and Cohen's d
+- **Linear scale (Gaussian):** Report β and its 95% CI, in units of the indicator
 - **Log scale (Poisson/lognormal):** Back-transform: exp(β) = multiplicative factor
 - **Example:** β_BACI = -0.48 on log scale → impact sites had exp(−0.48) = 0.62× the abundance of control sites after disturbance, i.e. a 38% reduction

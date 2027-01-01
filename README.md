@@ -10,11 +10,13 @@ Teach your AI agent to do rigorous ecology.
 
 **ecological-agent-skills** is a structured instruction library that turns any AI coding agent into a quantitative ecology assistant — capable of cleaning occurrence data, fitting species distribution models, estimating occupancy, assessing landscape connectivity, running population viability analyses, and designing reserve networks, all with built-in decision logic, reproducibility guidance, and R/Python scripts.
 
-**Maturity.** Three skills are *core*: data cleaning, species distribution modeling and occupancy. Their scripts are tested end to end against data with a known answer. The other 14 are *experimental*: the guidance is usable, but check each result against an independent source. See [CATALOG.md](CATALOG.md).
+**Maturity.** Five skills are *core*: data cleaning, species distribution modeling, occupancy, impact assessment and model validation. Their scripts are tested against data with a known answer. The other 12 are *experimental*: the guidance is usable, but check each result against an independent source. See [CATALOG.md](CATALOG.md).
+
+**Does it make an agent more correct?** Not shown. In [five simulated analyses](benchmark/simulated/README.md), Claude Opus got everything right with and without the skills, and used more with them. What the skills offer is analyses that run again, tested scripts and documented decisions.
 
 Works with Claude Code, Gemini CLI, Cursor, GitHub Copilot, and any agent that reads Markdown.
 
-**17 modular skills** | **14 multi-step workflows** | **67 R/Python scripts** | **2 examples with real data** | **14 illustrative examples (unverified numbers)**
+**17 modular skills** | **14 multi-step workflows** | **70 R/Python scripts** | **2 examples with real data** | **14 illustrative examples (unverified numbers)**
 
 ---
 
@@ -306,7 +308,6 @@ ecological-agent-skills/
 ├── CHANGELOG.md                  ← version history
 ├── CONTRIBUTING.md               ← contributor guidelines
 ├── KNOWN_ISSUES.md               ← documented issues with workarounds
-├── RELEASE_CHECKLIST.md          ← release process
 ├── environment.yaml              ← conda environment (Python + R)
 ├── renv.lock                     ← R package lock file
 ├── skills/                       ← 17 modular skills

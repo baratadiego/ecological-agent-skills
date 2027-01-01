@@ -9,7 +9,7 @@
 #   output_dir                  : Directory for outputs (created if absent)
 #
 # Outputs:
-#   mop_layer.tif              - MOP raster (0 = strict extrapolation, 1 = fully within range)
+#   mop_layer.tif              - MOP raster (0 = strict extrapolation, 1 = closest to the calibration conditions)
 #   mess_layer.tif             - MESS raster (negative = novel environment)
 #   extrapolation_summary.csv  - Summary statistics (% area per threshold)
 #   extrapolation_plots.png    - Side-by-side MOP and MESS maps
@@ -17,12 +17,12 @@
 import sys
 import os
 import logging
-import datetime
 import numpy as np
 import pandas as pd
 from scipy.spatial.distance import cdist
 import rasterio
-from rasterio.transform import from_bounds
+import matplotlib
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import matplotlib.colors as mcolors
 
@@ -34,13 +34,40 @@ logging.basicConfig(
     datefmt="%Y-%m-%d %H:%M:%S",
 )
 logger = logging.getLogger(SKILL_NAME)
-os.makedirs("logs", exist_ok=True)
 
 
 def log_decision(variable: str, value: str, reason: str) -> None:
     """Log a methodological decision."""
     logger.info("DECISION | %s = %s | %s", variable, value, reason)
 
+
+
+def mess(X, reference):
+    """MESS (Elith et al. 2010), same as in the SDM scripts: below 0 = a predictor is outside the range."""
+    out = np.full(len(X), np.inf)
+    for j in range(reference.shape[1]):
+        ref, p = np.sort(reference[:, j]), X[:, j]
+        lo, hi = ref[0], ref[-1]
+        span = max(hi - lo, np.finfo(float).eps)
+        f = 100 * np.searchsorted(ref, p, side="left") / len(ref)
+        sim = np.where(f == 0, 100 * (p - lo) / span,
+                       np.where(f <= 50, 2 * f, np.where(f < 100, 2 * (100 - f), 100 * (hi - p) / span)))
+        out = np.minimum(out, sim)
+    return out
+
+
+def mop(X, reference, near=0.1, max_reference=2000, chunk=5000):
+    """MOP (Owens et al. 2013). See the comment in main()."""
+    outside = ((X < reference.min(axis=0)) | (X > reference.max(axis=0))).any(axis=1)
+    centre, sd = reference.mean(axis=0), reference.std(axis=0, ddof=1)
+    sd = np.where(sd == 0, 1, sd)
+    if len(reference) > max_reference:                 # the range above uses every cell; the distances, a sample
+        reference = reference[np.random.default_rng(42).choice(len(reference), max_reference, replace=False)]
+    ref, k = (reference - centre) / sd, max(1, int(np.ceil(near * len(reference))))
+    distance = np.concatenate([np.partition(cdist((X[i:i + chunk] - centre) / sd, ref), k - 1, axis=1)[:, :k].mean(axis=1)
+                               for i in range(0, len(X), chunk)])
+    value = 1 - distance / max(distance.max(), np.finfo(float).eps)
+    return np.where(outside, 0.0, np.maximum(value, 1e-6))
 
 
 def main():
@@ -138,7 +165,7 @@ def main():
         mask_train = np.all(np.isfinite(train_flat), axis=1)
         if train_nodata is not None:
             mask_train &= np.all(train_flat != train_nodata, axis=1)
-        cal_vals = train_flat[mask_train]
+        cal_vals = train_flat[mask_train].astype(float)
         logger.info("Calibration pixels extracted: %d", cal_vals.shape[0])
 
         if cal_vals.shape[0] < 100:
@@ -147,25 +174,6 @@ def main():
                 cal_vals.shape[0],
             )
 
-        # Scale calibration values for MOP distance computation
-        cal_center = np.nanmean(cal_vals, axis=0)
-        cal_sd = np.nanstd(cal_vals, axis=0, ddof=1)
-
-        zero_sd_vars = [train_names[i] for i, s in enumerate(cal_sd) if s == 0]
-        if zero_sd_vars:
-            logger.warning(
-                "Variables with zero variance (will be set to sd=1): %s",
-                ", ".join(zero_sd_vars),
-            )
-
-        cal_sd[cal_sd == 0] = 1.0
-        cal_scaled = (cal_vals - cal_center) / cal_sd
-        n_cal = cal_scaled.shape[0]
-        log_decision(
-            "mop_scaling",
-            "z-score using calibration mean/sd",
-            "ensures all variables contribute equally to Euclidean distance",
-        )
     except Exception as e:
         logger.error(
             "Failed in extract calibration values: %s\n"
@@ -180,52 +188,19 @@ def main():
     # Reference: Owens et al. 2013. Ecol. Model. 263:10-18.
     # DOI: 10.1016/j.ecolmodel.2013.04.011
     #
-    # For each projection pixel, MOP = proportion of calibration points that are
-    # "closer" (in standardised Euclidean space) than the projection pixel.
-    # MOP = 0 means the pixel is beyond ALL calibration points -- strict extrapolation.
-
+    # For each projection cell: mean distance (standardised Euclidean) to the nearest 10% of the calibration
+    # cells, as 1 - distance / largest distance. Cells with a predictor outside the calibration range are
+    # strict extrapolation: MOP = 0. In-range cells stay above 0. Because of the division by the largest
+    # distance, values above 0 rank cells within one projection; they do not compare different projections.
     logger.info("-- STEP 4: Compute MOP layer (Owens et al. 2013)")
-    log_decision(
-        "mop_percentile",
-        "10th percentile of pixel-to-calibration distances",
-        "standard implementation following Owens et al. 2013",
-    )
+    log_decision("mop_reference", "nearest 10% of up to 2000 calibration cells", "Owens et al. 2013; sample with a fixed seed")
     try:
-        logger.info("Computing MOP layer (this may take a few minutes)...")
-
-        # Compute pairwise distances among calibration points (reference distribution)
-        cal_pairwise_dist = cdist(cal_scaled, cal_scaled, metric="euclidean")
-        # 10th percentile of non-zero distances per calibration point
-        cal_ref_dist = np.array(
-            [
-                np.percentile(row[row > 0], 10) if np.any(row > 0) else 0.0
-                for row in cal_pairwise_dist
-            ]
-        )
-
-        # Projection pixels: reshape and scale
         proj_flat = proj_bands.reshape(n_vars, -1).T  # (n_pixels, n_vars)
-        proj_nodata = proj_ds.nodata
         mask_proj = np.all(np.isfinite(proj_flat), axis=1)
-        if proj_nodata is not None:
-            mask_proj &= np.all(proj_flat != proj_nodata, axis=1)
-
-        proj_valid = proj_flat[mask_proj]
-        proj_scaled = (proj_valid - cal_center) / cal_sd
-
-        # Compute MOP for each valid projection pixel
-        # Process in chunks to manage memory
-        chunk_size = 5000
-        mop_valid = np.empty(proj_scaled.shape[0], dtype=np.float64)
-
-        for start in range(0, proj_scaled.shape[0], chunk_size):
-            end = min(start + chunk_size, proj_scaled.shape[0])
-            chunk = proj_scaled[start:end]
-            # Distance from each chunk pixel to every calibration point
-            d_chunk = cdist(chunk, cal_scaled, metric="euclidean")
-            for i in range(d_chunk.shape[0]):
-                px_ref_dist = np.percentile(d_chunk[i], 10)
-                mop_valid[start + i] = np.sum(cal_ref_dist >= px_ref_dist) / n_cal
+        if proj_ds.nodata is not None:
+            mask_proj &= np.all(proj_flat != proj_ds.nodata, axis=1)
+        proj_valid = proj_flat[mask_proj].astype(float)
+        mop_valid = mop(proj_valid, cal_vals)
 
         # Reconstruct full raster
         mop_full = np.full(proj_flat.shape[0], np.nan, dtype=np.float64)
@@ -261,38 +236,7 @@ def main():
     try:
         logger.info("Computing MESS layer...")
 
-        def compute_mess_pixel(px_env: np.ndarray, cal_data: np.ndarray) -> float:
-            """Compute MESS for a single pixel across all variables.
-
-            For each variable, similarity is:
-              - If px < min(cal): 100 * (px - min) / (max - min)   [negative]
-              - If px > max(cal): 100 * (max - px) / (max - min)   [negative]
-              - Otherwise: min(f, 100-f) where f = 100 * (sum(cal <= px) / n)
-            MESS = min across all variables.
-            """
-            n = cal_data.shape[0]
-            sims = np.empty(cal_data.shape[1])
-            for j in range(cal_data.shape[1]):
-                col = cal_data[:, j]
-                mn, mx = col.min(), col.max()
-                rng = mx - mn
-                if rng == 0:
-                    sims[j] = 0.0
-                    continue
-                v = px_env[j]
-                if v < mn:
-                    sims[j] = 100.0 * (v - mn) / rng
-                elif v > mx:
-                    sims[j] = 100.0 * (mx - v) / rng
-                else:
-                    f = 100.0 * np.sum(col <= v) / n
-                    sims[j] = min(f, 100.0 - f)
-            return np.min(sims)
-
-        # Compute MESS for all valid projection pixels
-        mess_valid = np.array(
-            [compute_mess_pixel(proj_valid[i], cal_vals) for i in range(proj_valid.shape[0])]
-        )
+        mess_valid = mess(proj_valid, cal_vals)
 
         mess_full = np.full(proj_flat.shape[0], np.nan, dtype=np.float64)
         mess_full[mask_proj] = mess_valid
@@ -340,8 +284,8 @@ def main():
                 "value": [pct_mop_zero, pct_mop_025, pct_mop_050, pct_mess_neg],
                 "interpretation": [
                     "Strict extrapolation (MOP = 0)",
-                    "High novelty (MOP < 0.25)",
-                    "Moderate-high novelty (MOP < 0.50)",
+                    "Farthest from the calibration conditions, within this projection (MOP < 0.25)",
+                    "Far from the calibration conditions, within this projection (MOP < 0.50)",
                     "Novel environment in MESS (MESS < 0)",
                 ],
             }
@@ -362,19 +306,10 @@ def main():
         sys.exit(1)
 
     # -- 8. Automatic warning if extrapolation is severe ---------------------------
-    if pct_mop_025 > 30:
-        logger.warning(
-            "EXTRAPOLATION WARNING: %.1f%% of the projection area has MOP < 0.25 "
-            "(high novelty relative to calibration). Predictions in these areas should "
-            "be treated with extreme caution. Recommendation: mask MOP < 0.25 pixels in "
-            "publication figures and add explicit caveats in the methods section.",
-            pct_mop_025,
-        )
-
     if pct_mop_zero > 10:
         logger.warning(
             "STRICT EXTRAPOLATION WARNING: %.1f%% of the projection area has MOP = 0 "
-            "(model extrapolates beyond all calibration data). These pixels MUST be "
+            "(at least one predictor is outside the calibration range). These pixels MUST be "
             "masked in publication figures.",
             pct_mop_zero,
         )
@@ -424,8 +359,8 @@ def main():
     # -- 10. Final summary --------------------------------------------------------
     logger.info("========== EXTRAPOLATION SUMMARY ==========")
     logger.info("%% area MOP = 0    (strict extrapolation): %.2f%%", pct_mop_zero)
-    logger.info("%% area MOP < 0.25 (high novelty)        : %.2f%%", pct_mop_025)
-    logger.info("%% area MOP < 0.50 (moderate novelty)    : %.2f%%", pct_mop_050)
+    logger.info("%% area MOP < 0.25 (far, relative)       : %.2f%%", pct_mop_025)
+    logger.info("%% area MOP < 0.50 (far, relative)       : %.2f%%", pct_mop_050)
     logger.info("%% area MESS < 0   (novel environment)   : %.2f%%", pct_mess_neg)
     logger.info("===========================================")
 

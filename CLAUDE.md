@@ -39,7 +39,7 @@ Read `AGENT_CONTEXT.md` before any task. All agent routing rules are there.
   do not reuse as scientific examples.
 
 ## Release
-Follow `RELEASE_CHECKLIST.md` exactly. Never skip steps.
+Follow "Release Process" in `CONTRIBUTING.md` exactly. Never skip steps.
 Tag: `git tag -a vX.Y.Z -m "Release vX.Y.Z: description"`
 
 ## Git

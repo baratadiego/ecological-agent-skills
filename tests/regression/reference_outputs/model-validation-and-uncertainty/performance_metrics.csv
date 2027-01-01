@@ -1,4 +1,7 @@
 metric,value
 AUC-ROC,0.8515
-MaxTSS,0.5375
-Threshold_MaxTSS,0.99
+MaxTSS,0.6125
+Threshold_MaxTSS,0.9932
+Boyce,-0.0898
+Calibration_slope,1.0174
+Calibration_intercept,-6.1854
