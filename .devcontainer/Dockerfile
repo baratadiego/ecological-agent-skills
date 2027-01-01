@@ -11,7 +11,6 @@ LABEL description="ecological-agent-skills: R 4+ + Python 3.11+ + geospatial sta
 RUN apt-get update && apt-get install -y --no-install-recommends \
     python3 python3-venv python3-pip python3-dev \
     libgdal-dev libgeos-dev libproj-dev libudunits2-dev \
-    libsndfile1 libsndfile1-dev ffmpeg \
     git curl jq nodejs npm \
     && rm -rf /var/lib/apt/lists/*
 
@@ -28,19 +27,11 @@ RUN pip install --no-cache-dir --upgrade pip && \
 
 # ── R packages (CRAN) ───────────────────────────────────────────────────────
 RUN install2.r --error --skipinstalled \
-    terra sf dplyr ggplot2 tidyr readr yaml janitor lubridate zoo broom \
-    lme4 emmeans MuMIn effectsize corrplot car \
-    vegan unmarked gbm randomForest trend \
-    igraph ggrepel rgbif geodata \
-    CoordinateCleaner blockCV maxnet ENMeval dismo \
-    camtrapR overlap circular \
-    soundecology tuneR seewave \
-    prioritizr highs \
-    gdistance \
-    forecast strucchange changepoint \
-    glmmTMB DHARMa betapart SPEI \
-    landscapemetrics \
-    rinat auk robis rredlist \
+    terra sf units dplyr ggplot2 patchwork scales readr yaml janitor \
+    jsonlite knitr rmarkdown \
+    MASS glmmTMB pwr vegan unmarked \
+    gbm randomForest maxnet ENMeval blockCV dismo \
+    rgbif rinat auk robis rredlist CoordinateCleaner \
     testthat
 
 # ── Workspace ────────────────────────────────────────────────────────────────

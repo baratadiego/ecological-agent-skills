@@ -47,9 +47,5 @@ def baci_data():
     return pd.read_csv(DATA / "baci_data.csv")
 
 @pytest.fixture
-def es_summary():
-    return pd.read_csv(DATA / "es_summary_table.csv")
-
-@pytest.fixture
 def richness_data():
     return pd.read_csv(DATA / "richness_data.csv")

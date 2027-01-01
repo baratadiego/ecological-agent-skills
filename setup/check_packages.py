@@ -23,14 +23,11 @@ from typing import Optional
 # ── Package registry ─────────────────────────────────────────────────────────
 # Maps: import_name -> pip_name (when they differ)
 # Only lists third-party packages; stdlib modules are excluded.
+# tests/python/test_package_lists.py compares this list with the scripts.
 
 PIP_NAMES = {
-    "cv2": "opencv-python",
     "sklearn": "scikit-learn",
     "yaml": "pyyaml",
-    "Bio": "biopython",
-    "PIL": "Pillow",
-    "bs4": "beautifulsoup4",
 }
 
 SKILL_PACKAGES: dict[str, dict] = {
@@ -38,12 +35,7 @@ SKILL_PACKAGES: dict[str, dict] = {
     "ecological-data-foundation": {
         "phase": 1,
         "display": "Ecological Data Foundation",
-        "packages": ["numpy", "pandas"],
-    },
-    "geoprocessing-for-ecology": {
-        "phase": 1,
-        "display": "Geoprocessing for Ecology",
-        "packages": ["numpy", "pandas", "geopandas", "rasterio", "shapely"],
+        "packages": ["numpy", "pandas", "scipy", "pygbif", "pyinaturalist", "requests"],
     },
     "biostatistics-workbench": {
         "phase": 1,
@@ -55,34 +47,24 @@ SKILL_PACKAGES: dict[str, dict] = {
         "display": "Predictive Modeling Best Practices",
         "packages": ["numpy", "pandas", "matplotlib"],
     },
-    "reproducible-ecology-pipeline": {
-        "phase": 1,
-        "display": "Reproducible Ecology Pipeline",
-        "packages": [],  # stdlib only (pathlib, hashlib, logging)
-    },
     # ── Phase 2: Modeling ────────────────────────────────────────────────
     "species-distribution-modeling": {
         "phase": 2,
         "display": "Species Distribution Modeling",
         "packages": [
-            "numpy", "pandas", "matplotlib", "sklearn",
-            "yaml",
+            "numpy", "pandas", "sklearn", "yaml", "rasterio", "geopandas",
+            "shapely", "elapid",
         ],
     },
     "model-validation-and-uncertainty": {
         "phase": 2,
         "display": "Model Validation & Uncertainty",
-        "packages": ["numpy", "pandas", "matplotlib", "sklearn"],
+        "packages": ["numpy", "pandas", "scipy", "matplotlib", "sklearn", "rasterio"],
     },
     "ecological-impact-assessment": {
         "phase": 2,
         "display": "Ecological Impact Assessment",
-        "packages": ["numpy", "pandas", "rasterio", "scipy"],
-    },
-    "environmental-time-series": {
-        "phase": 2,
-        "display": "Environmental Time Series",
-        "packages": ["numpy", "pandas", "matplotlib", "scipy"],
+        "packages": ["numpy", "pandas", "scipy", "statsmodels", "matplotlib", "rasterio"],
     },
     # ── Phase 3: Specialist ──────────────────────────────────────────────
     "occupancy-and-detection": {
@@ -95,36 +77,10 @@ SKILL_PACKAGES: dict[str, dict] = {
         "display": "Community Ecology Ordination",
         "packages": ["numpy", "pandas", "matplotlib", "scipy"],
     },
-    "ecosystem-services-assessment": {
-        "phase": 3,
-        "display": "Ecosystem Services Assessment",
-        "packages": ["numpy", "pandas", "rasterio"],
-    },
-    # ── Phase 4: Advanced ────────────────────────────────────────────────
-    "camera-trap-processing": {
-        "phase": 4,
-        "display": "Camera Trap Processing",
-        "packages": ["numpy", "pandas", "matplotlib"],
-    },
-    "acoustic-monitoring": {
-        "phase": 4,
-        "display": "Acoustic Monitoring",
-        "packages": [],  # uses stdlib + subprocess to call BirdNET
-    },
-    "landscape-connectivity": {
-        "phase": 4,
-        "display": "Landscape Connectivity",
-        "packages": ["numpy"],
-    },
     "population-viability-analysis": {
-        "phase": 4,
+        "phase": 3,
         "display": "Population Viability Analysis",
         "packages": ["numpy", "pandas", "matplotlib"],
-    },
-    "spatial-prioritization": {
-        "phase": 4,
-        "display": "Spatial Prioritization",
-        "packages": [],  # R-only skill
     },
 }
 
@@ -203,7 +159,7 @@ def main():
     parser = argparse.ArgumentParser(
         description="Check (and optionally install) Python dependencies for ecological-agent-skills"
     )
-    parser.add_argument("--phase", type=int, choices=[1, 2, 3, 4], help="Check only this phase")
+    parser.add_argument("--phase", type=int, choices=[1, 2, 3], help="Check only this phase")
     parser.add_argument("--skill", type=str, help="Check a single skill (partial match)")
     parser.add_argument("--install", action="store_true", help="Install missing packages via pip")
     parser.add_argument("--summary", action="store_true", help="Compact one-line-per-skill view")

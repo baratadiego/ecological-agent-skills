@@ -2,21 +2,21 @@
 
 [![CI](https://github.com/baratadiego/ecological-agent-skills/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/baratadiego/ecological-agent-skills/actions/workflows/ci.yml)
 [![Version](https://img.shields.io/badge/version-3.2.1-informational)](CHANGELOG.md)
-[![Skills](https://img.shields.io/badge/skills-17-blue)](CATALOG.md)
-[![Workflows](https://img.shields.io/badge/workflows-14-blue)](#workflows-14)
+[![Skills](https://img.shields.io/badge/skills-9-blue)](CATALOG.md)
+[![Workflows](https://img.shields.io/badge/workflows-11-blue)](#workflows-11)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 
 Teach your AI agent to do rigorous ecology.
 
-**ecological-agent-skills** is a structured instruction library that turns any AI coding agent into a quantitative ecology assistant — capable of cleaning occurrence data, fitting species distribution models, estimating occupancy, assessing landscape connectivity, running population viability analyses, and designing reserve networks, all with built-in decision logic, reproducibility guidance, and R/Python scripts.
+**ecological-agent-skills** is a structured instruction library that turns any AI coding agent into a quantitative ecology assistant — capable of cleaning occurrence data, fitting species distribution models, estimating occupancy, assessing impacts and landscape connectivity, and running population viability analyses, all with built-in decision logic, reproducibility guidance, and R/Python scripts.
 
-**Maturity.** Nine skills are *core*: data cleaning, species distribution modeling, occupancy, impact assessment, model validation, statistics (GLM/GLMM), predictor selection and spatial folds, community ecology, and population viability. Their scripts are tested against data with a known answer. The other eight are *experimental*: the guidance is usable, but check each result against an independent source. See [CATALOG.md](CATALOG.md).
+**Maturity.** All nine skills are tested against data with a known answer: data cleaning and packaging, statistics and trends, predictor selection and spatial folds, model validation, species distribution modeling, occupancy and camera traps, community ecology, impact and connectivity, and population viability. Topics the repository does not cover are listed in [CATALOG.md](CATALOG.md#not-covered), with the usual tool for each.
 
 **Does it make an agent more correct?** Not shown. In [five simulated analyses](benchmark/simulated/README.md), Claude Opus got everything right with and without the skills, and used more with them. What the skills offer is analyses that run again, tested scripts and documented decisions.
 
 Works with Claude Code, Gemini CLI, Cursor, GitHub Copilot, and any agent that reads Markdown.
 
-**17 modular skills** | **14 multi-step workflows** | **71 R/Python scripts** | **2 examples with real data** | **14 illustrative examples (unverified numbers)**
+**9 modular skills** | **11 multi-step workflows** | **51 R/Python scripts** | **2 examples with real data** | **14 illustrative examples (unverified numbers)**
 
 ---
 
@@ -25,13 +25,12 @@ Works with Claude Code, Gemini CLI, Cursor, GitHub Copilot, and any agent that r
 - [New Here? Start Here!](#new-here-start-here)
 - [Installation](#installation)
 - [Core Concepts](#core-concepts)
-- [Skills (17)](#skills-17)
-- [Workflows (14)](#workflows-14)
+- [Skills (9)](#skills-9)
+- [Workflows (11)](#workflows-11)
 - [How to Use Skills](#how-to-use-skills)
 - [For AI Agents](#for-ai-agents)
 - [Examples (14)](#examples-14)
 - [Documentation](#documentation)
-- [Implementation Roadmap](#implementation-roadmap)
 - [Contributing](#contributing)
 - [License](#license)
 
@@ -39,7 +38,7 @@ Works with Claude Code, Gemini CLI, Cursor, GitHub Copilot, and any agent that r
 
 ## New Here? Start Here!
 
-**What is this?** A collection of structured Markdown instructions (skills) that teach AI agents how to perform quantitative ecology analyses — from cleaning GBIF data to running species distribution models, occupancy analysis, PVA, and conservation prioritization.
+**What is this?** A collection of structured Markdown instructions (skills) that teach AI agents how to perform quantitative ecology analyses — from cleaning GBIF data to running species distribution models, occupancy analysis, impact assessment, and PVA.
 
 **Who is it for?** Ecologists, conservation biologists, and environmental scientists who use AI coding agents to assist with data analysis in R or Python.
 
@@ -71,7 +70,8 @@ for Panthera onca in the Amazon biome using WorldClim v2.1 predictors.
 | Estimate occupancy from camera traps | `run-camera-trap-occupancy` |
 | Assess impact of a disturbance | `assess-ecological-impact` |
 | Compare community composition | `analyze-community-structure` |
-| Identify conservation priority areas | `run-conservation-prioritization` |
+| Rank habitat patches by connectivity | `assess-landscape-connectivity` |
+| Test whether a series rises or falls | `analyze-environmental-change` |
 
 ---
 
@@ -159,67 +159,41 @@ renv::restore()
 
 ---
 
-## Skills (17)
-
-### Foundation (Phase 1)
+## Skills (9)
 
 | # | Skill | Domain |
 |---|-------|--------|
-| 1 | `ecological-data-foundation` | Data ingestion, QA, schema |
-| 2 | `geoprocessing-for-ecology` | CRS, raster, vector, spatial ops |
-| 3 | `biostatistics-workbench` | Tests, GLM/GLMM, effect sizes |
-| 4 | `predictive-modeling-best-practices` | CV, tuning, leakage, collinearity |
-| 12 | `reproducible-ecology-pipeline` | Traceability, audit, checklist |
-
-### Modeling (Phase 2)
-
-| # | Skill | Domain |
-|---|-------|--------|
-| 5 | `model-validation-and-uncertainty` | Metrics, calibration, sensitivity |
-| 6 | `species-distribution-modeling` | SDM/ENM full pipeline |
-| 9 | `ecological-impact-assessment` | BACI, fragmentation, pressure |
-| 10 | `environmental-time-series` | Trend, seasonality, breakpoint |
-
-### Specialist (Phase 3)
-
-| # | Skill | Domain |
-|---|-------|--------|
-| 7 | `occupancy-and-detection` | Occupancy models, detectability |
-| 8 | `community-ecology-ordination` | NMDS, PCA, diversity, clustering |
-| 11 | `ecosystem-services-assessment` | ES indicators, valuation |
-
-### Advanced (Phase 4)
-
-| # | Skill | Domain |
-|---|-------|--------|
-| 13 | `camera-trap-processing` | Detection events, RAI, diel activity, Dhat4 overlap |
-| 14 | `acoustic-monitoring` | ACI/NDSI indices, BirdNET detection, soundscape ecology |
-| 15 | `landscape-connectivity` | IIC, PC, dPC, Circuitscape, resistance surfaces |
-| 16 | `population-viability-analysis` | Leslie/Lefkovitch lambda, stochastic PVA, IUCN Criterion E |
-| 17 | `spatial-prioritization` | prioritizr ILP, 30x30 targets, BLM calibration, irreplaceability |
+| 1 | `ecological-data-foundation` | Data download, cleaning, QA; provenance, decision log, package to run the analysis again |
+| 2 | `biostatistics-workbench` | Tests, GLM/GLMM, effect sizes; trends in time series (seasonal Kendall, Sen slope, anomalies) |
+| 3 | `predictive-modeling-best-practices` | Collinearity, spatial folds, tuning, leakage |
+| 4 | `model-validation-and-uncertainty` | Metrics, calibration, sensitivity, extrapolation risk |
+| 5 | `species-distribution-modeling` | Predictor rasters (clip, align, stack, extract); SDM/ENM full pipeline |
+| 6 | `occupancy-and-detection` | Occupancy models, detectability; camera-trap histories, trap nights, RAI |
+| 7 | `community-ecology-ordination` | NMDS, PCoA, diversity, PERMANOVA, clustering |
+| 8 | `ecological-impact-assessment` | BACI, fragmentation, habitat connectivity (IIC, PC, dPC), pressure |
+| 9 | `population-viability-analysis` | Leslie/Lefkovitch lambda, stochastic PVA, IUCN Criterion E |
 
 See [CATALOG.md](CATALOG.md) for full metadata, inputs, outputs, and workflow linkages.
 
 ---
 
-## Workflows (14)
+## Workflows (11)
 
 | Workflow | Skills Used | Purpose |
 |----------|-------------|---------|
-| `run-sdm-study` | 1 → 2 → 4 → 6 → 5 → 12 | Species distribution modeling |
-| `assess-ecological-impact` | 1 → 2 → 9 → 3 → 5 → 12 | BACI impact analysis |
-| `analyze-community-structure` | 1 → 3 → 8 → 5 → 12 | Community ordination |
-| `build-fire-risk-map` | 1 → 2 → 10 → 4 → 5 → 9 | Fire risk spatial model |
-| `run-occupancy-analysis` | 1 → 3 → 7 → 5 → 12 | Occupancy with imperfect detection |
-| `analyze-environmental-change` | 1 → 2 → 10 → 9 → 12 | Environmental time series |
-| `assess-ecosystem-services` | 1 → 2 → 11 → 3 → 12 | ES valuation |
-| `produce-technical-report` | 12 → template → synthesis | Report generation |
-| `run-multispecies-screening` | 1 → 2 → 4 → 6 → 5 | Rapid multi-species SDM |
-| `run-camera-trap-occupancy` | 1 → 13 → 7 → 5 → 12 | Camera trap to occupancy |
-| `assess-landscape-connectivity` | 1 → 2 → 15 → 5 → 12 | Corridor and patch importance |
-| `run-population-viability` | 1 → 3 → 16 → 5 → 12 | PVA and extinction risk |
-| `run-conservation-prioritization` | 1 → 2 → 6 → 17 → 12 | Reserve network design |
-| `run-acoustic-monitoring` | 1 → 14 → 3 → 5 → 12 | Soundscape indices and species detection |
+| `run-sdm-study` | 1 → 5 → 3 → 5 → 4 → 1 | Species distribution modeling |
+| `run-multispecies-screening` | 1 → 5 → 3 → 5 → 4 → 1 | Rapid multi-species SDM |
+| `run-occupancy-analysis` | 1 → 3 → 6 → 4 → 1 | Occupancy with imperfect detection |
+| `run-camera-trap-occupancy` | 1 → 6 → 4 → 1 | Camera-trap records to occupancy |
+| `assess-ecological-impact` | 1 → 8 → 2 → 4 → 1 | BACI impact analysis |
+| `assess-landscape-connectivity` | 1 → 8 → 1 | Connectivity and patch importance |
+| `analyze-environmental-change` | 1 → 2 → 8 → 1 | Trends in time series and land-cover change |
+| `analyze-community-structure` | 1 → 7 → 2 → 4 → 1 | Community ordination |
+| `run-population-viability` | 1 → 9 → 1 | PVA and extinction risk |
+| `build-fire-risk-map` | 1 → 5 → 3 → 5 → 4 → 8 → 1 | Fire risk spatial model |
+| `produce-technical-report` | 1 → 2 | Report generation |
+
+Skill 1 comes back at the end: it records provenance and decisions and packs the analysis so that it can be run again.
 
 ---
 
@@ -273,7 +247,7 @@ If you are an AI agent operating in this repository, **read these two files firs
 | Atlantic Forest, Brazil | Bird community | Community ordination |
 | Atlantic Forest, Brazil | Puma | Occupancy |
 | Atlantic Forest, Brazil | Road construction | BACI impact |
-| Atlantic Forest, Brazil | Ecosystem services | ES valuation |
+| Atlantic Forest, Brazil | Ecosystem services | ES valuation (topic no longer covered) |
 | Amazon reservoirs | Phytoplankton | Community shift |
 | Western Europe | Grey Wolf | SDM + recolonization + conflict |
 | Eastern Australia | Koala | SDM + climate change + MOP |
@@ -310,14 +284,14 @@ ecological-agent-skills/
 ├── KNOWN_ISSUES.md               ← documented issues with workarounds
 ├── environment.yaml              ← conda environment (Python + R)
 ├── renv.lock                     ← R package lock file
-├── skills/                       ← 17 modular skills
+├── skills/                       ← 9 modular skills
 │   ├── SKILL_INDEX.json          ← machine-readable skill registry
 │   └── <skill-name>/
 │       ├── SKILL.md              ← main instructions
 │       ├── resources/            ← checklists, glossaries, templates
 │       ├── examples/             ← usage prompt examples
 │       └── scripts/              ← R/Python helpers
-├── workflows/                    ← 14 multi-step playbooks
+├── workflows/                    ← 11 multi-step playbooks
 │   └── <workflow-name>/
 │       └── WORKFLOW.md
 ├── templates/                    ← reusable prompts, reports, checklists
@@ -325,24 +299,13 @@ ecological-agent-skills/
 ├── docs/                         ← theoretical foundations, comparisons
 ├── tests/                        ← pytest + testthat + structural checks
 │   ├── ci_check.sh               ← structural integrity checker
-│   ├── python/                   ← 19 pytest test files
-│   ├── r/                        ← 18 testthat test files
-│   ├── data/                     ← 11 test CSVs
+│   ├── python/                   ← pytest tests
+│   ├── r/                        ← testthat tests
+│   ├── data/                     ← test data
 │   ├── regression/               ← reference-based regression tests
-│   └── agent_smoke/              ← 15 agent routing validation cases
+│   └── agent_smoke/              ← agent routing cases
 └── .github/workflows/ci.yml      ← GitHub Actions CI
 ```
-
----
-
-## Implementation Roadmap
-
-| Phase | Skills | Status |
-|-------|--------|--------|
-| **Phase 1** — Foundation | ecological-data-foundation, geoprocessing-for-ecology, biostatistics-workbench, predictive-modeling-best-practices, reproducible-ecology-pipeline | Complete |
-| **Phase 2** — Modeling | model-validation-and-uncertainty, species-distribution-modeling, ecological-impact-assessment, environmental-time-series | Complete |
-| **Phase 3** — Specialist | occupancy-and-detection, community-ecology-ordination, ecosystem-services-assessment | Complete |
-| **Phase 4** — Advanced | camera-trap-processing, acoustic-monitoring, landscape-connectivity, population-viability-analysis, spatial-prioritization | Complete |
 
 ---
 

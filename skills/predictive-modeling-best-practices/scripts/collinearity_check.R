@@ -99,7 +99,7 @@ tryCatch({
     stop("vif_threshold must be a number above 1 (usual values: 5 or 10), not ", args[3])
   }
   if (!file.exists(env_file)) {
-    stop("input not found: ", env_file, ". Create it with stack_and_extract (skill geoprocessing-for-ecology)")
+    stop("input not found: ", env_file, ". Create it with stack_and_extract (skill species-distribution-modeling)")
   }
   log_decision("vif_threshold", threshold, "A predictor is removed while its VIF is above this value")
 

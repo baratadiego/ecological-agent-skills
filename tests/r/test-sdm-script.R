@@ -42,7 +42,7 @@ simulate_species <- function(crs = "EPSG:4326") {
   pts(sample(terra::ncell(s), 600), "bg.csv")
   terra::writeRaster(s, file.path(d, "stack.tif"))
   # The repository's own parameter template, with only the input paths changed
-  tpl <- file.path(sdm_root, "skills/reproducible-ecology-pipeline/resources/params-yaml-template.yaml")
+  tpl <- file.path(sdm_root, "skills/species-distribution-modeling/resources/params-yaml-template.yaml")
   bytes <- readBin(tpl, "raw", file.size(tpl))
   p <- yaml::yaml.load(rawToChar(bytes[bytes < as.raw(0x80)]))  # ASCII only: works in any locale
   p$data[c("occurrences", "background", "predictors_stack")] <- file.path(d, c("occ.csv", "bg.csv", "stack.tif"))

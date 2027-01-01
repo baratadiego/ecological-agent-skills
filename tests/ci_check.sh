@@ -115,18 +115,23 @@ done
 
 echo ""
 
-# Count assertions
-if [[ $SKILL_COUNT -ge 17 ]]; then
-  pass "Skill count ≥ 17 (found $SKILL_COUNT)"
-else
-  fail "Skill count < 17 (found $SKILL_COUNT, expected ≥ 17)"
-fi
-
-if [[ $WORKFLOW_COUNT -ge 13 ]]; then
-  pass "Workflow count ≥ 13 (found $WORKFLOW_COUNT)"
-else
-  fail "Workflow count < 13 (found $WORKFLOW_COUNT, expected ≥ 13)"
-fi
+# The folders, SKILL_INDEX.json and the table of CATALOG.md must name the same skills and workflows,
+# so that none can appear in or vanish from one place only.
+same_list() {  # label, list A, list B (one name per line, sorted)
+  if [[ -n "$2" && "$2" == "$3" ]]; then
+    pass "$1: same $(wc -l <<< "$2" | tr -d ' ') name(s)"
+  else
+    fail "$1 differ: $(comm -3 <(echo "$2") <(echo "$3") | tr -s '\t\n' ' ')"
+  fi
+}
+skill_dirs=$(for d in skills/*/; do basename "$d"; done | LC_ALL=C sort)
+workflow_dirs=$(for d in workflows/*/; do basename "$d"; done | LC_ALL=C sort)
+index_skills=$(grep -oP '"skill_id":\s*"\K[^"]+' skills/SKILL_INDEX.json | LC_ALL=C sort)
+index_workflows=$(tr -d '\n' < skills/SKILL_INDEX.json | grep -oP '"called_by_workflows":\s*\[\K[^]]*' | grep -oP '"\K[^",]+(?=")' | LC_ALL=C sort -u)
+catalog_skills=$(grep -oP '^\| \d+ \| \[\K[a-z-]+(?=\]\(#)' CATALOG.md | LC_ALL=C sort)
+same_list "Skill folders and SKILL_INDEX.json" "$skill_dirs" "$index_skills"
+same_list "Skill folders and CATALOG.md" "$skill_dirs" "$catalog_skills"
+same_list "Workflow folders and SKILL_INDEX.json" "$workflow_dirs" "$index_workflows"
 
 echo ""
 
@@ -310,6 +315,13 @@ for skill in skills:
             print(f"[PASS] Workflow '{wf}' referenced in '{sid}' exists")
         else:
             print(f"[FAIL] Workflow '{wf}' referenced in '{sid}' not found at {wf_path}")
+            failed += 1
+
+    for dep in skill.get("depends_on_skills", []):
+        if os.path.isdir(f"skills/{dep}"):
+            print(f"[PASS] Skill '{dep}', needed by '{sid}', exists")
+        else:
+            print(f"[FAIL] Skill '{dep}', needed by '{sid}', not found at skills/{dep}")
             failed += 1
 
 sys.exit(failed)

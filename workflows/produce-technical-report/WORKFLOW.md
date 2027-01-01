@@ -1,7 +1,7 @@
 # Workflow: produce-technical-report
 
-**Purpose:** Synthesise analytical outputs into a publication-ready technical report  
-**Skills:** reproducible-ecology-pipeline, biostatistics-workbench
+**Purpose:** Write a technical report from the results of a finished analysis  
+**Skills:** ecological-data-foundation → biostatistics-workbench
 
 ---
 
@@ -18,50 +18,57 @@ Invoke when the user wants to generate a structured technical report from the ou
 
 ## Prerequisites
 
-At least one upstream workflow must have been completed. The following files should exist:
-- `parameter_manifest.yaml`
-- `decision_log.md`
-- `performance_metrics.csv` or equivalent results tables
-- Key figures (maps, plots)
+At least one other workflow has been completed. Use what exists, and say what is missing:
+- `outputs/`: the tables and figures
+- `decision_log.md` and `data_provenance.md`
+- `report/`: `commands.sh`, `metadata.csv`, `packages.bib`, `rerun_check.csv`, from the last step of the other workflow
 
 ---
 
 ## Steps
 
-### Step 1 — Read Reproducibility Package
-- Load `parameter_manifest.yaml` and `decision_log.md`
-- Extract: data sources, software versions, all parameters, key decisions
+No script writes the report: every text below is work of the agent. Take every number from a file, never from memory.
 
-### Step 2 — Inventory Analytical Outputs
-- List all result tables, maps, and figures
-- Confirm each output is traceable to its generating step
+### Step 1 — ecological-data-foundation: is the analysis confirmed?
+If `report/` does not exist, save the commands that were run in `commands.sh` and make it:
+```bash
+Rscript skills/ecological-data-foundation/scripts/export_session.R commands.sh outputs report "Technical report"
+Rscript -e 'rmarkdown::render("report/analysis.Rmd")'
+```
+If it exists, check that the results are still the recorded ones:
+```bash
+md5sum -c report/checksums.md5
+```
+- Written by the scripts: `report/analysis.Rmd`, `report/analysis.html`, `report/rerun_check.csv`, `report/checksums.md5`
+- Name in the report the files marked `not compared` in `rerun_check.csv`
 
-### Step 3 — Synthesise Methods Section
-- Write Methods following the relevant reporting standard:
-  - SDM: ODMAP protocol
-  - Occupancy: standard unmarked/PRESENCE reporting
-  - Impact assessment: BACI reporting guidelines
-  - Community ecology: vegan + PERMANOVA conventions
-- Include: data sources, cleaning steps, modeling approach, validation strategy, uncertainty quantification
+### Step 2 — Inventory (agent)
+- List the tables, maps and figures, and the command that wrote each one (`report/commands.sh`)
+- Read the decisions and the data sources. Ask the user for what is missing; do not guess a source, date or licence
 
-### Step 4 — Synthesise Results Section
-- Present results in order: data summary → model performance → main findings → uncertainty
-- Integrate figures and tables with cross-references
-- State statistical findings with: estimate, CI, test statistic, p-value, effect size
+### Step 3 — Methods (agent)
+- Data sources, cleaning, analysis, validation and uncertainty, from `decision_log.md` and `report/metadata.csv`
+- Software and versions, from `report/metadata.csv`; citations from `report/packages.bib`
+- Follow the standard of the table below
 
-### Step 5 — Write Discussion Outline
-- Interpret main findings in ecological context
-- Discuss model limitations and uncertainties
-- Suggest management implications (if applicable)
-- Propose follow-up studies
+### Step 4 — biostatistics-workbench: Results (agent)
+- Order: data summary, model performance, main findings, uncertainty
+- Give estimate, 95% CI, test statistic, p-value and effect size. See
+  `skills/biostatistics-workbench/resources/effect-size-reference.md`
+- Cite each table and figure in the text
 
-### Step 6 — Final Checklist
-- [ ] All figures labelled and captioned
-- [ ] All tables numbered and titled
-- [ ] All statistical values reported completely (estimate, CI, test stat, p, effect size)
-- [ ] Data and code availability statement included
-- [ ] Software citations included
-- [ ] Report cross-checks against `parameter_manifest.yaml` complete
+### Step 5 — Discussion (agent)
+- Interpret in ecological context; separate what the data show from what is suggested
+- State limits and uncertainty; give management implications only if the user asked for them
+
+### Step 6 — Final check (agent)
+- [ ] Every number matches its file
+- [ ] Figures and tables numbered, with captions
+- [ ] Data and code availability statement
+- [ ] Software and data citations
+- [ ] The references exist: check each DOI
+
+Save the report outside `outputs/`, for example as `technical_report.md` or `.docx`.
 
 ---
 
@@ -73,7 +80,7 @@ At least one upstream workflow must have been completed. The following files sho
    2.1 Study area
    2.2 Data sources
    2.3 Data preparation
-   2.4 Analysis approach
+   2.4 Analysis
    2.5 Validation and uncertainty
 3. Results
    3.1 Data summary
@@ -83,7 +90,7 @@ At least one upstream workflow must have been completed. The following files sho
 4. Discussion
 5. Conclusions
 6. References
-Appendix: Reproducibility package
+Appendix: how to run the analysis again
 ```
 
 ---
@@ -93,10 +100,9 @@ Appendix: Reproducibility package
 | Analysis type | Standard |
 |---------------|---------|
 | SDM | ODMAP (Zurell et al. 2020, Ecography) |
-| Occupancy | MacKenzie et al. (2018) textbook conventions |
-| Community ecology | vegan documentation; Oksanen et al. |
-| Impact assessment | CEQ NEPA guidelines or local equivalent |
-| Ecosystem services | IPBES assessment framework |
+| Occupancy | MacKenzie et al. (2018), textbook |
+| Community ecology | PERMANOVA with PERMDISP, permutations and dissimilarity; stress with every NMDS |
+| Impact assessment | The rules of the country or of the licensing agency |
 
 ---
 
@@ -104,10 +110,9 @@ Appendix: Reproducibility package
 
 | Condition | Diagnosis | Recommended Action |
 |---|---|---|
-| Analysis not reproducible from params.yaml alone | Missing parameter documentation | Complete params.yaml before finalising report; add all missing parameters and run again |
-| Figures generated with different software versions | Version lock not enforced | Record all package versions in session_info.txt; use renv/conda lockfile for environment reproducibility |
-| Statistical results change with different random seed | Stochastic component not fixed | Set and document seed in params.yaml; report sensitivity of results to seed variation |
-| External reviewer cannot reproduce key figure | Code sharing incomplete | Ensure all scripts are included; verify all input data paths are documented and data is accessible |
-| Report references unpublished dataset | Citation incomplete for peer review | Obtain dataset DOI (Zenodo, Dryad, GBIF) or write data availability statement before submission |
-| Methods section length exceeds journal limit | Too much methodological detail in main text | Move detailed parameters to Supplementary Methods; use ODMAP table format for SDMs |
-| Discussion cites model predictions without uncertainty | Overconfident interpretation | Always pair predictions with uncertainty estimates; use conditional language ("model suggests", "under assumptions") |
+| `rerun_check.csv` has `DIFFERENT` or `NOT RECOMPUTED` | The numbers are not confirmed | Find the cause before writing; see the decision points of `ecological-data-foundation` |
+| A decision is not in the log | Undocumented choice | Ask the user; write "not recorded" if unknown |
+| Results change with another seed | Simulation error is not small | Report the seed and the range |
+| Unpublished dataset | Incomplete citation | Write a data availability statement with the user |
+| Methods too long for the journal | Too much detail in the main text | Move parameters to the supplement; use the ODMAP table for SDMs |
+| Prediction without uncertainty | Too confident | Always give the two together |

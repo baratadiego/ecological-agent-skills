@@ -37,3 +37,6 @@ Tracks when reference outputs were created or updated.
 | 2027-01-01 | community-ecology-ordination/community_analysis.py | Added | First reference: the script no longer needs scikit-bio |
 | 2027-01-01 | population-viability-analysis/pva_analysis.py | Updated | Fixed seed; start size read from column N (240, was 1000); Criterion E horizons from the generation time; new rows and columns. Lambda is unchanged |
 | 2027-01-01 | predictive-modeling-best-practices/spatial_cv.py | Updated | Block width follows the latitude, and every fold holds presences and absences; new column cv_block |
+| 2027-01-01 | environmental-time-series, ecosystem-services-assessment, landscape-connectivity | Removed | The skills were removed; their references went with them |
+| 2027-01-01 | biostatistics-workbench/trend_analysis.py | Added | First reference of the new script, on ndvi_monthly_series.csv (monthly, corrected for autocorrelation) |
+| 2027-01-01 | species-distribution-modeling/stack_and_extract.py | Added | First reference, on tests/data/rasters with raster_points.csv and raster_study_area.geojson |

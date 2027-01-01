@@ -6,12 +6,12 @@
 |---------|---------|------|--------|
 | **pip-only** | `pip install -r requirements.txt` | ~2 min | All Python skills |
 | **Python + conda** | `conda env create -f environment-python.yaml` | ~5 min | All Python skills (geospatial included) |
-| **Full (Python + R)** | `conda env create -f environment.yaml` | ~15–25 min | All 17 skills including R-based analyses |
+| **Full (Python + R)** | `conda env create -f environment.yaml` | ~15–25 min | All 9 skills including R-based analyses |
 
 > **Which should I use?**
-> - Start with **pip-only** if you just need SDM, GBIF download, geoprocessing, or acoustic analysis.
+> - Start with **pip-only** if you just need GBIF download, raster preparation, SDM, or trend analysis.
 > - Use **Python + conda** if pip gives errors about GDAL/GEOS/PROJ (common on Windows/macOS).
-> - Use **Full** only if you need R skills: biomod2, maxnet, vegan, occupancy models, spatial prioritization. R 4+ is enough (4.1 or newer, because some scripts use the `|>` pipe).
+> - Use **Full** only if you need R skills: maxnet, vegan, occupancy models, connectivity, packaging of a finished analysis. R 4+ is enough (4.1 or newer, because some scripts use the `|>` pipe).
 
 ---
 
@@ -58,13 +58,9 @@ renv::restore()
 
 ## R-only packages (installed via renv)
 
-These packages are not available on conda-forge and are managed by `renv`:
+These packages are not in `environment.yaml`, because conda-forge does not have them. `renv`, or `Rscript setup/install_packages.R --missing`, installs them:
 
-- CoordinateCleaner, blockCV, maxnet, biomod2
-- bfast, landscapemetrics, DHARMa, glmmTMB, betapart, SPEI
-- camtrapR, overlap, circular, soundecology, tuneR
-- prioritizr, highs
-- rinat, auk, robis, rredlist
+- CoordinateCleaner, blockCV, rinat, auk
 
 ---
 
@@ -83,7 +79,7 @@ Without credentials, the script falls back to `occ.search` (no DOI, max ~100,000
 | Python | Status |
 |--------|--------|
 | 3.11 – 3.13 | Supported — full install and test suite pass |
-| 3.14+ | Not supported yet — `fiona` has no pip wheel; the test suite crashes on 3.15 |
+| 3.14+ | Not supported yet — 3.14 is not tested; the test suite crashes on 3.15 |
 
 ---
 

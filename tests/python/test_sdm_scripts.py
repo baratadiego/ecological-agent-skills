@@ -59,7 +59,7 @@ def sim(tmp_path_factory):
         table[n] = cube[i].ravel()[table.index]
     table.to_csv(d / "table.csv", index=False)
     (d / "sel.txt").write_text("\n".join(NAMES))
-    p = yaml.safe_load((ROOT / "skills/reproducible-ecology-pipeline/resources/params-yaml-template.yaml")
+    p = yaml.safe_load((ROOT / "skills/species-distribution-modeling/resources/params-yaml-template.yaml")
                        .read_text(encoding="utf-8"))
     p["hyperparameters"]["random_forest"]["n_trees"] = 100
     p["data"].update(occurrences=str(d / "occ.csv"), background=str(d / "bg.csv"),

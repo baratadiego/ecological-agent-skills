@@ -49,6 +49,7 @@ AUC without a better model, because distant background is easy to tell apart (Lo
 - Draw the area from dispersal, barriers and biogeography; `calibration-area-guide.md` lists the methods. A country
   border is seldom a good choice.
 - Give the polygon to `stack_and_extract`. Cells outside become NoData, so the background is sampled only inside.
+  `raster-preparation.md` covers the grid, units and CRS of the layers.
 - Never compare the AUC of models calibrated in different areas.
 
 **References.** Anderson & Raza 2010; Barve et al. 2011; Acevedo et al. 2012; Lobo et al. 2008.

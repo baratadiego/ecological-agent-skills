@@ -9,7 +9,7 @@ maturity: core
 
 **Domain:** Metrics · Calibration · Sensitivity · External validation · Uncertainty  
 **Phase:** 2 — Modeling  
-**Used by:** run-sdm-study, assess-ecological-impact, analyze-community-structure, build-fire-risk-map, run-occupancy-analysis
+**Used by:** run-sdm-study, run-multispecies-screening, run-occupancy-analysis, run-camera-trap-occupancy, assess-ecological-impact, analyze-community-structure, build-fire-risk-map
 
 ---
 
@@ -129,8 +129,8 @@ are written by the agent, not by a script.
 
 ## Tools and Libraries
 
-**R:** `ROCR`, `PresenceAbsence`, `dismo`, `gbm`, `boot`, `brms`  
-**Python:** `sklearn.metrics`, `scikit-learn`, `shap`, `pysdm`
+**Scripts:** `terra`, `ggplot2`, `dplyr` (R); `scikit-learn`, `scipy`, `rasterio`, `matplotlib` (Python)  
+**Other steps (agent):** `boot`, `brms` (R); `shap` (Python)
 
 ---
 
@@ -139,7 +139,7 @@ are written by the agent, not by a script.
 - `resources/metric-selection-guide.md` — which metrics for which task
 - `resources/extrapolation-risk-guide.md` — MOP, ExDet and MESS
 - `resources/threshold-selection-guide.md` — threshold methods compared
-- `examples/` — calibration plot and uncertainty map examples
+- `examples/example-prompts.md` — example requests
 
 ---
 

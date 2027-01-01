@@ -66,7 +66,7 @@ jobs:
       - name: Install Python packages
         run: |
           pip install numpy pandas scipy scikit-learn statsmodels pyyaml matplotlib
-          pip install geopandas rasterio shapely pyproj rasterstats elapid
+          pip install geopandas rasterio shapely pyproj elapid
 
       - uses: actions/setup-node@v4
         with:

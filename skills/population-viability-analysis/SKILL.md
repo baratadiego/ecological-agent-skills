@@ -7,7 +7,8 @@ maturity: core
 
 # Skill: population-viability-analysis
 
-**Domain:** PVA · Leslie matrix · Environmental and demographic stochasticity · Extinction risk · IUCN criteria
+**Domain:** PVA · Leslie matrix · Environmental and demographic stochasticity · Extinction risk · IUCN criteria  
+**Used by:** run-population-viability
 
 ---
 

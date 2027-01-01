@@ -108,8 +108,7 @@ def main():
     if not Path(tif_file).exists():
         logger.error(
             "Input not found: %s\n"
-            "  Probable cause: previous step did not complete.\n"
-            "  Previous skill: geoprocessing-for-ecology",
+            "  Check the path. The input is a land-cover GeoTIFF with one class code per cell.",
             tif_file
         )
         sys.exit(1)
@@ -141,8 +140,7 @@ def main():
     except FileNotFoundError as e:
         logger.error(
             "Input file not found: %s\n"
-            "  Expected output from: geoprocessing-for-ecology\n"
-            "  Check that previous step completed.",
+            "  Check the path of the land-cover GeoTIFF.",
             e
         )
         raise

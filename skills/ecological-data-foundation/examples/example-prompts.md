@@ -38,3 +38,12 @@ Task: Validate that data/processed/occ_clean.csv conforms to Darwin Core.
 List any fields that are missing, misnamed, or have incorrect data types.
 Generate schema.yaml from the current file.
 ```
+
+## Export a Finished Analysis
+
+```
+Load skill: ecological-data-foundation
+Task: The analysis in commands.sh is finished and its results are in outputs/.
+Pack it in report/ so that a colleague can run it again, run it once more to check
+that every number is confirmed, and tell me which files could not be compared.
+```

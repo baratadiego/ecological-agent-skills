@@ -1,5 +1,7 @@
 # Worked Example: Forest Loss Time Series — Oil Palm Expansion in Borneo
 
+> **Partly covered.** Breakpoints (Step 3) are not covered by any skill; the usual tool is the R package bfast. Fragmentation and BACI: ecological-impact-assessment.
+
 > **Unverified numbers.** The data and model outputs behind the figures below are not archived in this repository, so they cannot be verified. Treat them as illustrations of the workflow and the output format: do not cite them or use them as reference values.
 
 **Workflow:** assess-ecological-impact

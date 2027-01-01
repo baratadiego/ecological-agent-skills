@@ -22,6 +22,21 @@ Select by AICc. If ĉ > 1.5, use QAICc.
 Report ψ and p estimates with 95% CIs on probability scale.
 ```
 
+## Camera-Trap Records to Occupancy
+
+```
+Load skill: occupancy-and-detection
+Task: Weekly detection histories and RAI from camera-trap records, then occupancy of Puma concolor.
+
+Files:
+  - data/records.csv    (station, species, datetime as DD/MM/YYYY HH:MM)
+  - data/stations.csv   (station, setup, retrieval, forest_cover; all stations, also those without photos)
+  - data/problems.csv   (station, from, to: days when a camera did not work)
+
+Occasions of 7 days. Independent events: 30 minutes since the last independent event.
+Candidate models: null; p(effort); p(effort) with psi(forest_cover).
+```
+
 ## Power Analysis
 
 ```

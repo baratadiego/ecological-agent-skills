@@ -5,11 +5,42 @@ Format: [version] — date — description
 
 ## [Unreleased] — Post-3.2.1 quality pass
 
-Follow-ups on the v3.2.1 post-release analysis plan. No skill API changes;
-**some scripts now give different numbers**: the SDM scripts (R and Python), `occupancy_analysis.R`,
-patch importance (dIIC/dPC) in `landscape-connectivity`, thinning in `clean_occurrences`, and every script of
+**From 17 skills to 9, all tested against known answers.** Eight skills and three workflows were merged or removed (next section).
+**Some scripts now give different numbers**: the SDM scripts (R and Python), `occupancy_analysis.R`,
+connectivity indices, `stack_and_extract.py`, thinning in `clean_occurrences`, and every script of
 `ecological-impact-assessment`, `model-validation-and-uncertainty`, `biostatistics-workbench`,
 `predictive-modeling-best-practices`, `community-ecology-ordination` and `population-viability-analysis`.
+
+### Removed — From 17 skills to 9, from 14 workflows to 11
+Each of the eight experimental skills was run on data with a known answer. None was ready. The useful part of five moved to a core skill, corrected; three were removed. `CATALOG.md` shows where each part went and names the usual tool for topics no longer covered.
+
+| Skill | Now in | What stayed |
+|---|---|---|
+| `geoprocessing-for-ecology` | `species-distribution-modeling` | `stack_and_extract.{R,py}` |
+| `landscape-connectivity` | `ecological-impact-assessment` | `connectivity_metrics.R` |
+| `camera-trap-processing` | `occupancy-and-detection` | `camera_history.R` (new) |
+| `environmental-time-series` | `biostatistics-workbench` | `trend_analysis.py` (new) |
+| `reproducible-ecology-pipeline` | `ecological-data-foundation` | `export_session.R` |
+| `ecosystem-services-assessment` | removed | use InVEST |
+| `acoustic-monitoring` | removed | use BirdNET-Analyzer, scikit-maad |
+| `spatial-prioritization` | removed | use prioritizr |
+
+Also removed: workflows `assess-ecosystem-services`, `run-acoustic-monitoring` and `run-conservation-prioritization`; climate layer download, Google Earth Engine, resistance surfaces, activity patterns, breakpoints and recovery time; `init_project.sh`, which erased the decision log of an existing project.
+
+### Changed — Merged scripts
+- **`stack_and_extract.py`** — **Interpolated land-cover classes that do not exist** (18.6 instead of 33) and ignored scale and offset (2982 instead of 25.05 °C). R and Python now give the same values. New: `reference_layer` and `categorical_layers` align layers on different grids.
+- **`stack_and_extract.R`, `prepare_future_layers.R`** — A cell belongs to the study area only when its centre is inside it.
+- **`prepare_future_layers.R`** — Interpolated class layers too. New optional last argument `categorical_layers`.
+- **`connectivity_metrics.R`** — Distances between patch edges, not centroids. The dispersal probability is explicit (`--probability`, 0.5 by default; it was 0.37). Touching patches are connected. Reports ECA. Missing areas and repeated ids stop.
+- **`camera_history.R`** — New. Camera-trap records, stations and failures become detection histories, trap nights, independent events and RAI.
+- **`trend_analysis.py`** — New. Seasonal Kendall test corrected for autocorrelation, Sen slope per year, one result per site. The old test found false trends in 44% of autocorrelated series without one. Short and strongly autocorrelated series still reach 24%; see `trend-rules.md`.
+- **`export_session.R`** — Confirmed tables that were not recomputed, dropped lines starting with `cd` and ignored errors inside a pipe. Writes `checksums.md5`. The original results are kept when the new run fails.
+- **`occupancy_analysis.R`** — Works when the site table has no covariates.
+- **Workflows** — Give commands that were run, and promise only files that a script writes or that are marked as work of the agent. `build-fire-risk-map` gives a relative index, not a probability.
+- **Installer** — Installing over an earlier version removes the eight old skills. Folders with files changed by the user are kept and listed.
+- **Dependencies** — Only what the scripts load, in one list for R (`setup/packages.R`). geopandas 1.0 or later is required.
+- **Guidance** — Population viability needs 2 years of data at least, 5 or more recommended; occupancy needs 15 camera stations. The documents disagreed.
+- **Known issue** — The IUCN Red List download uses version 3 of the API, which was retired. See `KNOWN_ISSUES.md`.
 
 ### Changed — Statistics, predictors, communities and population viability are now core
 The four skills were checked against known answers, and each fix was reviewed again with independent data. R and Python now give the same results. Results from older versions of these scripts should be computed again. All scripts need CSV files in UTF-8 with commas and a decimal point, and stop with a reason on input they cannot use.
@@ -62,7 +93,7 @@ Both skills were checked against known answers. Results from older versions of t
 
 ### Added — Agents find and use the scripts
 - **All 17 `SKILL.md`** — New `## Scripts` section with the exact command, purpose and output files of every script. CI fails if a script is not cited, if a cited one does not exist, or if a command differs from the script's `Usage:` line. Several R headers held two `Usage:` lines that contradicted each other; the wrong ones are gone.
-- **`maturity: core | experimental`** — In `SKILL.md`, `SKILL_INDEX.json` and `CATALOG.md`. Core: `ecological-data-foundation`, `species-distribution-modeling`, `occupancy-and-detection`, `ecological-impact-assessment`, `model-validation-and-uncertainty`, `biostatistics-workbench`, `predictive-modeling-best-practices`, `community-ecology-ordination`, `population-viability-analysis`. The other 8 carry a notice at the top.
+- **`maturity: core | experimental`** — In `SKILL.md`, `SKILL_INDEX.json` and `CATALOG.md`. Core: `ecological-data-foundation`, `species-distribution-modeling`, `occupancy-and-detection`, `ecological-impact-assessment`, `model-validation-and-uncertainty`, `biostatistics-workbench`, `predictive-modeling-best-practices`, `community-ecology-ordination`, `population-viability-analysis`. The others carried a notice at the top until they were merged or removed.
 - **`run-sdm-study`, `run-occupancy-analysis`** — The command of each step and the file that links it to the next. New tests run the SDM chain from raw records to validation, in R and in Python.
 - **`bin/install.mjs`** — `--claude` now installs each skill at `.claude/skills/<skill>/`, where Claude Code looks for it, and the shared files in `.claude/ecological-agent-skills/`. It keeps foreign skills of the same name, installs the files of its own package instead of cloning the default branch, and reports the right version (it printed 3.1.0).
 

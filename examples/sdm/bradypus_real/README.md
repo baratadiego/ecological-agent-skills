@@ -20,21 +20,22 @@ Needs R with `dismo`, `terra`, `sf`, `maxnet`, `gbm`, `randomForest`, `yaml`, `g
 | Result | Value |
 |---|---|
 | Records after thinning | 85 |
-| AUC (spatial blocks) | 0.744 |
-| TSS (spatial blocks) | 0.439 |
-| AUC of MaxEnt alone | 0.747 |
-| AUC of random forest alone | 0.615 |
-| Suitable area (million km2) | 5.28 |
-| Suitable part of the area (%) | 39.95 |
+| AUC (spatial blocks) | 0.741 |
+| TSS (spatial blocks) | 0.424 |
+| AUC of MaxEnt alone | 0.743 |
+| AUC of random forest alone | 0.636 |
+| Suitable area (million km2) | 5.01 |
+| Suitable part of the area (%) | 38.71 |
 
 These numbers came from the commands above. `cv_blocks: internal` in `params.yaml` keeps the folds the same whether or
-not blockCV is installed: with blockCV, the AUC of random forest alone was 0.68 instead of 0.62. `tests/run_examples.sh` runs the example in CI and fails if they leave the tolerance in
+not blockCV is installed: in an earlier version of this example, the AUC of random forest alone was 0.68 with blockCV and
+0.62 without it. `tests/run_examples.sh` runs the example in CI and fails if the results leave the tolerance in
 `expected.csv`.
 
 ## What to notice
 
 - **The ensemble does not beat MaxEnt alone.** An ensemble is not always worth its complexity.
-- **Performance is moderate and varies between regions:** the AUC per fold goes from 0.68 to 0.82 (`cv_performance.csv`).
+- **Performance is moderate and varies between regions:** the AUC per fold goes from 0.69 to 0.82 (`cv_performance.csv`).
 - **The two importance measures disagree.** Do not name a "main driver" from this model.
 
 ## Limits

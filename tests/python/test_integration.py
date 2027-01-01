@@ -10,7 +10,6 @@ verifying that skills chain correctly and produce the expected output artefacts.
 
 Pipeline tested:
     ecological-data-foundation  (clean_occurrences.py)
-    --> geoprocessing-for-ecology  (stack_and_extract.py — import-level only)
     --> predictive-modeling-best-practices  (collinearity filter + CV split)
     --> species-distribution-modeling  (RF + BRT ensemble)
     --> model-validation-and-uncertainty  (AUC, cross-validation)

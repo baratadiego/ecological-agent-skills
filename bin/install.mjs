@@ -3,7 +3,7 @@
 // ecological-agent-skills installer
 // Usage: npx ecological-agent-skills [--claude | --gemini | --cursor | --copilot | --codex | --path <dir>]
 
-import { existsSync, mkdirSync, cpSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, cpSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, resolve, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homedir } from "node:os";
@@ -13,6 +13,21 @@ const PACKAGE_NAME = "ecological-agent-skills";
 const SOURCE = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const VERSION = JSON.parse(readFileSync(join(SOURCE, "package.json"), "utf8")).version;
 const MARKER = `.${PACKAGE_NAME}`;
+
+// Folders of earlier versions that no longer exist. An agent would still find and use them.
+const REMOVED = {
+  skills: [
+    "acoustic-monitoring",
+    "camera-trap-processing",
+    "ecosystem-services-assessment",
+    "environmental-time-series",
+    "geoprocessing-for-ecology",
+    "landscape-connectivity",
+    "reproducible-ecology-pipeline",
+    "spatial-prioritization",
+  ],
+  workflows: ["assess-ecosystem-services", "run-acoustic-monitoring", "run-conservation-prioritization"],
+};
 
 const TARGETS = {
   "--claude": {
@@ -80,11 +95,54 @@ function installSkills(skillsPath) {
   return skipped;
 }
 
+// True when a file of the folder was written after the installer wrote `stamp`, its last file.
+function changedSince(dir, stamp) {
+  const installed = statSync(stamp).mtimeMs;
+  return readdirSync(dir, { withFileTypes: true }).some((e) => {
+    const path = join(dir, e.name);
+    if (!notCache(path)) return false;
+    return e.isDirectory() ? changedSince(path, stamp) : statSync(path).mtimeMs > installed;
+  });
+}
+
+// Deletes folders of an earlier version. Only folders that this installer wrote and nobody changed since:
+// in .claude/skills the marker tells; elsewhere, the index that came with the earlier version.
+function removeOld(targetPath, skillsPath) {
+  const kept = [];
+  const remove = (dir, stamp) => {
+    if (!existsSync(dir) || !existsSync(stamp)) return;
+    if (changedSince(dir, stamp)) kept.push(dir);
+    else rmSync(dir, { recursive: true });
+  };
+  for (const name of skillsPath ? REMOVED.skills : []) {
+    remove(join(skillsPath, name), join(skillsPath, name, MARKER));
+  }
+  let old = { skills: [] };
+  try {
+    old = JSON.parse(readFileSync(join(targetPath, "skills", "SKILL_INDEX.json"), "utf8"));
+  } catch {
+    // first installation here
+  }
+  if (old._metadata?.repository === PACKAGE_NAME) {
+    const stamp = join(targetPath, "AGENT_CONTEXT.md"); // written after skills/ and workflows/
+    const names = {
+      skills: old.skills.map((s) => s.skill_id),
+      workflows: old.skills.flatMap((s) => s.called_by_workflows ?? []),
+    };
+    for (const kind of ["skills", "workflows"]) {
+      for (const name of REMOVED[kind]) {
+        if (names[kind].includes(name)) remove(join(targetPath, kind, name), stamp);
+      }
+    }
+  }
+  return kept;
+}
+
 function countContents(root) {
   const dirs = (d) => readdirSync(join(root, d), { withFileTypes: true }).filter((e) => e.isDirectory());
   const skills = dirs("skills");
   const scripts = skills.flatMap((e) =>
-    readdirSync(join(root, "skills", e.name, "scripts")).filter((f) => /\.(R|py|sh)$/.test(f) && !f.includes("_common."))
+    readdirSync(join(root, "skills", e.name, "scripts")).filter((f) => /\.(R|py|sh)$/.test(f))
   );
   return `${skills.length} skills, ${dirs("workflows").length} workflows, ${scripts.length} scripts`;
 }
@@ -137,6 +195,8 @@ function main() {
   try {
     mkdirSync(targetPath, { recursive: true });
 
+    const kept = removeOld(targetPath, skillsPath); // before the new files replace the stamps
+
     const filesToCopy = [
       "skills",
       "workflows",
@@ -163,10 +223,15 @@ function main() {
     const skipped = skillsPath ? installSkills(skillsPath) : [];
 
     console.log("\nInstalled successfully!\n");
-    console.log(`  ${countContents(targetPath)}\n`);
+    console.log(`  ${countContents(SOURCE)}\n`);
     if (skipped.length > 0) {
       console.warn(`Not installed in ${skillsPath}, because a skill with the same name is already there:`);
       console.warn(`  ${skipped.join(", ")}\n`);
+    }
+    if (kept.length > 0) {
+      console.warn("These folders are from an earlier version and are no longer part of the package.");
+      console.warn("They were left because files in them changed after the installation. Delete them if you do not need them:");
+      console.warn(`  ${kept.join("\n  ")}\n`);
     }
     const oldPath = skillsPath && join(skillsPath, PACKAGE_NAME);
     if (oldPath && existsSync(oldPath)) {

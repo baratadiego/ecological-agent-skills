@@ -34,13 +34,15 @@ Computed with `landscapemetrics` (R) or FRAGSTATS. Always report the spatial res
 
 ## Connectivity Metrics
 
-| Metric | Description | R package |
+| Metric | Description | Tool |
 |--------|-------------|----------|
 | COHESION | Patch cohesion index; physical connectedness | landscapemetrics |
 | CONNECT | Functional connectivity based on distance threshold | landscapemetrics |
-| IIC | Integral Index of Connectivity (graph-based) | conefor / igraph |
-| PC | Probability of Connectivity | conefor |
-| dPC, dIIC | Importance of each patch to overall connectivity | conefor |
+| IIC | Integral Index of Connectivity (graph-based) | `scripts/connectivity_metrics.R` |
+| PC, ECA | Probability of Connectivity; equivalent connected area | `scripts/connectivity_metrics.R` |
+| dPC, dIIC | Importance of each patch to overall connectivity | `scripts/connectivity_metrics.R` |
+
+Definitions and interpretation: `connectivity-indices.md`.
 
 ## Key Metrics for Impact Assessment
 

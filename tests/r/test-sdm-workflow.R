@@ -8,7 +8,7 @@ wf_root <- normalizePath(if (file.exists("tests/data/patches.csv")) getwd() else
 
 test_that("the SDM workflow runs from raw records to validation", {
   for (pkg in c("terra", "sf", "maxnet", "gbm", "randomForest", "yaml", "ggplot2", "readr", "janitor",
-                "CoordinateCleaner", "usdm", "corrplot")) skip_if_not_installed(pkg)
+                "CoordinateCleaner")) skip_if_not_installed(pkg)
   d <- tempfile("wf"); dir.create(file.path(d, "rasters"), recursive = TRUE)
   old <- setwd(d); on.exit(setwd(old))
   step <- function(script, ...) {
@@ -33,7 +33,7 @@ test_that("the SDM workflow runs from raw records to validation", {
   step("ecological-data-foundation/scripts/clean_occurrences.R", "raw.csv", "data", "15")
   expect_true(all(c("decimalLongitude", "decimalLatitude") %in% names(read.csv("data/data_clean.csv"))))
   expect_true(any(grepl("Raw records: 223", readLines("data/qa_report.md", encoding = "UTF-8"))))
-  step("geoprocessing-for-ecology/scripts/stack_and_extract.R", "rasters", "data/data_clean.csv", "area.shp", "data")
+  step("species-distribution-modeling/scripts/stack_and_extract.R", "rasters", "data/data_clean.csv", "area.shp", "data")
   step("predictive-modeling-best-practices/scripts/collinearity_check.R", "data/env_matrix.csv", "outputs")
   chosen <- readLines("outputs/selected_predictors.txt")
   expect_true("noise" %in% chosen); expect_length(intersect(chosen, c("driver", "copy")), 1)

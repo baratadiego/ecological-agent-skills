@@ -9,37 +9,42 @@ Version: Unreleased
 
 | Category | Count |
 |----------|-------|
-| Skills | 17 |
-| Workflows | 14 |
-| R scripts | 36 |
-| Python scripts | 35 |
+| Skills | 9 |
+| Workflows | 11 |
+| R scripts | 26 |
+| Python scripts | 25 |
 | Worked examples | 14 |
-| Resource documents | 54 |
+| Resource documents | 36 |
 | Documentation files (docs/) | 8 |
-| Test datasets (CSV) | 14 |
+| Test datasets (CSV) | 13 |
 
 ## Skill Breakdown
 
-| Phase | Skills | Count |
-|-------|--------|-------|
-| Phase 1 (Foundation) | ecological-data-foundation, geoprocessing-for-ecology, biostatistics-workbench, predictive-modeling-best-practices, reproducible-ecology-pipeline | 5 |
-| Phase 2 (Modeling) | model-validation-and-uncertainty, species-distribution-modeling, ecological-impact-assessment, environmental-time-series | 4 |
-| Phase 3 (Specialist) | occupancy-and-detection, community-ecology-ordination, ecosystem-services-assessment | 3 |
-| Phase 4 (Advanced) | camera-trap-processing, acoustic-monitoring, landscape-connectivity, population-viability-analysis, spatial-prioritization | 5 |
+| Skill | R scripts | Python scripts | Resource documents |
+|-------|-----------|----------------|--------------------|
+| biostatistics-workbench | 1 | 2 | 4 |
+| community-ecology-ordination | 1 | 1 | 2 |
+| ecological-data-foundation | 7 | 6 | 6 |
+| ecological-impact-assessment | 3 | 3 | 5 |
+| model-validation-and-uncertainty | 2 | 4 | 3 |
+| occupancy-and-detection | 2 | 1 | 3 |
+| population-viability-analysis | 2 | 1 | 3 |
+| predictive-modeling-best-practices | 1 | 3 | 3 |
+| species-distribution-modeling | 7 | 4 | 7 |
 
 ## CI Check Results
 
 | Section | Checks |
 |---------|--------|
-| Structure checks | 770/770 passed |
-| Skills verified | 17 |
-| Workflows verified | 14 |
+| Structure checks | 506/506 passed |
+| Skills verified | 9 |
+| Workflows verified | 11 |
 
 ## Test Suite
 
 | Test type | Count |
 |-----------|-------|
-| CI structural checks | 770 |
-| Python unit tests (pytest) | 31 files |
-| R unit tests (testthat) | 26 files |
-| Agent smoke test cases | 15 |
+| CI structural checks | 506 |
+| Python unit tests (pytest) | 26 files |
+| R unit tests (testthat) | 21 files |
+| Agent smoke test cases | 16 |

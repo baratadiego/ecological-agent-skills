@@ -1,8 +1,10 @@
 # Worked Example: Arctic Tundra Vegetation — NDVI Greening, Community Shifts and Temperature Anomalies
 
+> **Partly covered.** Trends and anomalies: `trend_analysis.py` in biostatistics-workbench. Breakpoints (Step 5) are not covered by any skill; the usual tool is the R package bfast.
+
 > **Unverified numbers.** The data and model outputs behind the figures below are not archived in this repository, so they cannot be verified. Treat them as illustrations of the workflow and the output format: do not cite them or use them as reference values.
 
-**Workflow:** analyze-community-structure + environmental-time-series
+**Workflow:** analyze-community-structure + analyze-environmental-change
 **System:** Arctic tundra vegetation, Greenland and northern Canada
 **Sites:** 5 study regions spanning High Arctic (CAVM zones A--C) and Low Arctic (zones D--E)
 **Temporal extent:** 2000--2023 (24 growing seasons)

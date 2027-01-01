@@ -34,3 +34,15 @@ Apply MESS mask to flag areas outside training range.
 Compute change in suitable area (km²) between current and 2050.
 Output: suitability_2050_ssp245.tif, mess_mask.tif, change_summary.csv
 ```
+
+## Predictor Stack from Layers on Different Grids
+
+```
+Load skill: species-distribution-modeling
+Task: Clip my climate and land cover layers to the calibration area and read them at the records.
+Layers: data/raw/rasters/ (bio1.tif and bio12.tif at 2.5 arc-min, landcover.tif at 30 m in UTM)
+Records: data/processed/data_clean.csv
+Calibration area: data/spatial/amazon_buffered.shp
+Use the grid of bio1. landcover holds classes.
+Output: predictors_stack.tif, points_with_env.csv, env_matrix.csv
+```

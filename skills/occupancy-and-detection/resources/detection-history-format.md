@@ -25,6 +25,8 @@ site_05     0     0     0     0     0     0
 4. A row of all `NA` = site was never surveyed; **remove this row**
 5. Occasions must be within the closure period (population assumed closed)
 
+For camera traps, `camera_history.R` builds this matrix; see `camera-trap-events.md`.
+
 ## Building the Matrix in R
 
 ```r

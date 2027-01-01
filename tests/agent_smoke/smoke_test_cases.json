@@ -1,13 +1,13 @@
 {
   "smoke_test_version": "1.0.0",
   "description": "Agent routing validation — verify correct skill invocation for representative prompts",
-  "last_updated": "2026-03-06",
+  "last_updated": "2027-01-01",
   "cases": [
     {
       "test_id": "smoke_001",
       "description": "Full SDM pipeline invokes correct skills in order",
       "input_prompt": "Build a species distribution model for Vulpes vulpes using occurrences from GBIF and WorldClim predictors",
-      "expected_skills_invoked": ["ecological-data-foundation", "geoprocessing-for-ecology", "predictive-modeling-best-practices", "species-distribution-modeling", "model-validation-and-uncertainty"],
+      "expected_skills_invoked": ["ecological-data-foundation", "predictive-modeling-best-practices", "species-distribution-modeling", "model-validation-and-uncertainty"],
       "expected_skills_order": "ecological-data-foundation BEFORE species-distribution-modeling",
       "expected_outputs_mentioned": ["suitability_current.tif", "variable_importance.csv"],
       "should_NOT_invoke": ["community-ecology-ordination", "occupancy-and-detection"],
@@ -26,23 +26,14 @@
     },
     {
       "test_id": "smoke_003",
-      "description": "Camera trap data triggers camera-trap-processing skill",
-      "input_prompt": "I have camera trap images from 40 stations in Serengeti. Process detection events and estimate activity patterns.",
-      "expected_skills_invoked": ["camera-trap-processing"],
-      "expected_skills_order": null,
-      "expected_outputs_mentioned": ["detection events", "activity patterns"],
+      "description": "Identified camera-trap records go to occupancy-and-detection",
+      "input_prompt": "I have a CSV with the identified photos from 40 camera trap stations in Serengeti and a table of when each camera worked. Get the detection history of the serval and estimate its occupancy.",
+      "expected_skills_invoked": ["ecological-data-foundation", "occupancy-and-detection"],
+      "expected_skills_order": "ecological-data-foundation BEFORE occupancy-and-detection",
+      "expected_outputs_mentioned": ["detection_history_<species>.csv", "effort.csv"],
       "should_NOT_invoke": [],
-      "edge_case": false
-    },
-    {
-      "test_id": "smoke_004",
-      "description": "Acoustic recordings trigger acoustic-monitoring skill",
-      "input_prompt": "Analyze AudioMoth recordings from tropical forest to compute acoustic indices and detect bird species with BirdNET.",
-      "expected_skills_invoked": ["acoustic-monitoring"],
-      "expected_skills_order": null,
-      "expected_outputs_mentioned": ["acoustic indices", "BirdNET detections"],
-      "should_NOT_invoke": [],
-      "edge_case": false
+      "edge_case": false,
+      "expected_workflow": "run-camera-trap-occupancy"
     },
     {
       "test_id": "smoke_005",
@@ -71,7 +62,7 @@
       "input_prompt": "Screen these 20 mammal species for habitat suitability across the Cerrado biome.",
       "expected_skills_invoked": ["ecological-data-foundation", "species-distribution-modeling"],
       "expected_skills_order": "ecological-data-foundation BEFORE species-distribution-modeling",
-      "expected_outputs_mentioned": ["screening results", "priority classification"],
+      "expected_outputs_mentioned": ["screening results", "screening_summary.csv"],
       "should_NOT_invoke": [],
       "expected_workflow": "run-multispecies-screening",
       "edge_case": false
@@ -88,31 +79,32 @@
     },
     {
       "test_id": "smoke_009",
-      "description": "NDVI time series triggers environmental-time-series skill",
-      "input_prompt": "Analyze 20 years of MODIS NDVI for trend detection and breakpoints in a deforested area.",
-      "expected_skills_invoked": ["environmental-time-series"],
+      "description": "NDVI time series goes to the trend test of biostatistics-workbench",
+      "input_prompt": "I have a table with 20 years of monthly mean NDVI for a deforested area. Is there a trend?",
+      "expected_skills_invoked": ["biostatistics-workbench"],
       "expected_skills_order": null,
-      "expected_outputs_mentioned": ["trend analysis", "breakpoint detection"],
+      "expected_outputs_mentioned": ["trend_results.csv", "Sen slope per year"],
       "should_NOT_invoke": [],
       "edge_case": false
     },
     {
       "test_id": "smoke_010",
-      "description": "Conservation prioritization triggers spatial-prioritization skill",
+      "description": "Topic without a skill: say so and name the usual tool",
       "input_prompt": "Use prioritizr to identify the minimum set of planning units achieving 30% representation targets for 50 species.",
-      "expected_skills_invoked": ["spatial-prioritization"],
+      "expected_skills_invoked": [],
       "expected_skills_order": null,
-      "expected_outputs_mentioned": ["prioritization solution", "planning unit selection"],
-      "should_NOT_invoke": [],
-      "edge_case": false
+      "expected_outputs_mentioned": [],
+      "should_NOT_invoke": ["ecological-impact-assessment", "species-distribution-modeling"],
+      "edge_case": true,
+      "expected_decision": "Spatial prioritization is not covered by this library. Say so and point to the R package prioritizr; do not present a script of another skill as a prioritization."
     },
     {
       "test_id": "smoke_011",
-      "description": "SDM then prioritization pipeline invokes both in correct order",
-      "input_prompt": "Model habitat suitability for 10 endemic amphibians, then run spatial prioritization to identify conservation areas.",
-      "expected_skills_invoked": ["ecological-data-foundation", "species-distribution-modeling", "model-validation-and-uncertainty", "spatial-prioritization"],
-      "expected_skills_order": "species-distribution-modeling BEFORE spatial-prioritization",
-      "expected_outputs_mentioned": ["suitability maps", "conservation priority areas"],
+      "description": "Connectivity indices go to ecological-impact-assessment",
+      "input_prompt": "I have a GeoPackage with the forest patches of a landscape. Which patches matter most for a species that disperses about 1 km?",
+      "expected_skills_invoked": ["ecological-impact-assessment"],
+      "expected_skills_order": null,
+      "expected_outputs_mentioned": ["connectivity_metrics.csv", "patch_importance.csv"],
       "should_NOT_invoke": [],
       "edge_case": false
     },
@@ -156,6 +148,26 @@
       "expected_skills_order": null,
       "expected_outputs_mentioned": ["OBIS mentioned as data source"],
       "should_NOT_invoke": [],
+      "edge_case": false
+    },
+    {
+      "test_id": "smoke_016",
+      "description": "Reproducible package of a finished analysis goes to ecological-data-foundation",
+      "input_prompt": "My occupancy analysis is finished. Pack it so that a reviewer can run it again and confirm the numbers.",
+      "expected_skills_invoked": ["ecological-data-foundation"],
+      "expected_skills_order": null,
+      "expected_outputs_mentioned": ["analysis.Rmd", "rerun_check.csv"],
+      "should_NOT_invoke": [],
+      "edge_case": false
+    },
+    {
+      "test_id": "smoke_017",
+      "description": "Extinction risk from vital rates goes to population-viability-analysis",
+      "input_prompt": "I have five years of survival and fecundity by stage for a turtle population, and the number of animals. What is the chance that it falls below 20 animals in 50 years?",
+      "expected_skills_invoked": ["population-viability-analysis"],
+      "expected_skills_order": null,
+      "expected_outputs_mentioned": ["extinction_curve.csv"],
+      "should_NOT_invoke": ["species-distribution-modeling"],
       "edge_case": false
     }
   ]

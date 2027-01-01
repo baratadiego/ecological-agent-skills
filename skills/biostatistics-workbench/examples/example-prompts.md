@@ -39,3 +39,13 @@ Run a full assumption check using DHARMa:
 Save all diagnostic plots to outputs/diagnostics/.
 If overdispersion detected, refit with negative binomial and compare AIC.
 ```
+
+## Trend in a Monthly Series
+
+```
+Load skill: biostatistics-workbench
+Task: Is NDVI falling in my plots? I have monthly means from 2001 to 2023.
+Data: data/ndvi_monthly.csv (columns: date, plot, ndvi)
+Report the slope per year with 95% CI and the corrected p-value for each plot,
+and list the months that were unusual for their season.
+```

@@ -114,8 +114,8 @@ exploratory <- is.null(cand_file)
 if (exploratory) {
   log_warn("No candidate models given. Fitting the null model plus one model per site covariate. This is exploratory: define hypotheses beforehand and pass them as the 4th argument.")
   quoted <- vapply(names(sc), function(v) deparse(as.name(v), backtick = TRUE), "")
-  cand <- data.frame(name = c("null", paste0("psi_", names(sc))), p_formula = "~1",
-                     psi_formula = c("~1", paste0("~", quoted)))
+  cand <- data.frame(name = c("null", if (ncol(sc)) paste0("psi_", names(sc))), p_formula = "~1",
+                     psi_formula = c("~1", if (ncol(sc)) paste0("~", quoted)))
 } else {
   cand <- read.csv(cand_file, stringsAsFactors = FALSE, strip.white = TRUE)
   if (!all(c("name", "p_formula", "psi_formula") %in% names(cand))) {
@@ -173,7 +173,7 @@ for (v in used_sc) if (is.numeric(sc[[v]])) sc[[v]] <- zscore(sc[[v]], v)
 for (v in intersect(p_vars, names(obs))) obs[[v]] <- matrix(zscore(as.vector(obs[[v]]), v), nrow(dh))
 log_decision("covariate_scaling", "z-score", "effects are per 1 SD and comparable across covariates")
 
-make_umf <- function(y) unmarkedFrameOccu(y = y, siteCovs = sc, obsCovs = if (length(obs)) obs else NULL)
+make_umf <- function(y) unmarkedFrameOccu(y = y, siteCovs = if (ncol(sc)) sc else NULL, obsCovs = if (length(obs)) obs else NULL)
 umf <- make_umf(dh)
 
 # ── 4. Fit ────────────────────────────────────────────────────────────────────

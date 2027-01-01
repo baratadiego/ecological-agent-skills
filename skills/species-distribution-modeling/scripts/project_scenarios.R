@@ -41,7 +41,7 @@ if (!file.exists(model_rds)) {
   stop("Missing model: ", model_rds)
 }
 if (!dir.exists(scenarios_dir)) {
-  log_error("Scenarios dir not found: %s\nProbable cause: prepare_future_layers.R was not executed.\nCheck: CMIP6 stacks foram baixados e preparados.\nPrevious skill: geoprocessing-for-ecology", scenarios_dir)
+  log_error("Scenarios dir not found: %s\nProbable cause: prepare_future_layers.R was not executed.\nCheck: CMIP6 stacks foram baixados e preparados.\nPrevious skill: species-distribution-modeling (prepare_future_layers.R)", scenarios_dir)
   stop("Missing scenarios dir: ", scenarios_dir)
 }
 dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)

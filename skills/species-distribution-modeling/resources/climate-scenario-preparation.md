@@ -49,6 +49,16 @@ Preparing future climate layers for SDM projection: sources, SSPs, time horizons
 
 ## 4. Mandatory Preparation Pipeline
 
+`scripts/prepare_future_layers.R` does steps 2 to 5 in one run, for layers that may differ in grid. Name the class
+layers (land cover, soil) in its last argument, `categorical_layers`: they take the class of the cell at the centre.
+
+```bash
+Rscript scripts/prepare_future_layers.R predictors_stack.tif future_dir g_area.shp output ssp585 2050 landcover
+```
+
+The code below shows the same steps by hand for continuous layers only. `method = "bilinear"` on a class layer
+invents classes; use `method = "near"` for it.
+
 Follow these steps in order before passing any future layer to a model:
 
 ### Step 1 — Download future layers

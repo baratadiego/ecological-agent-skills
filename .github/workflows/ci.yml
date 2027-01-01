@@ -29,7 +29,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: ">=3.11 <3.14"  # fiona has no pip wheel for 3.14+
+          python-version: ">=3.11 <3.14"  # the versions this repository is tested with
 
       - name: Install Python geospatial stack
         run: |
@@ -66,18 +66,17 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: ">=3.11 <3.14"  # fiona has no pip wheel for 3.14+
+          python-version: ">=3.11 <3.14"  # the versions this repository is tested with
 
       - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
           pip install pytest pytest-cov
           pip install pandas numpy scipy scikit-learn statsmodels
-          pip install 'pygbif>=0.6.3' requests pymannkendall pyyaml
+          pip install 'pygbif>=0.6.3' requests pyyaml
           # geospatial — wheels available on GH Actions ubuntu (no system libs needed)
-          pip install geopandas rasterio shapely pyproj fiona rasterstats matplotlib
-          # optional extras — skip if build fails (e.g. elapid on Python 3.12+)
-          pip install librosa soundfile networkx scikit-image || true
+          pip install geopandas rasterio shapely matplotlib
+          # optional — skip if the build fails (e.g. elapid on Python 3.12+)
           pip install elapid || true
 
       - name: Run pytest
@@ -113,20 +112,20 @@ jobs:
       - name: Install geospatial system libs (required by terra/sf/units)
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgdal-dev libgeos-dev libproj-dev libudunits2-dev libglpk-dev  # libglpk: igraph
+          sudo apt-get install -y libgdal-dev libgeos-dev libproj-dev libudunits2-dev
 
       - name: Install R packages
         run: |
-          Rscript -e "install.packages(c('testthat', 'dplyr', 'readr', 'vegan', 'lme4'))"
+          Rscript -e "install.packages(c('testthat', 'dplyr', 'readr', 'vegan'))"
           # needed by the tests that run the real scripts; those tests skip without them
-          Rscript -e "install.packages(c('terra', 'sf', 'igraph', 'maxnet', 'gbm', 'randomForest', 'dismo', 'blockCV', 'yaml', 'ggplot2', 'tidyr', 'corrplot', 'unmarked', 'pwr', 'janitor', 'usdm', 'CoordinateCleaner', 'ENMeval', 'jsonlite', 'knitr', 'rmarkdown', 'glmmTMB', 'patchwork'))"
+          Rscript -e "install.packages(c('terra', 'sf', 'units', 'maxnet', 'gbm', 'randomForest', 'dismo', 'blockCV', 'yaml', 'ggplot2', 'scales', 'unmarked', 'pwr', 'janitor', 'CoordinateCleaner', 'ENMeval', 'jsonlite', 'knitr', 'rmarkdown', 'glmmTMB', 'patchwork'))"
 
       - name: Set up Python and pandoc (examples)
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - uses: r-lib/actions/setup-pandoc@v2
-      - run: pip install pytest pandas statsmodels scipy matplotlib scikit-learn scikit-bio
+      - run: pip install pytest pandas statsmodels scipy matplotlib scikit-learn scikit-bio rasterio geopandas shapely
 
       - name: Run R tests
         run: Rscript tests/r/run_all_tests.R
@@ -136,6 +135,7 @@ jobs:
           python -m pytest -q -p no:warnings
           tests/python/test_biostatistics_workbench.py tests/python/test_community_scripts.py
           tests/python/test_predictive_scripts.py tests/python/test_population_viability.py
+          tests/python/test_stack_and_extract.py
 
       - name: Run the examples with real data
         run: bash tests/run_examples.sh

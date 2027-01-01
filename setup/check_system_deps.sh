@@ -7,7 +7,7 @@
 # Usage:
 #   bash setup/check_system_deps.sh
 #
-# Checks for: GDAL, GEOS, PROJ, libsndfile, libxml2, GLPK, Rtools/Xcode
+# Checks for: GDAL, GEOS, PROJ, udunits2, libxml2, pandoc, Rtools/Xcode
 # Prints install commands for the detected OS.
 # ──────────────────────────────────────────────────────────────────────────────
 
@@ -122,13 +122,11 @@ printf "${BOLD}Core geospatial libraries (required by sf, terra):${RESET}\n"
 check_command "GDAL (gdal-config)" "gdal-config"
 check_command "GEOS (geos-config)" "geos-config"
 check_command "PROJ (proj)"        "proj"
-
-printf "\n${BOLD}Audio libraries (required by soundecology, tuneR):${RESET}\n"
-check_lib "libsndfile" "sndfile.h" "sndfile"
+check_lib "udunits2" "udunits2.h" "udunits2"
 
 printf "\n${BOLD}Other libraries:${RESET}\n"
 check_lib "libxml2" "libxml2/libxml/parser.h" "libxml-2.0"
-check_lib "GLPK" "glpk.h" "glpk"
+check_command "pandoc (reports)" "pandoc"
 
 printf "\n${BOLD}Build tools:${RESET}\n"
 check_command "R" "R"
@@ -170,34 +168,31 @@ if [[ $MISSING_COUNT -gt 0 ]]; then
     debian)
       cat <<'EOF'
   sudo apt update && sudo apt install -y \
-    libgdal-dev libgeos-dev libproj-dev \
-    libsndfile1-dev \
-    libxml2-dev libglpk-dev \
+    libgdal-dev libgeos-dev libproj-dev libudunits2-dev \
+    libxml2-dev pandoc \
     build-essential gfortran
 EOF
       ;;
     fedora)
       cat <<'EOF'
   sudo dnf install -y \
-    gdal-devel geos-devel proj-devel \
-    libsndfile-devel \
-    libxml2-devel glpk-devel \
+    gdal-devel geos-devel proj-devel udunits2-devel \
+    libxml2-devel pandoc \
     gcc gcc-c++ gcc-gfortran
 EOF
       ;;
     arch)
       cat <<'EOF'
   sudo pacman -S --needed \
-    gdal geos proj \
-    libsndfile \
-    libxml2 glpk \
+    gdal geos proj udunits \
+    libxml2 pandoc-cli \
     base-devel gcc-fortran
 EOF
       ;;
     macos)
       cat <<'EOF'
   # Install Homebrew if not present: https://brew.sh
-  brew install gdal geos proj libsndfile libxml2 glpk
+  brew install gdal geos proj udunits libxml2 pandoc
   xcode-select --install   # if Xcode CLI tools are missing
 EOF
       ;;
@@ -212,12 +207,12 @@ EOF
   #      install.packages("terra", type = "binary")
   #
   # 3. For conda users:
-  #      conda install -c conda-forge gdal geos proj libsndfile
+  #      conda install -c conda-forge gdal geos proj udunits2 pandoc
 EOF
       ;;
     *)
       printf "  Could not detect your package manager.\n"
-      printf "  Install: GDAL, GEOS, PROJ, libsndfile, libxml2, GLPK, and a C/C++ compiler.\n"
+      printf "  Install: GDAL, GEOS, PROJ, udunits2, libxml2, pandoc, and a C/C++ compiler.\n"
       ;;
   esac
 

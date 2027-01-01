@@ -1,21 +1,21 @@
 ---
 name: occupancy-and-detection
-description: "Fits single-season and dynamic occupancy models that account for imperfect detection in wildlife survey data. Use this skill when the user mentions occupancy estimation, detection probability, imperfect detection, detection histories, repeated visits, MacKenzie models, psi estimation, dynamic occupancy (colonization/extinction), goodness-of-fit testing (c-hat), site occupancy, or unmarked package analyses."
+description: "Fits single-season occupancy models that account for imperfect detection in wildlife survey data, and turns camera-trap records into detection histories, trap nights and relative abundance index (RAI). Use this skill when the user mentions occupancy estimation, detection probability, imperfect detection, detection histories, repeated visits, MacKenzie models, psi estimation, dynamic occupancy (colonization/extinction; guidance only, without a script), goodness-of-fit testing (c-hat), site occupancy, unmarked package analyses, camera traps, trap nights, independent photo events, or RAI."
 skill_version: 1.0.0
 maturity: core
 ---
 
 # Skill: occupancy-and-detection
 
-**Domain:** Occupancy models · Imperfect detection · Replicate surveys  
+**Domain:** Occupancy models · Imperfect detection · Replicate surveys · Camera-trap records  
 **Phase:** 3 — Specialist  
-**Used by:** run-occupancy-analysis
+**Used by:** run-occupancy-analysis, run-camera-trap-occupancy
 
 ---
 
 ## Purpose
 
-Guides the agent through the design and analysis of occupancy studies that account for imperfect detection. Covers single-season and dynamic occupancy models, covariate specification, goodness-of-fit testing, and result interpretation.
+Guides the agent through the design and analysis of occupancy studies that account for imperfect detection. Covers single-season and dynamic occupancy models, covariate specification, goodness-of-fit testing, and result interpretation. For camera traps, it also covers the step from identified photos to the detection history.
 
 ---
 
@@ -24,6 +24,7 @@ Guides the agent through the design and analysis of occupancy studies that accou
 - Species were surveyed at multiple sites with repeated visits
 - Detection probability is likely < 1 and must be estimated separately from occupancy
 - The goal is to estimate ψ (occupancy) and p (detection) and their covariates
+- Camera-trap photos, already identified to species, must become detection histories, trap nights or RAI
 - Designing a new monitoring protocol where detection needs to be modelled
 
 ---
@@ -32,7 +33,10 @@ Guides the agent through the design and analysis of occupancy studies that accou
 
 | Input | Format | Required |
 |-------|--------|----------|
-| Detection history matrix (sites × occasions) | CSV (1/0/NA) | Yes |
+| Detection history matrix (sites × occasions) | CSV (1/0/NA) | Yes, or the camera-trap tables below |
+| Camera-trap records: `station`, `species`, `datetime`, optional `camera` | CSV, one row per photo | For camera traps |
+| Camera stations: `station`, `setup`, `retrieval`, other columns = site covariates | CSV, one row per station, also those without photos | For camera traps |
+| Camera failures: `station`, `from`, `to` (whole days without operation) | CSV | If any camera failed |
 | Site-level covariates (ψ covariates) | CSV | Recommended |
 | Observation-level covariates (p covariates) | CSV or 3D array | Recommended |
 | Number of seasons (for dynamic models) | Integer | Conditional |
@@ -43,6 +47,11 @@ Guides the agent through the design and analysis of occupancy studies that accou
 
 | Output | Description |
 |--------|-------------|
+| `detection_history_<species>.csv` | One history per species; all stations as rows, empty cell = no effort |
+| `effort.csv` | Trap nights per station and occasion, ready for `--obs-covs` |
+| `site_covariates.csv` | Site covariates of the stations table |
+| `independent_records.csv`, `excluded_records.csv` | Events kept; records outside the operation dates, with the reason |
+| `rai.csv` | Photos, events and RAI (events per 100 trap nights of all stations) per species |
 | `occupancy_estimates.csv` | ψ estimates per site (if site-level) |
 | `detection_estimates.csv` | p estimates per occasion |
 | `model_selection_table.csv` | AIC table for all candidate models |
@@ -52,6 +61,12 @@ Guides the agent through the design and analysis of occupancy studies that accou
 ---
 
 ## Steps
+
+### 0. Camera Traps Only: Build the Histories
+- List every station in the stations table and every failure in the problems table: a failure left out is read as absence of the species
+- Run `camera_history.R` with a new output folder (histories of an earlier run are not removed); choose the occasion length so that the season has several occasions (see Decision Points)
+- Read the log: if records were left out, check camera clocks and dates before going on
+- Continue with the history of one species, `site_covariates.csv` and `effort.csv`
 
 ### 1. Assess Study Design
 - Confirm: multiple sites, multiple repeat surveys per site within a season
@@ -74,7 +89,7 @@ Guides the agent through the design and analysis of occupancy studies that accou
 ### 4. Fit Models
 - Use maximum likelihood (unmarked package) or Bayesian (JAGS/Stan) estimation
 - For single-season: `occu(~p_covariates ~psi_covariates)`
-- For dynamic (multi-season): specify colonisation (γ) and extinction (ε) parameters
+- For dynamic (multi-season): specify colonisation (γ) and extinction (ε) parameters. No script fits these models; write the code with `unmarked::colext`
 - Check for convergence warnings
 
 ### 5. Goodness-of-Fit
@@ -103,6 +118,7 @@ are written by the agent, not by a script.
 
 | Command | What it does | Writes in `<output_dir>` |
 |---|---|---|
+| `Rscript scripts/camera_history.R <records_csv> <stations_csv> <output_dir> --occasion_days=N [--problems=FILE] [--independence_minutes=30] [--rule=last_event\|last_photo] [--date_format="%Y-%m-%d %H:%M:%S"]` | Camera-trap records to detection histories, trap nights and RAI. Stops on dates that do not match the format and on unknown stations | `detection_history_<species>.csv`, `effort.csv`, `site_covariates.csv`, `independent_records.csv`, `rai.csv`, `excluded_records.csv` |
 | `Rscript scripts/occupancy_analysis.R <detection_history_csv> <site_covariates_csv> <output_dir> [candidate_models_csv] [--obs-covs=FILE] [--nsim=1000] [--seed=42]` | Fits and compares single-season occupancy models, with goodness of fit and covariate effects. `--obs-covs` adds covariates that change between visits | `model_selection_table.csv`, `covariate_effects.csv`, `occupancy_estimates.csv`, `detection_estimates.csv`, `gof_report.md`, `run_metadata.json` |
 | `python scripts/occupancy_analysis.py <detection_history_csv> <output_dir>` | Naive occupancy only. **Does not replace the R script** | `detection_summary.csv` |
 
@@ -110,6 +126,9 @@ are written by the agent, not by a script.
 
 ## Decision Points
 
+- Camera traps, occasion length: short occasions give many zeros and low p; long ones leave few occasions. Days are grouped by calendar date for all stations
+- Camera traps, independence: minutes and rule (`last_event` or `last_photo`) change events and RAI, hardly the 1/0 history
+- Camera traps, effort: if trap nights differ between occasions, include `~effort` for p among the candidates
 - Closure assumption justification
 - Candidate model set rationale
 - Goodness-of-fit result and action taken (e.g., use QAICc)
@@ -119,8 +138,8 @@ are written by the agent, not by a script.
 
 ## Tools and Libraries
 
-**R:** `unmarked`, `RPresence`, `PRESENCE`, `jagsUI`, `rstan`  
-**Python:** `pyoccupancy` (limited), interface to JAGS via `pyjags`
+**Scripts:** `unmarked` (R)  
+**Bayesian models (agent):** `jagsUI`, `rstan` (R)
 
 ---
 
@@ -128,7 +147,8 @@ are written by the agent, not by a script.
 
 - `resources/occupancy-study-design.md` — required replicates for target power
 - `resources/detection-history-format.md` — how to format the input matrix
-- `examples/` — worked single-season and dynamic occupancy examples
+- `resources/camera-trap-events.md` — independence rules, trap nights and the limits of RAI
+- `examples/example-prompts.md` — example requests. With real data: `examples/occupancy/frogs_real/`, in the repository
 
 ---
 
@@ -137,3 +157,4 @@ are written by the agent, not by a script.
 - At least 3 repeat surveys per site are recommended for reliable p estimation
 - Spatial replication (many sites) is more important than temporal replication per site
 - Dynamic models require careful closure assumption per season
+- Not covered: identification of species in photos or sound recordings, and daily activity patterns (use the R packages `activity` and `overlap`)

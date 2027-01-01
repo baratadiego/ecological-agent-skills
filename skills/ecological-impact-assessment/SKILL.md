@@ -1,15 +1,15 @@
 ---
 name: ecological-impact-assessment
-description: "Quantifies ecological impacts using BACI designs, landscape fragmentation metrics, and pressure indices. Use this skill when the user mentions BACI analysis, before-after-control-impact, impact assessment, disturbance effects, land use change impacts, fragmentation metrics, landscape metrics, pressure or threat indices, intervention effectiveness, management outcome evaluation, or control-impact comparisons."
+description: "Quantifies ecological impacts using BACI designs, landscape fragmentation and connectivity metrics, and pressure indices. Use this skill when the user mentions BACI analysis, before-after-control-impact, impact assessment, disturbance effects, land use change impacts, fragmentation metrics, landscape metrics, habitat connectivity (IIC, PC, dPC), patch importance, stepping stones, pressure or threat indices, intervention effectiveness, management outcome evaluation, or control-impact comparisons."
 skill_version: 1.0.0
 maturity: core
 ---
 
 # Skill: ecological-impact-assessment
 
-**Domain:** BACI · Before/After · Fragmentation · Pressure · Impact synthesis  
+**Domain:** BACI · Before/After · Fragmentation · Connectivity · Pressure · Impact synthesis  
 **Phase:** 2 — Modeling  
-**Used by:** assess-ecological-impact, build-fire-risk-map, analyze-environmental-change
+**Used by:** assess-ecological-impact, assess-landscape-connectivity, analyze-environmental-change, build-fire-risk-map
 
 ---
 
@@ -23,7 +23,8 @@ Guides the agent through the design and analysis of ecological impact assessment
 
 - Quantifying the effect of a disturbance, land-use change, or management intervention
 - Designing a BACI study or interpreting BACI data
-- Computing landscape fragmentation or connectivity metrics
+- Computing landscape fragmentation metrics
+- Measuring habitat connectivity, or finding which habitat patch matters most if it is lost (IIC, PC, dPC)
 - Building a composite pressure or threat index
 
 ---
@@ -35,6 +36,8 @@ Guides the agent through the design and analysis of ecological impact assessment
 | Ecological indicator time series (control and impact sites) | CSV | Yes |
 | Disturbance event date(s) | Text / date | Yes |
 | Land cover maps (pre/post) | GeoTIFF | Conditional |
+| Habitat patches: one polygon per patch, with a unique `patch_id` | GPKG, SHP | For connectivity |
+| Dispersal distance of the species (m) and its probability | Number | For connectivity |
 | Pressure / threat layers | GeoTIFF, SHP | Optional |
 
 ---
@@ -46,6 +49,8 @@ Guides the agent through the design and analysis of ecological impact assessment
 | `baci_results.csv` | BACI interaction term with CI and p-value |
 | `parallel_trends.csv` | Difference between the trends before the impact, when the data have a `year` column |
 | `fragmentation_metrics.csv` | Habitat area, patch sizes, largest patch index, effective mesh size, edge density |
+| `connectivity_metrics.csv` | IIC, PC, equivalent connected area (ECA), links, components, and the settings used |
+| `patch_importance.csv` | dIIC and dPC of each patch: loss of connectivity (%) if it disappears |
 | `pressure_index.tif` | Composite pressure map |
 | `impact_synthesis.md` | Narrative summary of impact magnitude |
 | `impact_plots/` | Before/after and control/impact comparison plots |
@@ -96,6 +101,14 @@ The BACI estimator is only valid if Control and Impact groups had parallel traje
 - Compare pre/post land cover using transition matrix
 - Report habitat loss and fragmentation separately
 
+### 4.5 Habitat Connectivity (if applicable)
+- Ask for a dispersal distance of the species and what it is: median (`--probability 0.5`) or near the maximum (0.05).
+  If it is uncertain, run a low, a medium and a high value
+- Run `connectivity_metrics.R`. Give `--landscape_area_ha` when IIC or PC will be compared between dates or areas
+- Before/after: compare the change of ECA (%) with the change of habitat area (%)
+- Rank patches by dPC. The values do not sum to 100%: see `resources/connectivity-indices.md`
+- Distances are straight lines. For corridors, least-cost paths or circuit theory, say that this skill does not do it and name Circuitscape
+
 ### 5. Pressure Index (if applicable)
 - Identify pressure layers: road density, agricultural intensity, human footprint, fire frequency
 - Normalise each layer (0–1)
@@ -120,6 +133,7 @@ are written by the agent, not by a script.
 |---|---|---|
 | `Rscript scripts/baci_analysis.R <data_csv> <response_var> <output_dir>`<br>`python scripts/baci_analysis.py <data_csv> <response_var> <output_dir>` | BACI model with the sites as replicates, and the test of the trends before the impact. Columns: `site`, `period` (before/after), `treatment` (control/impact), optional `year`. The R version is a mixed model, the Python version a GEE; expect close, not equal, values | `baci_results.csv`, `parallel_trends.csv`, `baci_plot.png` |
 | `python scripts/fragmentation_analysis.py <landcover_tif> <habitat_class> <output_dir>` | Patch and edge metrics of one land-cover class | `fragmentation_metrics.csv` |
+| `Rscript scripts/connectivity_metrics.R <patches_gpkg> <output_dir> --distance <m> [--probability 0.5] [--landscape_area_ha <ha>]` | Connectivity of a set of patches and importance of each one, from edge-to-edge distances. `--distance`: metres, also the link threshold of IIC. `--probability`: probability of dispersal at that distance. Areas come from `area_ha` or from the polygons | `connectivity_metrics.csv`, `patch_importance.csv` |
 | `Rscript scripts/power_analysis_baci.R <output_dir> [effect_size] [n_sites] [n_surveys] [alpha] [variance_estimate] [change_variance]`<br>`python scripts/power_analysis_baci.py <output_dir> [effect_size] [n_sites] [n_surveys] [alpha] [variance_estimate] [change_variance]` | Power and minimum number of sites per group. `variance_estimate`: between surveys of a site. `change_variance`: between sites, of the true change; 0 (default) is optimistic | `power_curves.png`, `power_summary.csv`, `minimum_n_recommendation.md` |
 
 ---
@@ -129,6 +143,7 @@ are written by the agent, not by a script.
 - Control site selection criteria
 - BACI model specification (fixed vs. random effects)
 - Fragmentation metrics chosen and software version
+- Dispersal distance, its probability and the landscape area, for connectivity
 - Pressure layer sources and weighting scheme
 - Impact classification thresholds
 
@@ -136,18 +151,19 @@ are written by the agent, not by a script.
 
 ## Tools and Libraries
 
-**R:** `lme4`, `emmeans`, `landscapemetrics`, `lsm`, `ggplot2`  
-**Python:** `pylandstats`, `statsmodels`, `rasterio`  
-**CLI:** FRAGSTATS (landscape metrics)
+**Scripts:** `glmmTMB`, `sf`, `pwr`, `ggplot2` (R); `statsmodels`, `rasterio` (Python)  
+**Other landscape metrics (agent):** `landscapemetrics` (R), `pylandstats` (Python), FRAGSTATS
 
 ---
 
 ## Resources
 
 - `resources/baci-design-guide.md` — BACI design requirements and common pitfalls
+- `resources/study-design-guide.md` — number of sites and surveys, choice of control sites
 - `resources/fragmentation-metrics-reference.md` — FRAGSTATS metric definitions
+- `resources/connectivity-indices.md` — IIC, PC, ECA and dPC: definitions, choices, how to read them, limits
 - `resources/pressure-index-template.md` — standard pressure layer sources
-- `examples/impact/` — worked BACI and fragmentation example
+- `examples/example-prompts.md` — example requests
 
 ---
 
