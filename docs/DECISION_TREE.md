@@ -9,21 +9,20 @@ Use this guide to identify which skill (or sequence of skills) to invoke based o
 | If your data is... | And your goal is... | Start with skill |
 |--------------------|---------------------|------------------|
 | Occurrence records (species coordinates) | Download, clean, validate | ecological-data-foundation |
-| Occurrence records + environmental layers | Model species distribution | ecological-data-foundation → geoprocessing-for-ecology → predictive-modeling-best-practices → species-distribution-modeling |
-| Raster / vector layers only | Reproject, clip, stack, extract values | geoprocessing-for-ecology |
+| Occurrence records + environmental layers | Model species distribution | ecological-data-foundation → species-distribution-modeling (predictor stack) → predictive-modeling-best-practices → species-distribution-modeling (model) |
+| Raster layers | Clip, align, stack, extract values at points | species-distribution-modeling (`stack_and_extract`) |
 | Tabular ecological data (1 response, N predictors) | Statistical test or regression | biostatistics-workbench |
 | Species × site matrix | Community composition / ordination | ecological-data-foundation → community-ecology-ordination |
 | Replicated detection/non-detection surveys | Occupancy and detection probability | ecological-data-foundation → occupancy-and-detection |
 | Before/after, control/impact data | Quantify disturbance effect (BACI) | ecological-data-foundation → ecological-impact-assessment |
-| Time-indexed environmental variable | Trend, breakpoint, anomaly | ecological-data-foundation → environmental-time-series |
-| Land cover + biophysical layers | Ecosystem services mapping | ecological-data-foundation → geoprocessing-for-ecology → ecosystem-services-assessment |
-| Camera trap image records | Detection events, diel activity | camera-trap-processing (→ occupancy-and-detection) |
-| Audio recordings (WAV/FLAC) | Soundscape indices, species detection | acoustic-monitoring (→ environmental-time-series) |
-| Habitat patches + land cover raster | Landscape connectivity, corridors | geoprocessing-for-ecology → landscape-connectivity |
-| Vital rates (survival, fecundity by stage) | Population viability, IUCN Criterion E | biostatistics-workbench → population-viability-analysis |
-| Suitability maps + planning units | Reserve design, prioritization | species-distribution-modeling → spatial-prioritization |
+| Time-indexed variable, one or many sites | Trend, anomaly | ecological-data-foundation → biostatistics-workbench (`trend_analysis.py`) |
+| Camera-trap records, species already identified | Detection histories, trap nights, RAI, occupancy | ecological-data-foundation → occupancy-and-detection (`camera_history.R`) |
+| Habitat patches (polygons) + dispersal distance | Connectivity, importance of each patch | ecological-impact-assessment (`connectivity_metrics.R`) |
+| Vital rates (survival, fecundity by stage) | Population viability, IUCN Criterion E | ecological-data-foundation → population-viability-analysis |
 | Any fitted model | Evaluate performance, quantify uncertainty | model-validation-and-uncertainty |
-| Any completed analysis | Audit trail, reproducibility checklist | reproducible-ecology-pipeline |
+| Any completed analysis | Provenance, decision log, package that runs it again | ecological-data-foundation (`export_session.R`) |
+
+Topics that no skill covers, with the usual tool for each: [CATALOG.md](../CATALOG.md#not-covered).
 
 ---
 
@@ -37,7 +36,7 @@ Root
  ├── B. Spatial rasters or vectors only             → go to Branch B
  ├── C. Tabular survey data (sites × variables)     → go to Branch C
  ├── D. Time series data                            → go to Branch D
- ├── E. Multimedia data (images / audio)            → go to Branch E
+ ├── E. Camera-trap records                         → go to Branch E
  └── F. Model outputs (predictions, suitability)   → go to Branch F
 ```
 
@@ -53,23 +52,24 @@ A. Occurrence records
  │
  ├── A2. Goal: map species distribution / suitability?
  │    └── ecological-data-foundation
- │         → geoprocessing-for-ecology       (extract env. values)
+ │         → species-distribution-modeling   (stack_and_extract: predictor stack, values at points)
  │         → predictive-modeling-best-practices  (predictor selection, CV design)
  │         → species-distribution-modeling   (MaxEnt / RF / BRT / ensemble)
  │         → model-validation-and-uncertainty (AUC, TSS, uncertainty maps)
- │         → reproducible-ecology-pipeline
+ │         → ecological-data-foundation      (Steps 9 and 10: decision log, package)
  │
  ├── A3. Goal: occupancy and detection probability?
  │    → Replicated visit data required (detection history matrix)
  │    └── ecological-data-foundation
+ │         → predictive-modeling-best-practices  (collinearity of the site covariates)
  │         → occupancy-and-detection
- │         → biostatistics-workbench
- │         → reproducible-ecology-pipeline
+ │         → model-validation-and-uncertainty
+ │         → ecological-data-foundation      (Steps 9 and 10: decision log, package)
  │
  └── A4. Multiple species simultaneously?
       └── Follow workflow: run-multispecies-screening
-           (ecological-data-foundation → geoprocessing-for-ecology
-            → species-distribution-modeling (loop) → model-validation-and-uncertainty)
+           (ecological-data-foundation → species-distribution-modeling (stack, then loop)
+            → model-validation-and-uncertainty)
 ```
 
 ---
@@ -78,19 +78,15 @@ A. Occurrence records
 
 ```
 B. Spatial rasters or vectors
- ├── B1. Need to reproject, clip, resample, stack layers?
- │    └── geoprocessing-for-ecology (standalone)
+ ├── B1. Need to clip, align or stack rasters, or read values at points?
+ │    └── species-distribution-modeling (stack_and_extract.R or .py)
+ │         → then predictive-modeling-best-practices, if a model follows
  │
- ├── B2. Need to extract environmental values at occurrence points?
- │    └── geoprocessing-for-ecology (stack_and_extract.py)
- │         → then continue with predictive-modeling-best-practices
+ ├── B2. Land cover raster → fragmentation of a habitat class?
+ │    └── ecological-impact-assessment (fragmentation_analysis.py)
  │
- ├── B3. Land cover raster + biophysical data → ecosystem services?
- │    └── ecological-data-foundation → geoprocessing-for-ecology
- │         → ecosystem-services-assessment → reproducible-ecology-pipeline
- │
- └── B4. Habitat patches + dispersal distance → connectivity?
-      └── geoprocessing-for-ecology → landscape-connectivity
+ └── B3. Habitat patches + dispersal distance → connectivity?
+      └── ecological-impact-assessment (connectivity_metrics.R: IIC, PC, dPC)
 ```
 
 ---
@@ -111,13 +107,9 @@ C. Tabular survey data
  │    └── ecological-data-foundation → ecological-impact-assessment
  │         → biostatistics-workbench → model-validation-and-uncertainty
  │
- ├── C4. Vital rates by age/stage class?
- │    └── biostatistics-workbench → population-viability-analysis
- │         (lambda, elasticity, stochastic PVA, IUCN Criterion E)
- │
- └── C5. Planning units + species features?
-      └── species-distribution-modeling → spatial-prioritization
-           (prioritizr/Marxan, representation targets, reserve design)
+ └── C4. Vital rates by age/stage class?
+      └── ecological-data-foundation → population-viability-analysis
+           (lambda, elasticity, stochastic PVA, IUCN Criterion E)
 ```
 
 ---
@@ -126,35 +118,26 @@ C. Tabular survey data
 
 ```
 D. Time series data
- ├── D1. Environmental signal (NDVI, temperature, rainfall)?
- │    └── ecological-data-foundation → environmental-time-series
- │         (Mann-Kendall trend, BFAST breakpoint, anomaly detection)
+ ├── D1. Environmental signal (NDVI, temperature, rainfall) or species index, by site?
+ │    └── ecological-data-foundation → biostatistics-workbench
+ │         (trend_analysis.py: seasonal Kendall test, Sen slope, anomalies)
  │
- ├── D2. Biodiversity metric over time (species index, acoustic)?
- │    └── ecological-data-foundation → environmental-time-series
- │         → biostatistics-workbench (if inferential comparison needed)
+ ├── D2. Before and after a disturbance, with control sites?
+ │    └── ecological-data-foundation → ecological-impact-assessment (BACI)
  │
  └── D3. Fire risk or land cover change?
       └── Follow workflow: build-fire-risk-map or analyze-environmental-change
-           (ecological-data-foundation → geoprocessing-for-ecology
-            → ecological-impact-assessment → environmental-time-series)
 ```
 
 ---
 
-### Branch E — Multimedia Data
+### Branch E — Camera-Trap Records
 
 ```
-E. Multimedia data
- ├── E1. Camera trap images?
- │    └── camera-trap-processing
- │         (detection events, diel activity, trap effort table)
- │         → occupancy-and-detection  (if occupancy estimation needed)
- │
- └── E2. Audio recordings (WAV/FLAC)?
-      └── acoustic-monitoring
-           (ACI/NDSI/ADI soundscape indices, BirdNET species detection)
-           → environmental-time-series  (if temporal trend analysis needed)
+E. Camera-trap records (CSV: station, species, date and time)
+ └── occupancy-and-detection
+      (camera_history.R: independent events, trap nights, RAI, detection histories)
+      → occupancy model with the history of one species, if needed
 ```
 
 ---
@@ -167,13 +150,9 @@ F. Model outputs
  │    └── model-validation-and-uncertainty
  │         (AUC, TSS, RMSE, calibration, sensitivity, uncertainty maps)
  │
- ├── F2. Suitability maps; need conservation priorities?
- │    └── spatial-prioritization
- │         (planning units, targets, BLM, prioritizr/Marxan)
- │
- └── F3. Any outputs; need reproducibility checklist?
-      └── reproducible-ecology-pipeline
-           (parameter manifest, decision log, audit trail)
+ └── F2. Finished analysis; must others be able to run it again?
+      └── ecological-data-foundation
+           (provenance, decision log; export_session.R)
 ```
 
 ---
@@ -182,10 +161,10 @@ F. Model outputs
 
 Apply exactly one rule when two skills seem applicable.
 
-### ecological-data-foundation vs. geoprocessing-for-ecology
+### ecological-data-foundation vs. species-distribution-modeling
 - **ecological-data-foundation**: cleaning, deduplication, column validation, coordinate QA.
-- **geoprocessing-for-ecology**: spatial operations on rasters/vectors (reproject, mask, stack, extract).
-- If the task involves occurrence records AND spatial operations, run **ecological-data-foundation first**.
+- **species-distribution-modeling**: clipping, aligning and stacking rasters, values at points (also when no SDM follows).
+- If the task involves occurrence records AND rasters, run **ecological-data-foundation first**.
 
 ### predictive-modeling-best-practices vs. model-validation-and-uncertainty
 - **predictive-modeling-best-practices**: BEFORE fitting — predictor selection, collinearity, CV design.
@@ -194,11 +173,11 @@ Apply exactly one rule when two skills seem applicable.
 
 ### species-distribution-modeling vs. occupancy-and-detection
 - **species-distribution-modeling**: suitability surface from presence/absence + environmental predictors.
-- **occupancy-and-detection**: occupancy probability (psi) + detection (p) from replicated visit data.
+- **occupancy-and-detection**: occupancy probability (psi) + detection (p) from replicated visit data; camera-trap histories, trap nights and RAI.
 
 ### ecological-impact-assessment vs. biostatistics-workbench
-- **ecological-impact-assessment**: data with explicit before/after + control/impact structure (BACI), or landscape fragmentation metrics.
-- **biostatistics-workbench**: statistical comparisons without BACI design.
+- **ecological-impact-assessment**: data with explicit before/after + control/impact structure (BACI), landscape fragmentation, or habitat connectivity.
+- **biostatistics-workbench**: statistical comparisons without BACI design, and trends of a series.
 
 ### biostatistics-workbench vs. community-ecology-ordination
 - **biostatistics-workbench**: one response variable, one or more predictors.
@@ -215,4 +194,4 @@ Apply exactly one rule when two skills seem applicable.
 | BACI mixed model | 5 control + 5 impact sites | >= 10 per group |
 | Community ordination | 5 sites | >= 10 sites |
 | GLM (single predictor) | 20 observations | >= 50 |
-| Stochastic PVA | 5 years of vital rates | >= 10 years |
+| Stochastic PVA | 2 years of vital rates | >= 5, better 10 years |

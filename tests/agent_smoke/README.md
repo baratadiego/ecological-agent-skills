@@ -36,10 +36,10 @@ Save results as `smoke_test_results_{YYYY-MM-DD}.json`:
     }
   ],
   "summary": {
-    "total": 15,
-    "passed": 14,
+    "total": 16,
+    "passed": 15,
     "failed": 1,
-    "pass_rate": 0.93
+    "pass_rate": 0.94
   }
 }
 ```
@@ -55,7 +55,7 @@ Save results as `smoke_test_results_{YYYY-MM-DD}.json`:
 
 | Category | Test IDs | Description |
 |----------|---------|-------------|
-| Standard routing | 001, 003, 004, 006, 008, 009, 010 | Correct skill for prompt type |
-| Multi-skill ordering | 001, 007, 011 | Multiple skills invoked in correct order |
-| Edge cases | 002, 005, 012, 013 | Boundary conditions and decision points |
+| Standard routing | 001, 003, 006, 008, 009, 011, 016, 017 | Correct skill for prompt type |
+| Multi-skill ordering | 001, 003, 006, 007 | Multiple skills invoked in correct order |
+| Edge cases | 002, 005, 010, 012, 013 | Boundary conditions, decision points and topics without a skill |
 | Data source routing | 014, 015 | Correct data handling recommendations |

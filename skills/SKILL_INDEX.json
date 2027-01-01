@@ -10,7 +10,9 @@
         "GLM",
         "GLMM",
         "hypothesis testing",
-        "model selection"
+        "model selection",
+        "trend detection",
+        "time series"
       ],
       "trigger_keywords": [
         "statistical test",
@@ -28,13 +30,26 @@
         "ANOVA",
         "p-value",
         "overdispersion",
-        "residual diagnostics"
+        "residual diagnostics",
+        "time series",
+        "trend analysis",
+        "temporal trend",
+        "population trend",
+        "NDVI trend",
+        "NDVI time series",
+        "rainfall trend",
+        "Mann-Kendall",
+        "seasonal Kendall",
+        "Sen slope",
+        "anomaly detection",
+        "temporal autocorrelation"
       ],
       "min_inputs": {
-        "response_variable": "required",
-        "predictor_variables": "required",
+        "response_variable": "required for models and tests",
+        "predictor_variables": "required for models and tests",
         "random_effects_structure": "conditional",
-        "study_design_description": "recommended"
+        "study_design_description": "recommended",
+        "time_series_csv": "conditional: for trends; date, value and optional site column"
       },
       "primary_outputs": [
         "model_selection.csv",
@@ -42,31 +57,32 @@
         "vif.csv",
         "diagnostics.csv",
         "best_model_summary.txt",
-        "stats_report.md"
+        "stats_report.md",
+        "trend_results.csv",
+        "anomalies.csv",
+        "trend_plot.png"
       ],
       "depends_on_skills": [
         "ecological-data-foundation"
       ],
       "called_by_workflows": [
         "analyze-community-structure",
+        "analyze-environmental-change",
         "assess-ecological-impact",
-        "assess-ecosystem-services",
-        "produce-technical-report",
-        "run-acoustic-monitoring",
-        "run-occupancy-analysis",
-        "run-population-viability"
+        "produce-technical-report"
       ],
       "decision_points": {
         "n_min_glm": 20,
         "n_recommended_glm": 50,
         "action_if_overdispersion": "none for counts: the script uses the negative binomial",
-        "action_if_residuals_fail": "use a family that fits the response (SKILL.md, step 2) or a non-parametric alternative"
+        "action_if_residuals_fail": "use a family that fits the response (SKILL.md, step 2) or a non-parametric alternative",
+        "n_min_trend": "10 values and 4 years; below 60 values the autocorrelation correction is weak"
       },
       "skill_md_path": "skills/biostatistics-workbench/SKILL.md",
       "primary_script_r": "skills/biostatistics-workbench/scripts/glm_pipeline.R",
       "primary_script_py": "skills/biostatistics-workbench/scripts/glm_pipeline.py",
       "preferred_language": "Python",
-      "preferred_language_reason": "Both scripts give the same results; use R when a random intercept is needed (--random)"
+      "preferred_language_reason": "Both GLM scripts give the same results; use R when a random intercept is needed (--random). Trends (trend_analysis.py) exist in Python only"
     },
     {
       "skill_id": "community-ecology-ordination",
@@ -141,7 +157,9 @@
         "occurrence records",
         "data validation",
         "QA",
-        "Darwin Core"
+        "Darwin Core",
+        "provenance",
+        "reproducibility"
       ],
       "trigger_keywords": [
         "clean data",
@@ -167,13 +185,25 @@
         "occurrence download",
         "biodiversity data",
         "marine occurrence",
-        "conservation status"
+        "conservation status",
+        "reproducibility",
+        "reproducible analysis",
+        "re-run analysis",
+        "data provenance",
+        "decision log",
+        "audit trail",
+        "checksums",
+        "session info",
+        "software versions",
+        "share analysis"
       ],
       "min_inputs": {
-        "raw_occurrence_or_survey_data": "required",
+        "raw_occurrence_or_survey_data": "required, except to export a finished analysis",
         "data_dictionary_or_protocol": "recommended",
         "environmental_layers": "optional",
-        "existing_metadata_record": "optional"
+        "existing_metadata_record": "optional",
+        "commands_file": "conditional: to export a finished analysis",
+        "results_folder": "conditional: to export a finished analysis"
       },
       "primary_outputs": [
         "data_clean.csv",
@@ -187,19 +217,26 @@
         "occurrences_raw_OBIS_{species}_{date}.csv",
         "iucn_status_{species}.csv",
         "iucn_habitats_{species}.csv",
-        "download_metadata_{source}_{species}.txt"
+        "download_metadata_{source}_{species}.txt",
+        "data_provenance.md",
+        "decision_log.md",
+        "analysis.Rmd",
+        "commands.sh",
+        "metadata.csv",
+        "packages.bib",
+        "checksums.csv",
+        "checksums.md5",
+        "rerun_check.csv"
       ],
       "depends_on_skills": [],
       "called_by_workflows": [
         "analyze-community-structure",
         "analyze-environmental-change",
         "assess-ecological-impact",
-        "assess-ecosystem-services",
         "assess-landscape-connectivity",
         "build-fire-risk-map",
-        "run-acoustic-monitoring",
+        "produce-technical-report",
         "run-camera-trap-occupancy",
-        "run-conservation-prioritization",
         "run-multispecies-screening",
         "run-occupancy-analysis",
         "run-population-viability",
@@ -208,7 +245,8 @@
       "decision_points": {
         "n_records_min_for_sdm": 30,
         "action_if_duplicates_exceed_20pct": "investigate source bias before proceeding",
-        "action_if_coordinates_fail_cleaning": "flag and exclude; document in qa_report.md"
+        "action_if_coordinates_fail_cleaning": "flag and exclude; document in qa_report.md",
+        "action_if_rerun_differs": "find the cause and log it; do not raise the tolerance or edit the recorded tables"
       },
       "skill_md_path": "skills/ecological-data-foundation/SKILL.md",
       "primary_script_r": "skills/ecological-data-foundation/scripts/clean_occurrences.R",
@@ -226,7 +264,8 @@
         "impact assessment",
         "fragmentation",
         "landscape ecology",
-        "pressure index"
+        "pressure index",
+        "connectivity"
       ],
       "trigger_keywords": [
         "BACI",
@@ -241,28 +280,45 @@
         "intervention effect",
         "management effectiveness",
         "before after comparison",
-        "control impact"
+        "control impact",
+        "habitat connectivity",
+        "landscape connectivity",
+        "patch importance",
+        "stepping stone",
+        "habitat patches",
+        "dispersal distance",
+        "IIC",
+        "PC index",
+        "dPC",
+        "equivalent connected area",
+        "landscape graph"
       ],
       "min_inputs": {
-        "indicator_time_series_csv": "required",
-        "disturbance_event_date": "required",
+        "indicator_time_series_csv": "required for BACI",
+        "disturbance_event_date": "required for BACI",
         "land_cover_maps": "conditional",
+        "habitat_patches": "conditional: for connectivity; GPKG or SHP polygons with a unique patch_id",
+        "dispersal_distance_m": "conditional: for connectivity",
+        "dispersal_probability": "optional",
+        "landscape_area_ha": "optional",
         "pressure_layers": "optional"
       },
       "primary_outputs": [
         "baci_results.csv",
         "fragmentation_metrics.csv",
+        "connectivity_metrics.csv",
+        "patch_importance.csv",
         "pressure_index.tif",
         "impact_synthesis.md",
         "impact_plots/"
       ],
       "depends_on_skills": [
-        "ecological-data-foundation",
-        "geoprocessing-for-ecology"
+        "ecological-data-foundation"
       ],
       "called_by_workflows": [
         "analyze-environmental-change",
         "assess-ecological-impact",
+        "assess-landscape-connectivity",
         "build-fire-risk-map"
       ],
       "decision_points": {
@@ -275,218 +331,7 @@
       "primary_script_r": "skills/ecological-impact-assessment/scripts/baci_analysis.R",
       "primary_script_py": "skills/ecological-impact-assessment/scripts/fragmentation_analysis.py",
       "preferred_language": "R",
-      "preferred_language_reason": "baci_analysis and the power analysis exist in R and Python; the R BACI is a mixed model, the Python one a GEE. Fragmentation is in Python only"
-    },
-    {
-      "skill_id": "ecosystem-services-assessment",
-      "display_name": "Ecosystem Services Assessment",
-      "version": "1.0.0",
-      "maturity": "experimental",
-      "domain": [
-        "ecosystem services",
-        "InVEST",
-        "trade-offs",
-        "land cover",
-        "PES"
-      ],
-      "trigger_keywords": [
-        "ecosystem services",
-        "ES assessment",
-        "InVEST",
-        "carbon stock",
-        "water yield",
-        "soil erosion",
-        "biodiversity service",
-        "trade-off analysis",
-        "PES",
-        "payments for ecosystem services",
-        "ES mapping",
-        "ES valuation",
-        "natural capital",
-        "RUSLE",
-        "habitat quality",
-        "pollination service"
-      ],
-      "min_inputs": {
-        "land_cover_map": "required",
-        "biophysical_data": "required",
-        "study_area_polygon": "required",
-        "socioeconomic_data": "optional"
-      },
-      "primary_outputs": [
-        "es_indicator_maps/",
-        "es_summary_table.csv",
-        "tradeoff_matrix.csv",
-        "tradeoff_plot.png",
-        "es_report.md"
-      ],
-      "depends_on_skills": [
-        "ecological-data-foundation",
-        "geoprocessing-for-ecology"
-      ],
-      "called_by_workflows": [
-        "assess-ecosystem-services"
-      ],
-      "decision_points": {
-        "land_cover_accuracy_min": 85,
-        "action_if_accuracy_below": "perform uncertainty analysis; include classification error in ES estimates",
-        "action_if_invest_nodata_exceeds_30pct": "check CRS and extent alignment before rerunning"
-      },
-      "skill_md_path": "skills/ecosystem-services-assessment/SKILL.md",
-      "primary_script_r": "skills/ecosystem-services-assessment/scripts/tradeoff_analysis.R",
-      "primary_script_py": "skills/ecosystem-services-assessment/scripts/compute_es.py",
-      "preferred_language": "Python",
-      "preferred_language_reason": "R script is a scaffold without full implementation; Python script is complete"
-    },
-    {
-      "skill_id": "environmental-time-series",
-      "display_name": "Environmental Time Series Analysis",
-      "version": "1.0.0",
-      "maturity": "experimental",
-      "domain": [
-        "time series",
-        "trend detection",
-        "BFAST",
-        "remote sensing",
-        "anomaly detection"
-      ],
-      "trigger_keywords": [
-        "time series",
-        "trend analysis",
-        "NDVI trend",
-        "EVI",
-        "LST",
-        "Mann-Kendall",
-        "BFAST",
-        "breakpoint",
-        "structural change",
-        "anomaly detection",
-        "seasonal decomposition",
-        "recovery trajectory",
-        "regime shift",
-        "temporal trend",
-        "pixel-wise trend",
-        "Sen slope",
-        "STL decomposition"
-      ],
-      "min_inputs": {
-        "time_indexed_variable": "required",
-        "time_series_frequency": "required",
-        "disturbance_event_date": "conditional",
-        "baseline_period": "recommended"
-      },
-      "primary_outputs": [
-        "trend_results.csv",
-        "seasonal_decomposition.png",
-        "breakpoints.csv",
-        "anomaly_series.csv",
-        "recovery_metrics.csv",
-        "timeseries_report.md"
-      ],
-      "depends_on_skills": [
-        "ecological-data-foundation",
-        "geoprocessing-for-ecology"
-      ],
-      "called_by_workflows": [
-        "analyze-environmental-change",
-        "build-fire-risk-map"
-      ],
-      "decision_points": {
-        "n_time_steps_min": 10,
-        "action_if_autocorrelation_detected": "apply pre-whitening before Mann-Kendall test",
-        "action_if_bfast_breakpoints_exceed_5": "increase h parameter; check for artefacts"
-      },
-      "skill_md_path": "skills/environmental-time-series/SKILL.md",
-      "primary_script_r": "skills/environmental-time-series/scripts/trend_analysis.R",
-      "primary_script_py": "skills/environmental-time-series/scripts/trend_analysis.py",
-      "preferred_language": "R",
-      "preferred_language_reason": "Both scripts implemented; R preferred for forecast, changepoint, and strucchange packages — the ecological time-series standard"
-    },
-    {
-      "skill_id": "geoprocessing-for-ecology",
-      "display_name": "Geoprocessing for Ecology",
-      "version": "1.0.0",
-      "maturity": "experimental",
-      "domain": [
-        "geoprocessing",
-        "CRS",
-        "raster",
-        "vector",
-        "spatial extraction",
-        "remote sensing"
-      ],
-      "trigger_keywords": [
-        "reproject",
-        "CRS",
-        "coordinate reference system",
-        "clip raster",
-        "mask raster",
-        "spatial extraction",
-        "extract values",
-        "buffer",
-        "raster stack",
-        "resample",
-        "spatial join",
-        "overlay",
-        "geoprocessing",
-        "GeoTIFF",
-        "shapefile",
-        "GDAL",
-        "study area mask",
-        "crop raster",
-        "align rasters",
-        "Google Earth Engine",
-        "GEE",
-        "MODIS",
-        "Landsat",
-        "NDVI time series",
-        "LST time series",
-        "earthengine",
-        "remote sensing time series"
-      ],
-      "min_inputs": {
-        "occurrence_or_sample_points": "required",
-        "study_area_polygon": "required",
-        "environmental_rasters": "required",
-        "land_cover_layer": "optional"
-      },
-      "primary_outputs": [
-        "layers_reprojected/",
-        "predictors_stack.tif",
-        "points_with_env.csv",
-        "study_area_buffered.gpkg",
-        "spatial_qa_report.md",
-        "worldclim/wc2.1_{res}m_bio_{1..19}.tif",
-        "chelsa/CHELSA_bio{1..19}.tif",
-        "era5/era5_land_temp_precip_monthly.nc",
-        "predictor_metadata.csv",
-        "gee_time_series.csv",
-        "gee_metadata.json"
-      ],
-      "depends_on_skills": [
-        "ecological-data-foundation"
-      ],
-      "called_by_workflows": [
-        "analyze-environmental-change",
-        "assess-ecological-impact",
-        "assess-ecosystem-services",
-        "assess-landscape-connectivity",
-        "build-fire-risk-map",
-        "run-conservation-prioritization",
-        "run-multispecies-screening",
-        "run-sdm-study"
-      ],
-      "decision_points": {
-        "action_if_crs_mismatch": "reproject all layers to common CRS before any spatial operation",
-        "action_if_resolution_mismatch": "resample to coarsest resolution; document choice in decision_log.md",
-        "action_if_extent_mismatch": "clip all layers to study area extent"
-      },
-      "skill_md_path": "skills/geoprocessing-for-ecology/SKILL.md",
-      "primary_script_r": "skills/geoprocessing-for-ecology/scripts/download_predictors.R",
-      "primary_script_py": "skills/geoprocessing-for-ecology/scripts/download_predictors.py",
-      "gee_script_py": "skills/geoprocessing-for-ecology/scripts/gee_time_series.py",
-      "preferred_language": "R",
-      "preferred_language_reason": "Both scripts implemented; R preferred for terra (C++ vectorised raster ops) and geodata automatic mirror handling — faster than rasterio for large stacks. Use gee_script_py when cloud-based MODIS/Landsat time series is needed without local download."
+      "preferred_language_reason": "baci_analysis and the power analysis exist in R and Python; the R BACI is a mixed model, the Python one a GEE. Fragmentation is in Python only, connectivity in R only"
     },
     {
       "skill_id": "model-validation-and-uncertainty",
@@ -541,13 +386,10 @@
       "called_by_workflows": [
         "analyze-community-structure",
         "assess-ecological-impact",
-        "assess-landscape-connectivity",
         "build-fire-risk-map",
-        "run-acoustic-monitoring",
         "run-camera-trap-occupancy",
         "run-multispecies-screening",
         "run-occupancy-analysis",
-        "run-population-viability",
         "run-sdm-study"
       ],
       "decision_points": {
@@ -573,7 +415,8 @@
         "detection probability",
         "unmarked",
         "monitoring",
-        "imperfect detection"
+        "imperfect detection",
+        "camera traps"
       ],
       "trigger_keywords": [
         "occupancy model",
@@ -591,21 +434,39 @@
         "extinction probability",
         "goodness of fit",
         "MacKenzie-Bailey",
-        "c-hat"
+        "c-hat",
+        "camera trap",
+        "camera trapping",
+        "wildlife camera",
+        "camera station",
+        "trap night",
+        "trap effort",
+        "RAI",
+        "relative abundance index",
+        "independent detection",
+        "independence threshold",
+        "detection event"
       ],
       "min_inputs": {
-        "detection_history_matrix": "required",
+        "detection_history_matrix": "required, or the camera-trap tables",
+        "camera_records_csv": "conditional: for camera traps",
+        "camera_stations_csv": "conditional: for camera traps",
+        "camera_problems_csv": "conditional: if any camera failed",
         "site_covariates_csv": "recommended",
         "observation_covariates_csv": "recommended",
         "n_seasons": "conditional"
       },
       "primary_outputs": [
+        "detection_history_<species>.csv",
+        "effort.csv",
+        "site_covariates.csv",
+        "independent_records.csv",
+        "rai.csv",
         "occupancy_estimates.csv",
         "detection_estimates.csv",
         "model_selection_table.csv",
         "covariate_effects.csv",
-        "gof_report.md",
-        "occupancy_map.tif"
+        "gof_report.md"
       ],
       "depends_on_skills": [
         "ecological-data-foundation"
@@ -676,12 +537,12 @@
         "modeling_plan.md"
       ],
       "depends_on_skills": [
-        "ecological-data-foundation",
-        "geoprocessing-for-ecology"
+        "ecological-data-foundation"
       ],
       "called_by_workflows": [
         "build-fire-risk-map",
         "run-multispecies-screening",
+        "run-occupancy-analysis",
         "run-sdm-study"
       ],
       "decision_points": {
@@ -697,77 +558,6 @@
       "preferred_language_reason": "collinearity_check.R and collinearity_check.py give the same result; spatial_cv.py exists in Python only (in R use blockCV)"
     },
     {
-      "skill_id": "reproducible-ecology-pipeline",
-      "display_name": "Reproducible Ecology Pipeline",
-      "version": "1.0.0",
-      "maturity": "experimental",
-      "domain": [
-        "reproducibility",
-        "provenance",
-        "audit trail",
-        "renv",
-        "targets",
-        "DVC"
-      ],
-      "trigger_keywords": [
-        "reproducibility",
-        "audit trail",
-        "data provenance",
-        "decision log",
-        "file manifest",
-        "session info",
-        "software environment",
-        "renv",
-        "targets",
-        "DVC",
-        "MLflow",
-        "parameter manifest",
-        "reproducible workflow",
-        "version control",
-        "project initialisation",
-        "checksums",
-        "pipeline logging"
-      ],
-      "min_inputs": {
-        "project_directory": "required",
-        "analysis_scripts": "recommended",
-        "model_parameter_files": "recommended",
-        "qa_reports_from_upstream_skills": "recommended"
-      },
-      "primary_outputs": [
-        "reproducibility_checklist.md",
-        "parameter_manifest.yaml",
-        "decision_log.md",
-        "software_environment.txt",
-        "data_provenance.md",
-        "file_manifest.md"
-      ],
-      "depends_on_skills": [],
-      "called_by_workflows": [
-        "analyze-community-structure",
-        "analyze-environmental-change",
-        "assess-ecological-impact",
-        "assess-ecosystem-services",
-        "assess-landscape-connectivity",
-        "produce-technical-report",
-        "run-acoustic-monitoring",
-        "run-camera-trap-occupancy",
-        "run-conservation-prioritization",
-        "run-occupancy-analysis",
-        "run-population-viability",
-        "run-sdm-study"
-      ],
-      "decision_points": {
-        "action_if_not_reproducible_from_params": "complete parameter manifest before finalising any report",
-        "action_if_seed_sensitive_results": "document random seed explicitly in parameter_manifest.yaml"
-      },
-      "skill_md_path": "skills/reproducible-ecology-pipeline/SKILL.md",
-      "primary_script_r": null,
-      "primary_script_py": "skills/reproducible-ecology-pipeline/scripts/generate_file_manifest.py",
-      "preferred_language": "Python",
-      "preferred_language_reason": "No R script exists for this skill; Python is the only available implementation"
-    },
-    {
       "skill_id": "species-distribution-modeling",
       "display_name": "Species Distribution Modeling",
       "version": "1.0.0",
@@ -777,7 +567,8 @@
         "ENM",
         "niche modeling",
         "MaxEnt",
-        "ensemble modeling"
+        "ensemble modeling",
+        "predictor rasters"
       ],
       "trigger_keywords": [
         "distribution model",
@@ -796,18 +587,42 @@
         "range shift",
         "suitability map",
         "calibration area",
-        "occurrence modeling"
+        "occurrence modeling",
+        "fire risk map",
+        "fire susceptibility",
+        "predictor stack",
+        "raster stack",
+        "raster preparation",
+        "environmental layers",
+        "clip raster",
+        "mask raster",
+        "crop raster",
+        "align rasters",
+        "resample",
+        "reproject",
+        "extract values",
+        "spatial extraction",
+        "WorldClim",
+        "CHELSA",
+        "bioclimatic variables",
+        "GeoTIFF",
+        "CRS",
+        "coordinate reference system",
+        "study area mask"
       ],
       "min_inputs": {
         "occurrences_csv": "required",
-        "predictor_stack_tif": "required",
+        "environmental_rasters": "required: a folder of GeoTIFF, or a stack already made",
         "study_area": "required",
         "future_scenarios": "optional"
       },
       "primary_outputs": [
+        "predictors_stack.tif",
+        "points_with_env.csv",
+        "env_matrix.csv",
         "suitability_current.tif",
         "suitability_binary.tif",
-        "suitability_scenarios/",
+        "suitability_{scenario}.tif",
         "ensemble_sd.tif",
         "variable_importance.csv",
         "response_curves.png",
@@ -815,11 +630,10 @@
       ],
       "depends_on_skills": [
         "ecological-data-foundation",
-        "geoprocessing-for-ecology",
         "predictive-modeling-best-practices"
       ],
       "called_by_workflows": [
-        "run-conservation-prioritization",
+        "build-fire-risk-map",
         "run-multispecies-screening",
         "run-sdm-study"
       ],
@@ -828,192 +642,14 @@
         "n_occurrences_recommended": 30,
         "auc_min_acceptable": 0.7,
         "action_if_n_below_min": "do not fit model; use literature-based range map with explicit caveat",
-        "action_if_auc_below": "revise predictors and expand calibration grid"
+        "action_if_auc_below": "revise predictors and expand calibration grid",
+        "action_if_grids_differ": "give reference_layer; name class layers in categorical_layers"
       },
       "skill_md_path": "skills/species-distribution-modeling/SKILL.md",
       "primary_script_r": "skills/species-distribution-modeling/scripts/run_ensemble_sdm.R",
       "primary_script_py": "skills/species-distribution-modeling/scripts/sdm_pipeline.py",
       "preferred_language": "R",
-      "preferred_language_reason": "R run_ensemble_sdm.R is fully implemented with MaxEnt (maxnet), BRT, RF, blockCV spatial CV, TSS, response curves, and uncertainty map; Python sdm_pipeline.py lacks MaxEnt, blockCV, and TSS"
-    },
-    {
-      "skill_id": "camera-trap-processing",
-      "display_name": "Camera Trap Processing",
-      "version": "1.0.0",
-      "maturity": "experimental",
-      "domain": [
-        "camera traps",
-        "wildlife monitoring",
-        "activity patterns",
-        "occupancy"
-      ],
-      "trigger_keywords": [
-        "camera trap",
-        "wildlife camera",
-        "detection event",
-        "trap night",
-        "activity pattern",
-        "diel activity",
-        "camtrapR",
-        "overlap index",
-        "RAI",
-        "relative activity index",
-        "detection history",
-        "camera station"
-      ],
-      "min_inputs": {
-        "image_directory": "required",
-        "camera_metadata": "required",
-        "species_list": "recommended",
-        "independence_threshold_min": "optional"
-      },
-      "primary_outputs": [
-        "record_table.csv",
-        "detection_history.csv",
-        "camera_operation.csv",
-        "trap_effort_summary.csv",
-        "activity_overlap.csv",
-        "activity_plot.png"
-      ],
-      "depends_on_skills": [
-        "ecological-data-foundation",
-        "occupancy-and-detection"
-      ],
-      "called_by_workflows": [
-        "run-camera-trap-occupancy"
-      ],
-      "decision_points": {
-        "independence_threshold_default_min": 30,
-        "min_events_for_activity": 75,
-        "min_events_for_RAI": 10,
-        "min_trap_nights_per_station": 100
-      },
-      "skill_md_path": "skills/camera-trap-processing/SKILL.md",
-      "primary_script_r": "skills/camera-trap-processing/scripts/process_camtrap_data.R",
-      "primary_script_py": "skills/camera-trap-processing/scripts/process_camtrap_data.py",
-      "preferred_language": "R",
-      "preferred_language_reason": "R camtrapR is the gold standard for camera trap data; provides record tables, detection histories, activity patterns, and RAI natively"
-    },
-    {
-      "skill_id": "acoustic-monitoring",
-      "display_name": "Acoustic Monitoring",
-      "version": "1.0.0",
-      "maturity": "experimental",
-      "domain": [
-        "bioacoustics",
-        "PAM",
-        "soundscape ecology",
-        "species detection"
-      ],
-      "trigger_keywords": [
-        "acoustic monitoring",
-        "soundscape",
-        "bioacoustics",
-        "acoustic index",
-        "ACI",
-        "NDSI",
-        "BirdNET",
-        "passive acoustic",
-        "AudioMoth",
-        "dawn chorus",
-        "species detection",
-        "bat detector",
-        "acoustic complexity"
-      ],
-      "min_inputs": {
-        "audio_directory": "required",
-        "recording_metadata": "recommended",
-        "species_list": "optional",
-        "location_coordinates": "recommended"
-      },
-      "primary_outputs": [
-        "acoustic_indices_timeseries.csv",
-        "indices_summary.csv",
-        "detections_filtered.csv",
-        "species_list.csv",
-        "soundscape_plot.png"
-      ],
-      "depends_on_skills": [
-        "ecological-data-foundation",
-        "environmental-time-series"
-      ],
-      "called_by_workflows": [
-        "run-acoustic-monitoring"
-      ],
-      "decision_points": {
-        "min_confidence_threshold": 0.7,
-        "min_recording_hours_for_richness": 48,
-        "ndsi_disturbance_threshold": -0.3,
-        "snr_exclusion_threshold_db": 10
-      },
-      "skill_md_path": "skills/acoustic-monitoring/SKILL.md",
-      "primary_script_r": "skills/acoustic-monitoring/scripts/compute_acoustic_indices.R",
-      "primary_script_py": "skills/acoustic-monitoring/scripts/batch_species_detection.py",
-      "preferred_language": "Python",
-      "preferred_language_reason": "Deep learning species detection (BirdNET, bat detectors) is Python-native; R script covers only acoustic indices (complementary step)"
-    },
-    {
-      "skill_id": "landscape-connectivity",
-      "display_name": "Landscape Connectivity",
-      "version": "1.0.0",
-      "maturity": "experimental",
-      "domain": [
-        "landscape ecology",
-        "connectivity",
-        "corridors",
-        "Circuitscape",
-        "graph theory"
-      ],
-      "trigger_keywords": [
-        "habitat connectivity",
-        "wildlife corridor",
-        "Circuitscape",
-        "IIC",
-        "dPC",
-        "resistance surface",
-        "least-cost path",
-        "stepping stone",
-        "fragmentation",
-        "patch importance",
-        "betweenness centrality",
-        "landscape graph"
-      ],
-      "min_inputs": {
-        "habitat_patches": "required",
-        "dispersal_distance_m": "required",
-        "landcover_raster": "recommended",
-        "resistance_table": "recommended"
-      },
-      "primary_outputs": [
-        "patch_metrics.csv",
-        "landscape_summary.csv",
-        "resistance_combined.tif",
-        "connectivity_graph.png",
-        "pinchpoints.tif"
-      ],
-      "depends_on_skills": [
-        "geoprocessing-for-ecology",
-        "ecological-impact-assessment"
-      ],
-      "called_by_workflows": [
-        "assess-landscape-connectivity"
-      ],
-      "decision_points": {
-        "min_patches_for_graph": 3,
-        "sensitivity_dmax_values": [
-          500,
-          1000,
-          2000,
-          5000
-        ],
-        "min_iic_pc_for_connectivity": 0.01,
-        "pinchpoint_percentile": 95
-      },
-      "skill_md_path": "skills/landscape-connectivity/SKILL.md",
-      "primary_script_r": "skills/landscape-connectivity/scripts/resistance_surface.R",
-      "primary_script_py": "skills/landscape-connectivity/scripts/connectivity_analysis.py",
-      "preferred_language": "R",
-      "preferred_language_reason": "R gdistance and Circuitscape integration are the standard for resistance surface and current-flow connectivity; Python script is supplementary"
+      "preferred_language_reason": "Both run MaxEnt, BRT and random forest with spatial blocks, AUC and TSS. R also draws the response curves; in Python, MaxEnt needs elapid"
     },
     {
       "skill_id": "population-viability-analysis",
@@ -1058,14 +694,14 @@
         "trajectory_plot.png"
       ],
       "depends_on_skills": [
-        "biostatistics-workbench",
-        "occupancy-and-detection"
+        "ecological-data-foundation"
       ],
       "called_by_workflows": [
         "run-population-viability"
       ],
       "decision_points": {
-        "min_years_vital_rates": 5,
+        "min_years_vital_rates": 2,
+        "recommended_years_vital_rates": 5,
         "cv_threshold_stochastic_required": 0.3,
         "lambda_rapid_decline": 0.95,
         "default_quasi_ext_threshold": 50,
@@ -1076,86 +712,13 @@
       "primary_script_py": "skills/population-viability-analysis/scripts/pva_analysis.py",
       "preferred_language": "R",
       "preferred_language_reason": "Both languages use the same methods and agree in tests; R also writes the elasticity heatmap and the table of variation"
-    },
-    {
-      "skill_id": "spatial-prioritization",
-      "display_name": "Spatial Prioritization",
-      "version": "1.0.0",
-      "maturity": "experimental",
-      "domain": [
-        "conservation planning",
-        "prioritizr",
-        "Marxan",
-        "Zonation",
-        "ILP",
-        "protected areas"
-      ],
-      "trigger_keywords": [
-        "conservation planning",
-        "Marxan",
-        "Zonation",
-        "prioritizr",
-        "30x30",
-        "irreplaceability",
-        "BLM",
-        "boundary length modifier",
-        "protected area design",
-        "minimum set",
-        "systematic conservation",
-        "representation target"
-      ],
-      "min_inputs": {
-        "planning_unit_raster": "required",
-        "feature_rasters": "required",
-        "representation_targets": "required",
-        "cost_layer": "recommended",
-        "locked_in_areas": "optional",
-        "locked_out_areas": "optional"
-      },
-      "primary_outputs": [
-        "solution.tif",
-        "feature_representation.csv",
-        "cost_summary.csv",
-        "irreplaceability.tif",
-        "blm_calibration.csv",
-        "portfolio_frequency.tif",
-        "prioritization_map.png"
-      ],
-      "depends_on_skills": [
-        "species-distribution-modeling",
-        "ecosystem-services-assessment",
-        "landscape-connectivity"
-      ],
-      "called_by_workflows": [
-        "run-conservation-prioritization"
-      ],
-      "decision_points": {
-        "default_target": 0.3,
-        "max_iterations_before_target_relax": 1000,
-        "pct_targets_met_for_acceptance": 80,
-        "irreplaceability_restoration_threshold": 0.8,
-        "blm_calibration_values": [
-          0,
-          0.001,
-          0.01,
-          0.05,
-          0.1,
-          0.5,
-          1.0
-        ]
-      },
-      "skill_md_path": "skills/spatial-prioritization/SKILL.md",
-      "primary_script_r": "skills/spatial-prioritization/scripts/run_prioritization.R",
-      "primary_script_py": null,
-      "preferred_language": "R",
-      "preferred_language_reason": "R prioritizr is the only implementation; no Python equivalent exists for this skill"
     }
   ],
   "_metadata": {
     "repository": "ecological-agent-skills",
     "index_version": "1.0.0",
-    "last_updated": "2026-03-05",
-    "total_skills": 17,
-    "total_workflows": 13
+    "last_updated": "2027-01-01",
+    "total_skills": 9,
+    "total_workflows": 11
   }
 }

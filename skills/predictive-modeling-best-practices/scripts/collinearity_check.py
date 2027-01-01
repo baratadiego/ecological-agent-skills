@@ -109,7 +109,7 @@ def main():
             raise ValueError(f"vif_threshold must be a number above 1 (usual values: 5 or 10), not {threshold}")
         if not Path(env_file).exists():
             raise FileNotFoundError(f"input not found: {env_file}. Create it with stack_and_extract "
-                                    "(skill geoprocessing-for-ecology)")
+                                    "(skill species-distribution-modeling)")
         log_decision("vif_threshold", threshold, "A predictor is removed while its VIF is above this value")
 
         log_step(1, "Load environmental predictor matrix")

@@ -14,10 +14,14 @@ All data are randomly generated with fixed seed 42 — ecologically plausible bu
 | `occ_site_covariates.csv` | 40 | occupancy-and-detection | Forest cover, elevation, road distance |
 | `points_with_env.csv` | 280 (80 pres + 200 bg) | predictive-modeling, SDM | 6 env predictors + cv_fold column |
 | `model_predictions.csv` | 280 | model-validation-and-uncertainty | observed (0/1) + predicted probability |
-| `ndvi_monthly_series.csv` | 240 months | environmental-time-series | 2000–2019, breakpoint Jan 2010, recovery after |
+| `ndvi_monthly_series.csv` | 240 months | biostatistics-workbench (trends) | 2000–2019, breakpoint Jan 2010, recovery after |
 | `baci_data.csv` | 96 | ecological-impact-assessment | 16 sites, 6 surveys, ~32% decline in impact group post-disturbance |
-| `es_summary_table.csv` | 6 | ecosystem-services-assessment | Land cover × ES indicators |
 | `richness_data.csv` | 90 | biostatistics-workbench | 3 land use groups, count response |
+| `vital_rates.csv` | 5 stages | population-viability-analysis | Lefkovitch matrix and starting numbers |
+| `rasters/bio1.tif`, `bio12.tif`, `landcover.tif` | 100 × 100 cells | species-distribution-modeling, ecological-impact-assessment | One grid, EPSG:3857, 100 m |
+| `raster_points.csv` | 12 | species-distribution-modeling | Points on those rasters; one outside the area, one without coordinates |
+| `raster_study_area.geojson` | 1 polygon | species-distribution-modeling | Study area on those rasters |
+| `patches.csv` | 12 | none | Only marks the repository root for the R tests |
 
 ## Known QA Issues in occurrences_raw.csv
 
@@ -36,7 +40,7 @@ All data are randomly generated with fixed seed 42 — ecologically plausible bu
 - Post-break drop: −0.004 NDVI/month for 12 months
 - Recovery: +0.002 NDVI/month from January 2011 onward
 
-Tests should detect the breakpoint at or near month 120.
+The trend test does not look for breakpoints: it reports a rising trend for the whole series (seasonal Kendall).
 
 ## Known Signal in baci_data.csv
 

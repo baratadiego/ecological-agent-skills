@@ -8,7 +8,7 @@
 #
 # Packages tested:
 #   Required: testthat, dplyr
-#   Optional (skip if missing): vegan, unmarked, glmmTMB, lme4
+#   Optional (skip if missing): vegan, unmarked, glmmTMB, terra, sf, ...
 
 args <- commandArgs(trailingOnly = TRUE)
 skip_optional <- "--no-optional" %in% args

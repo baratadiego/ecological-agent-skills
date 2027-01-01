@@ -4,7 +4,7 @@
 # Usage: Rscript run_ensemble_sdm.R <params_yaml> <output_dir>
 # Fit MaxEnt + BRT + RF ensemble SDM with spatial block cross-validation.
 # Requires: terra, sf, maxnet, gbm, randomForest, yaml, ggplot2; uses blockCV and jsonlite if installed.
-# params.yaml keys: see skills/reproducible-ecology-pipeline/resources/params-yaml-template.yaml
+# params.yaml keys: see skills/species-distribution-modeling/resources/params-yaml-template.yaml
 
 # ── Inline logger ─────────────────────────────────────────────────────────────
 SKILL_NAME <- "species-distribution-modeling"
@@ -89,7 +89,7 @@ pred_tif <- p$data$predictors_stack %||% "data/processed/predictors_stack.tif"
 for (f in c(occ_path, bg_path, pred_tif)) {
   if (!file.exists(f)) {
     log_error(
-      "Required file not found: %s\nProbable cause: ecological-data-foundation or geoprocessing-for-ecology not yet executed.\nPrevious skill: ecological-data-foundation",
+      "Required file not found: %s\nProbable cause: clean_occurrences or stack_and_extract not yet executed.\nPrevious skill: ecological-data-foundation",
       f
     )
     stop("Missing required input: ", f)
@@ -145,7 +145,7 @@ if (file.exists(sel_pred_f)) {
 selected_preds <- intersect(selected_preds, names(stack))
 if (length(selected_preds) == 0) {
   log_error(
-    "No matching predictors between selection list and stack layers.\nStack layers: %s\nPrevious skill: geoprocessing-for-ecology",
+    "No matching predictors between selection list and stack layers.\nStack layers: %s\nPrevious skill: species-distribution-modeling (stack_and_extract)",
     paste(names(stack), collapse = ", ")
   )
   stop("No valid predictors found in stack.")
@@ -207,7 +207,7 @@ log_info("Background after NA removal : %d", nrow(bg_env))
 n_occ_min <- p$decision_points$n_occurrences_min %||% 10
 if (nrow(occ_env) < n_occ_min) {
   log_error(
-    "Too few valid occurrences (%d) after NA removal. Minimum required: %d.\nProbable cause: occurrence points outside predictor raster extent.\nPrevious skill: geoprocessing-for-ecology",
+    "Too few valid occurrences (%d) after NA removal. Minimum required: %d.\nProbable cause: occurrence points outside predictor raster extent.\nPrevious skill: species-distribution-modeling (stack_and_extract)",
     nrow(occ_env), n_occ_min
   )
   stop("Insufficient occurrences for modeling.")

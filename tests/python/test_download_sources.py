@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 """
-Tests for v2.2.0 occurrence download scripts and predictor download scripts.
+Tests for the occurrence download scripts.
 No live API calls — all tests use mock data and pure logic.
 Run: pytest tests/python/test_download_sources.py -v
 """
@@ -17,7 +17,6 @@ import pandas as pd
 import pytest
 
 SCRIPTS = Path(__file__).parents[2] / "skills" / "ecological-data-foundation" / "scripts"
-GEO_SCRIPTS = Path(__file__).parents[2] / "skills" / "geoprocessing-for-ecology" / "scripts"
 
 # ── Standard schema columns ───────────────────────────────────────────────────
 STANDARD_SCHEMA = [
@@ -42,11 +41,7 @@ def inject_stubs(*names: str) -> list:
 
 
 def load_module(script_path: Path, mod_name: str):
-    stubs = inject_stubs(
-        "pyinaturalist", "robis", "rredlist", "requests",
-        "cdsapi", "pystac_client", "stackstac", "planetary_computer",
-        "rasterio", "rasterio.mask", "shapely", "shapely.wkt",
-    )
+    stubs = inject_stubs("pyinaturalist", "requests")
     spec = importlib.util.spec_from_file_location(mod_name, script_path)
     mod  = importlib.util.module_from_spec(spec)
     original_exit = sys.exit
@@ -65,7 +60,6 @@ inat_mod  = load_module(SCRIPTS / "download_from_inat.py",  "download_inat")
 obis_mod  = load_module(SCRIPTS / "download_from_obis.py",  "download_obis")
 iucn_mod  = load_module(SCRIPTS / "download_from_iucn.py",  "download_iucn")
 ebird_mod = load_module(SCRIPTS / "download_from_ebird.py", "download_ebird")
-pred_mod  = load_module(GEO_SCRIPTS / "download_predictors.py", "download_pred")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -271,59 +265,3 @@ class TestMetadataSave:
         content = meta_file.read_text(encoding="utf-8")
         assert "IUCN" in content
         assert "15951" in content
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# 5. Predictor download helpers (no network)
-# ─────────────────────────────────────────────────────────────────────────────
-
-class TestPredictorHelpers:
-
-    def test_sha256_nonexistent_returns_na(self, tmp_path):
-        result = pred_mod.sha256_file(tmp_path / "nonexistent.tif")
-        assert result == "N/A"
-
-    def test_sha256_real_file(self, tmp_path):
-        f = tmp_path / "test.bin"
-        f.write_bytes(b"hello world")
-        result = pred_mod.sha256_file(f)
-        assert len(result) == 64  # SHA256 hex digest length
-
-    def test_save_metadata_empty_rows(self, tmp_path):
-        pred_mod.save_metadata(tmp_path, [])
-        # Should not create file (warning only)
-        assert not (tmp_path / "predictor_metadata.csv").exists()
-
-    def test_save_metadata_writes_csv(self, tmp_path):
-        rows = [{"source": "WorldClim_v2.1", "variable": "BIO1",
-                 "resolution": "2.5m", "file": "/tmp/bio1.tif",
-                 "citation": "Fick & Hijmans (2017)",
-                 "licence": "CC BY 4.0", "download_date": "2026-03-05"}]
-        pred_mod.save_metadata(tmp_path, rows)
-        meta_path = tmp_path / "predictor_metadata.csv"
-        assert meta_path.exists()
-        df = pd.read_csv(meta_path)
-        assert len(df) == 1
-        assert df.iloc[0]["source"] == "WorldClim_v2.1"
-
-    def test_valid_resolutions_dict_contains_key(self):
-        assert 2.5 in pred_mod.VALID_RESOLUTIONS
-        assert 10  in pred_mod.VALID_RESOLUTIONS
-
-    def test_chelsa_base_url_format(self):
-        # Ensure the base URL is correct (no live request)
-        assert "chelsa" in pred_mod.CHELSA_BASE.lower()
-        assert pred_mod.CHELSA_BASE.startswith("https://")
-
-    def test_worldclim_base_url_format(self):
-        assert "worldclim" in pred_mod.WORLDCLIM_BASE.lower()
-        assert pred_mod.WORLDCLIM_BASE.startswith("https://")
-        # Must point to the new UC Davis domain (biogeo.ucdavis.edu is defunct)
-        assert "geodata.ucdavis.edu" in pred_mod.WORLDCLIM_BASE
-
-    def test_worldclim_mirrors_list(self):
-        assert hasattr(pred_mod, "WORLDCLIM_MIRRORS")
-        assert len(pred_mod.WORLDCLIM_MIRRORS) >= 2
-        assert all(m.startswith("https://") for m in pred_mod.WORLDCLIM_MIRRORS)
-        # Primary mirror must be the new domain
-        assert "geodata.ucdavis.edu" in pred_mod.WORLDCLIM_MIRRORS[0]

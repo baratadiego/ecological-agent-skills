@@ -38,7 +38,7 @@ if (!file.exists(model_rds)) {
   stop("Missing model file: ", model_rds)
 }
 if (!file.exists(predictor_tif)) {
-  log_error("Predictor stack not found: %s\nProbable cause: stack was not prepared.\nCheck: geoprocessing-for-ecology / prepare_future_layers.R.\nPrevious skill: geoprocessing-for-ecology", predictor_tif)
+  log_error("Predictor stack not found: %s\nProbable cause: stack was not prepared.\nCheck: run stack_and_extract, or prepare_future_layers.R for a scenario.\nPrevious skill: species-distribution-modeling (stack_and_extract)", predictor_tif)
   stop("Missing predictor stack: ", predictor_tif)
 }
 dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
@@ -68,7 +68,7 @@ log_step(2, "Checking predictor layers")
 needed <- if (is_ensemble) model_obj$predictors %||% names(model_obj$training_data) else NULL
 absent <- setdiff(needed, names(predictors))
 if (length(absent) > 0) {
-  log_error("Predictor stack lacks layers used by the model: %s\nCheck: layer names of %s\nPrevious skill: geoprocessing-for-ecology",
+  log_error("Predictor stack lacks layers used by the model: %s\nCheck: layer names of %s\nPrevious skill: species-distribution-modeling (stack_and_extract)",
             paste(absent, collapse = ", "), predictor_tif)
   stop("Missing predictor layers: ", paste(absent, collapse = ", "))
 }

@@ -14,102 +14,9 @@
 # Reports success/failure per package with actionable error messages.
 # ──────────────────────────────────────────────────────────────────────────────
 
-# ── Source the package registry from check_packages.R ────────────────────────
-# (reuse the same SKILL_PACKAGES list to keep one source of truth)
-
-SCRIPT_DIR <- dirname(normalizePath(
-  if (interactive()) rstudioapi::getSourceEditorContext()$path
-  else (function() { args <- commandArgs(trailingOnly = FALSE)
-                     sub("--file=", "", args[grep("--file=", args)]) })()
-))
-
-# ── Package registry (mirrors check_packages.R) ─────────────────────────────
-
-SKILL_PACKAGES <- list(
-
-  # Phase 1: Foundation
-  `ecological-data-foundation` = list(
-    phase = 1, display = "Ecological Data Foundation",
-    packages = c("dplyr", "readr", "janitor", "CoordinateCleaner",
-                 "rgbif", "rinat", "auk", "robis", "rredlist", "usethis")
-  ),
-  `geoprocessing-for-ecology` = list(
-    phase = 1, display = "Geoprocessing for Ecology",
-    packages = c("sf", "terra", "geodata", "digest")
-  ),
-  `biostatistics-workbench` = list(
-    phase = 1, display = "Biostatistics Workbench",
-    packages = c("MASS", "glmmTMB")
-  ),
-  `predictive-modeling-best-practices` = list(
-    phase = 1, display = "Predictive Modeling Best Practices",
-    packages = character(0)
-  ),
-  `reproducible-ecology-pipeline` = list(
-    phase = 1, display = "Reproducible Ecology Pipeline",
-    packages = character(0)
-  ),
-
-  # Phase 2: Modeling
-  `species-distribution-modeling` = list(
-    phase = 2, display = "Species Distribution Modeling",
-    packages = c("terra", "sf", "dplyr", "ggplot2", "yaml",
-                 "maxnet", "biomod2", "ENMeval", "gbm",
-                 "randomForest", "dismo", "tools")
-  ),
-  `model-validation-and-uncertainty` = list(
-    phase = 2, display = "Model Validation & Uncertainty",
-    packages = c("terra", "dplyr", "ggplot2", "dismo")
-  ),
-  `ecological-impact-assessment` = list(
-    phase = 2, display = "Ecological Impact Assessment",
-    packages = c("dplyr", "ggplot2", "glmmTMB", "emmeans",
-                 "pwr", "patchwork", "scales")
-  ),
-  `environmental-time-series` = list(
-    phase = 2, display = "Environmental Time Series",
-    packages = c("dplyr", "ggplot2", "broom", "trend", "bfast", "zoo")
-  ),
-
-  # Phase 3: Specialist
-  `occupancy-and-detection` = list(
-    phase = 3, display = "Occupancy & Detection",
-    packages = c("dplyr", "unmarked")
-  ),
-  `community-ecology-ordination` = list(
-    phase = 3, display = "Community Ecology Ordination",
-    packages = c("ggplot2", "vegan")
-  ),
-  `ecosystem-services-assessment` = list(
-    phase = 3, display = "Ecosystem Services Assessment",
-    packages = c("dplyr", "ggplot2", "tidyr", "corrplot", "ggrepel")
-  ),
-
-  # Phase 4: Advanced
-  `camera-trap-processing` = list(
-    phase = 4, display = "Camera Trap Processing",
-    packages = c("dplyr", "ggplot2", "lubridate",
-                 "camtrapR", "overlap", "circular")
-  ),
-  `acoustic-monitoring` = list(
-    phase = 4, display = "Acoustic Monitoring",
-    packages = c("dplyr", "ggplot2", "tidyr", "lubridate",
-                 "soundecology", "tuneR", "tools")
-  ),
-  `landscape-connectivity` = list(
-    phase = 4, display = "Landscape Connectivity",
-    packages = c("sf", "terra", "dplyr", "ggplot2", "igraph")
-  ),
-  `population-viability-analysis` = list(
-    phase = 4, display = "Population Viability Analysis",
-    packages = c("ggplot2")
-  ),
-  `spatial-prioritization` = list(
-    phase = 4, display = "Spatial Prioritization",
-    packages = c("terra", "sf", "dplyr", "ggplot2",
-                 "ggrepel", "prioritizr", "tools")
-  )
-)
+# ── Package registry, shared with check_packages.R ──────────────────────────
+SCRIPT_DIR <- dirname(normalizePath(sub("^--file=", "", grep("^--file=", commandArgs(), value = TRUE)[1])))
+source(file.path(SCRIPT_DIR, "packages.R"), encoding = "UTF-8")   # SKILL_PACKAGES
 
 # ── Known system dependency hints ────────────────────────────────────────────
 
@@ -124,22 +31,12 @@ SYSTEM_DEP_HINTS <- list(
     "  Ubuntu/Debian : sudo apt install libgdal-dev libproj-dev\n",
     "  macOS (brew)  : brew install gdal\n",
     "  Windows       : binary from CRAN (usually works)"),
-  soundecology = paste0(
-    "soundecology requires libsndfile for audio I/O\n",
-    "  Ubuntu/Debian : sudo apt install libsndfile1-dev\n",
-    "  macOS (brew)  : brew install libsndfile\n",
+  units = paste0(
+    "units (also needed by sf) requires udunits2\n",
+    "  Ubuntu/Debian : sudo apt install libudunits2-dev\n",
+    "  macOS (brew)  : brew install udunits\n",
     "  Windows       : binary from CRAN (usually works)"),
-  tuneR = paste0(
-    "tuneR may require libsndfile and ffmpeg for some audio formats\n",
-    "  Ubuntu/Debian : sudo apt install libsndfile1-dev ffmpeg\n",
-    "  macOS (brew)  : brew install libsndfile ffmpeg"),
-  igraph = paste0(
-    "igraph requires libxml2 and glpk\n",
-    "  Ubuntu/Debian : sudo apt install libxml2-dev libglpk-dev\n",
-    "  macOS (brew)  : brew install libxml2 glpk"),
-  prioritizr = paste0(
-    "prioritizr uses the HiGHS solver (installed as R package 'highs')\n",
-    "  If prioritizr installs but solver fails, install: install.packages('highs')"),
+  rmarkdown = "rmarkdown needs pandoc to write HTML. RStudio and the conda package bring it; otherwise see pandoc.org.",
   glmmTMB = paste0(
     "glmmTMB compiles C++ templates on first use; this can be slow.\n",
     "  If compilation fails, ensure Rtools (Windows) or Xcode CLI (macOS) is installed."),
@@ -176,7 +73,7 @@ Usage: Rscript install_packages.R [OPTIONS]
 
 Options:
   --all             Install all packages for all skills
-  --phase N         Install packages for Phase N (1-4)
+  --phase N         Install packages for Phase N (1-3)
   --skill NAME      Install packages for a single skill (partial match)
   --missing         Only install packages that are not yet installed
   --dry-run         Show what would be installed without installing

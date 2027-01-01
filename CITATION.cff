@@ -20,21 +20,19 @@ keywords:
   - community ecology
   - ecological impact assessment
   - environmental time series
-  - geoprocessing
   - landscape connectivity
   - population viability analysis
-  - spatial prioritization
   - camera trap
-  - acoustic monitoring
   - biostatistics
   - reproducible research
 
 abstract: >-
   A curated, modular skill library for quantitative ecology workflows,
   compatible with Claude Code, Gemini CLI, GitHub Copilot, Cursor, and other AI agent frameworks.
-  Provides 17 skills, 14 workflows, and 71 scripts covering data ingestion,
-  geoprocessing, species distribution modeling, occupancy analysis,
-  community ecology, ecological impact assessment, and reproducible reporting.
+  Provides 9 skills, 11 workflows, and 51 scripts covering data cleaning,
+  statistics and trends, species distribution modeling, occupancy analysis,
+  community ecology, ecological impact and connectivity assessment,
+  population viability, and reproducible reporting.
 
 references:
   - type: article

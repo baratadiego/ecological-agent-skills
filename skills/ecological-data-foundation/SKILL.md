@@ -1,6 +1,6 @@
 ---
 name: ecological-data-foundation
-description: "Cleans, validates, and standardizes ecological occurrence records and downloads biodiversity data from global repositories. Use this skill when the user needs data cleaning, coordinate validation, duplicate removal, outlier detection, taxonomic harmonization, or downloads from GBIF, iNaturalist, eBird, OBIS, or IUCN Red List. Also triggers for Darwin Core formatting, data quality reports, flagged records, and biodiversity data preparation."
+description: "Cleans, validates, and standardizes ecological occurrence records and downloads biodiversity data from global repositories. Use this skill when the user needs data cleaning, coordinate validation, duplicate removal, outlier detection, taxonomic harmonization, or downloads from GBIF, iNaturalist, eBird, OBIS, or IUCN Red List. Also triggers for Darwin Core formatting, data quality reports, flagged records, biodiversity data preparation, data provenance, decision logs, checksums, and packaging a finished analysis so that others can reproduce it."
 skill_version: 1.0.0
 maturity: core
 ---
@@ -15,7 +15,7 @@ maturity: core
 
 ## Purpose
 
-This skill guides the agent through the first mandatory step of any quantitative ecology project: getting raw data into a clean, well-documented, analysis-ready state. It covers ingestion of heterogeneous sources, structural validation, duplicate and outlier detection, schema standardisation, and metadata generation.
+This skill guides the agent through the first mandatory step of any quantitative ecology project: getting raw data into a clean, well-documented, analysis-ready state. It covers ingestion of heterogeneous sources, structural validation, duplicate and outlier detection, schema standardisation, and metadata generation. At the other end of the project, it packs the finished analysis so that another person can run it again and check the numbers.
 
 ---
 
@@ -25,6 +25,8 @@ This skill guides the agent through the first mandatory step of any quantitative
 - Before any spatial operation, statistical test, or model fitting
 - When the user asks to "clean", "validate", "check", or "prepare" ecological data
 - When merging datasets from different sources or institutions
+- When the user asks about provenance, a decision log or checksums
+- When an analysis is finished and must be reproducible: before a report, a submission or a hand-over
 
 ---
 
@@ -36,6 +38,7 @@ This skill guides the agent through the first mandatory step of any quantitative
 | Data dictionary or field protocol | PDF, DOCX, TXT | Recommended |
 | Environmental layers (if applicable) | GeoTIFF, NetCDF | Optional |
 | Existing metadata record | EML, JSON, YAML | Optional |
+| Commands of a finished analysis, and its results folder | Shell script (bash), directory | To export the analysis |
 
 ---
 
@@ -49,6 +52,10 @@ This skill guides the agent through the first mandatory step of any quantitative
 | `schema.yaml` | Field definitions, types, valid ranges, units |
 | `metadata.xml` | EML or Dublin Core metadata record |
 | `flagged_records.csv` | Records removed or flagged, with reason codes |
+| `data_provenance.md` | Source, version, date, licence, DOI and checksum of each dataset |
+| `decision_log.md` | Decisions that could change a result, with the reason |
+| `analysis.Rmd` | Runs a finished analysis again and fails if a number is not confirmed; comes with `commands.sh`, `metadata.csv`, `packages.bib`, `checksums.csv`, `checksums.md5` and `recorded/` |
+| `rerun_check.csv` | Written when `analysis.Rmd` is rendered: each result is `same`, `DIFFERENT`, `NOT RECOMPUTED` or `not compared` |
 
 ---
 
@@ -95,6 +102,18 @@ This skill guides the agent through the first mandatory step of any quantitative
 - Write `schema.yaml` with field definitions
 - Write `metadata.xml` in EML format
 
+### 9. Provenance and Decision Log
+Use `resources/provenance-and-decision-log-template.md`.
+- `data_provenance.md`, when the data arrive: source, version or query, date obtained, licence, DOI, MD5 of the raw file
+- `decision_log.md`, after each step: what was decided and its value, the reason, the alternatives, the files affected
+- Do not guess a licence, DOI or date: write "unknown" and ask the user
+
+### 10. Export the Finished Analysis
+- Save the commands that were really run in `commands.sh`, with a comment above each. Keep inputs out of the results folder, and create folders with `mkdir -p`
+- Run `export_session.R`, then `Rscript -e 'rmarkdown::render("<report_dir>/analysis.Rmd")'`. This repeats the whole analysis, with an empty results folder, and puts the original results back at the end, also when it fails
+- Report the analysis as reproduced only if the rendering succeeds. Name the files marked `not compared`: their content was not confirmed
+- `md5sum -c <report_dir>/checksums.md5`, from the project root, tells whether the results, and the files named in the commands or in `run_metadata.json`, are still the recorded ones
+
 ---
 
 ## Scripts
@@ -111,7 +130,8 @@ are written by the agent, not by a script.
 | `Rscript scripts/download_from_inat.R <species_name_or_list_csv> <output_dir> [year_from] [year_to] [quality_grade]`<br>`python scripts/download_from_inat.py <species_name_or_list_csv> <output_dir> [year_from] [year_to] [quality_grade]` | iNaturalist records | `occurrences_raw_iNat_{species}_{date}.csv`, `download_metadata_iNat_{species}.txt` |
 | `Rscript scripts/download_from_obis.R <species_name_or_list_csv> <output_dir> [year_from] [year_to] [wkt_geometry]`<br>`python scripts/download_from_obis.py <species_name_or_list_csv> <output_dir> [year_from] [year_to] [wkt_geometry]` | OBIS marine records | `occurrences_raw_OBIS_{species}_{date}.csv`, `download_metadata_OBIS_{species}.txt` |
 | `Rscript scripts/download_from_ebird.R <ebd_file> <species_name_or_list_csv> <output_dir> [year_from] [year_to] [country_code]`<br>`python scripts/download_from_ebird.py <ebd_file> <species_name_or_list_csv> <output_dir> [year_from] [year_to] [country_code]` | Records from an eBird Basic Dataset file already on disk | `occurrences_raw_eBird_{species}_{date}.csv`, `download_metadata_eBird_{species}.txt` |
-| `Rscript scripts/download_from_iucn.R <species_name_or_list_csv> <output_dir> [include_range_maps]`<br>`python scripts/download_from_iucn.py <species_name_or_list_csv> <output_dir> [include_range_maps]` | IUCN Red List status; needs an API key | `iucn_status_{species}.csv`, `iucn_habitats_{species}.csv`, `download_metadata_IUCN_{species}.txt` |
+| `Rscript scripts/download_from_iucn.R <species_name_or_list_csv> <output_dir> [include_range_maps]`<br>`python scripts/download_from_iucn.py <species_name_or_list_csv> <output_dir> [include_range_maps]` | IUCN Red List status; needs an API key. Uses version 3 of the IUCN API, which was retired: expect it to fail (`KNOWN_ISSUES.md`) | `iucn_status_{species}.csv`, `iucn_habitats_{species}.csv`, `download_metadata_IUCN_{species}.txt` |
+| `Rscript scripts/export_session.R <commands_file> <results_dir> <report_dir> [title]` | Packs a finished analysis so that anyone can run it again and compare the numbers. Reads the `run_metadata.json` of the SDM and occupancy scripts | `analysis.Rmd`, `commands.sh`, `metadata.csv`, `packages.bib`, `checksums.csv`, `checksums.md5`, `recorded/` |
 
 ---
 
@@ -123,6 +143,8 @@ are written by the agent, not by a script.
 | Duplicate records > 20% of raw dataset | Strong collection bias or data ingestion error | Investigate source before proceeding; document deduplication method in `qa_report.md` |
 | Coordinate uncertainty > threshold (e.g., > 10 km) | Spatial precision too low for fine-scale analysis | Flag records; exclude from spatial modelling; keep for range-map validation only |
 | Taxonomic name match fails (0 results from backbone) | Synonym or spelling error in species name | Resolve synonym via GBIF backbone; halt if species identity cannot be confirmed |
+| `rerun_check.csv` has `NOT RECOMPUTED` | File made by hand or by a command that is not in `commands.sh` | Add the command, or move the file out of the results folder; export again |
+| `rerun_check.csv` has `DIFFERENT` | Input changed (see the files table of the rendering), random numbers without a seed, or other package versions | Find the cause and log it; do not raise the tolerance or edit the recorded tables |
 
 ---
 
@@ -138,9 +160,9 @@ are written by the agent, not by a script.
 
 ## Tools and Libraries
 
-**R:** `dplyr`, `readr`, `janitor`, `CoordinateCleaner`, `taxize`, `EML`  
-**Python:** `pandas`, `pyjanitor`, `geopy`, `pycountry`, `dwca-reader`  
-**CLI:** `csvkit`, `miller (mlr)`
+**Scripts:** `dplyr`, `readr`, `janitor`, `CoordinateCleaner`, `rgbif`, `rinat`, `robis`, `auk`, `rredlist`; `jsonlite`, `knitr`, `rmarkdown` (with pandoc) to export (R); `pandas`, `scipy`, `requests`, `pygbif`, `pyinaturalist` (Python)  
+**Other steps (agent):** `taxize`, `EML` (R)  
+**CLI:** `bash`, `md5sum`
 
 ---
 
@@ -149,6 +171,8 @@ are written by the agent, not by a script.
 - `resources/darwin-core-glossary.md` — Darwin Core field reference
 - `resources/qa-checklist.md` — printable QA checklist
 - `resources/coordinate-cleaning-flags.md` — flag code reference
+- `resources/data-citation-guide.md`, `resources/gbif-data-citation-guide.md` — how to cite each source
+- `resources/provenance-and-decision-log-template.md` — blank provenance table and decision entry
 - `examples/` — example prompt invocations
 
 ---
@@ -157,4 +181,4 @@ are written by the agent, not by a script.
 
 - Always preserve the original raw file; never overwrite it
 - Record the exact software versions used for reproducibility
-- Large raster datasets should be handled by the `geoprocessing-for-ecology` skill after this step
+- Rasters are prepared after this step, with `stack_and_extract` in the `species-distribution-modeling` skill

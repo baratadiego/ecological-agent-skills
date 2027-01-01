@@ -110,7 +110,7 @@ Invoke this skill when:
    Check file sizes are above 100 bytes. Record any anomalies in `decision_log.md`.
 
 5. **Record decisions**
-   Append to `decision_log.md` following the format defined in `AGENT_CONTEXT.md § 7`.
+   Append to `decision_log.md` following the format defined in `AGENT_CONTEXT.md § 8`.
 
 <!-- Add more steps as needed. Do not omit the validation and decision-logging steps. -->
 

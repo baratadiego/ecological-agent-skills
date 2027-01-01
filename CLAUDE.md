@@ -5,7 +5,7 @@ Read `AGENT_CONTEXT.md` before any task. All agent routing rules are there.
 
 ## Key Files
 - `skills/SKILL_INDEX.json` — skill routing table (use trigger_keywords, not names)
-- `CATALOG.md` — human-readable catalog of all 17 skills
+- `CATALOG.md` — human-readable catalog of all 9 skills
 - `CHANGELOG.md` — version history
 - `KNOWN_ISSUES.md` — active known issues
 
@@ -24,17 +24,17 @@ Read `AGENT_CONTEXT.md` before any task. All agent routing rules are there.
 - Python: `python3 -m pytest tests/python/`
 - R: `Rscript tests/r/run_all_tests.R`
 - Validate SKILL_INDEX: `python3 -m json.tool skills/SKILL_INDEX.json > /dev/null`
-- Regression suite: `make regression` (49 checks).
+- Regression suite: `make regression` (39 checks).
   On Git Bash/Windows prefix with `LC_ALL=C.UTF-8` if not using make.
 - Regenerate regression references: `make regression-update`
 
 ## Known Environment Issues
-- **Python 3.14+**: some packages have no wheels yet (see `INSTALL.md`) — use 3.11 to 3.13.
+- **Python 3.14+**: not supported yet (see `INSTALL.md`) — use 3.11 to 3.13.
 - **GLM test fixture**: `tests/data/points_with_env.csv` exposes `pa`, not
   `richness`. Use `pa` as the response and pass `--predictors`
   (e.g. `bio1,bio12,NDVI`) when invoking `glm_pipeline.py` on it.
 - **Regression fixtures**: `tests/data/rasters/{landcover,bio1,bio12}.tif`,
-  `carbon_pools.csv`, `patches.csv`, `vital_rates.csv` are synthetic —
+  `patches.csv`, `vital_rates.csv` are synthetic —
   do not reuse as scientific examples.
 
 ## Release

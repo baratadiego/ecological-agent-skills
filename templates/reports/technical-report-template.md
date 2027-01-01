@@ -91,5 +91,6 @@
 - **params.yaml:** [link or path]
 - **Code repository:** [URL with commit hash or tag]
 - **Raw data archive:** [Zenodo DOI or institutional repository URL]
-- **Software environment:** See `logs/software_environment.txt`
-- **Reproducibility checklist:** See `logs/reproducibility_checklist.md`
+- **Provenance and decisions:** See `data_provenance.md` and `decision_log.md`
+- **Package that runs the analysis again:** `report/analysis.Rmd`, with `report/checksums.md5` (written by `export_session.R`)
+- **Result of the new run:** See `report/rerun_check.csv`

@@ -175,7 +175,7 @@ def main():
         n_folds = int(n_folds)
         if not Path(data_file).exists():
             raise FileNotFoundError(f"input not found: {data_file}. Create it with stack_and_extract "
-                                    "(skill geoprocessing-for-ecology)")
+                                    "(skill species-distribution-modeling)")
         log_decision("n_folds", n_folds, "Number of spatial folds")
         log_decision("block_size_km", block_size_km, "Side of the square blocks; must exceed the autocorrelation range")
 

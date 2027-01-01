@@ -9,7 +9,7 @@ maturity: core
 
 **Domain:** CV · Tuning · Leakage · Collinearity · Overfitting  
 **Phase:** 1 — Foundation  
-**Used by:** run-sdm-study, build-fire-risk-map
+**Used by:** run-sdm-study, run-multispecies-screening, run-occupancy-analysis, build-fire-risk-map
 
 ---
 
@@ -150,14 +150,15 @@ keep it beside them.
 
 ## Tools and Libraries
 
-**R:** `caret`, `tidymodels`, `blockCV`, `ENMeval`  
-**Python:** `scikit-learn`, `optuna`, `shap`, `scipy.spatial`
+**Scripts:** base R; `numpy`, `pandas`, `matplotlib` (Python)  
+**Other steps (agent):** `blockCV`, `ENMeval` (R); `scikit-learn`, `optuna` (Python)
 
 ---
 
 ## Resources
 
 - `resources/spatial-cv-guide.md` — spatial block CV configuration guide
+- `resources/sampling-bias-correction.md` — target-group background, density weighting, environmental filtering (no script)
 - `resources/collinearity-decision-tree.md` — when and how to remove predictors
 - `examples/example-prompts.md` — example requests
 

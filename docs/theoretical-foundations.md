@@ -64,7 +64,7 @@ Reference document justifying the methodological decisions embedded in the ecolo
 
 **Supporting reference**: Soberón, J. & Peterson, A.T. (2005). Interpretation of models of fundamental ecological niches and species' distributional areas. *Biodiversity Informatics*, 2, 1–10. doi:10.17161/bi.v2i0.4
 
-**Repository implementation**: `skills/species-distribution-modeling/SKILL.md` Step 2 (study area delimitation); `skills/geoprocessing-for-ecology/resources/` provides spatial operation guides for M construction.
+**Repository implementation**: `skills/species-distribution-modeling/SKILL.md` Step 2 (study area delimitation); `resources/calibration-area-guide.md` describes how to draw M, and `stack_and_extract` clips the predictors to it.
 
 ---
 
@@ -107,7 +107,7 @@ Reference document justifying the methodological decisions embedded in the ecolo
 
 **Supporting reference**: Saura, S. & Torné, J. (2009). Conefor Sensinode 2.2: a software package for quantifying the importance of habitat patches for landscape connectivity. *Environmental Modelling & Software*, 24(1), 135–139. doi:10.1016/j.envsoft.2008.05.005
 
-**Repository implementation**: `skills/landscape-connectivity/SKILL.md`; `scripts/connectivity_metrics.R` and `connectivity_analysis.py` compute IIC, PC, and dPC for patch prioritization.
+**Repository implementation**: `skills/ecological-impact-assessment/scripts/connectivity_metrics.R` computes IIC, PC, and the importance of each patch (dIIC, dPC).
 
 ---
 

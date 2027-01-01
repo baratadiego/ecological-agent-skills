@@ -30,3 +30,16 @@ Metrics: total area (ha), number of patches, mean patch size, largest patch inde
   edge density, COHESION, MESH (effective mesh size).
 Report change between years. Output: fragmentation_metrics.csv, fragmentation_plots.png
 ```
+
+## Habitat Connectivity
+
+```
+Load skill: ecological-impact-assessment
+Task: Find which forest fragments matter most for a frog if they are cleared.
+
+Patches: data/fragments.gpkg (polygons, column patch_id)
+Dispersal: median of 800 m (mark-recapture). Study area: 12,000 ha.
+
+Run connectivity_metrics.R with --distance 800 --probability 0.5 --landscape_area_ha 12000,
+and again with 400 and 1600 m. Report whether the order of the first five patches by dPC holds.
+```

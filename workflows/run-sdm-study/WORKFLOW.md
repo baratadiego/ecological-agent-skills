@@ -1,7 +1,7 @@
 # Workflow: run-sdm-study
 
 **Purpose:** End-to-end species distribution modeling study  
-**Skills:** ecological-data-foundation → geoprocessing-for-ecology → predictive-modeling-best-practices → species-distribution-modeling → model-validation-and-uncertainty → reproducible-ecology-pipeline
+**Skills:** ecological-data-foundation → species-distribution-modeling → predictive-modeling-best-practices → species-distribution-modeling → model-validation-and-uncertainty → ecological-data-foundation
 
 ---
 
@@ -13,6 +13,8 @@ Invoke when the user wants to model species distributions, predict habitat suita
 - "Run an SDM for Panthera onca in the Amazon"
 - "Build a habitat suitability model for [species] using WorldClim predictors"
 - "Project the distribution of [species] under SSP2-4.5 by 2050"
+
+Example with real data: `examples/sdm/bradypus_real/`.
 
 ---
 
@@ -34,86 +36,89 @@ is `--thin-km 10`), `stack_and_extract.py`, `collinearity_check.py`, `sdm_pipeli
 ```bash
 Rscript skills/ecological-data-foundation/scripts/clean_occurrences.R data/raw/occurrences.csv data/processed 10
 ```
-The third argument is the thinning distance in km; choose it from the predictor resolution and the sampling pattern.
-- Ingest and validate occurrence records
-- Apply coordinate cleaning (CoordinateCleaner flags)
-- Validate taxonomy against GBIF Backbone
-- Output: `data_clean.csv`, `qa_report.md`
+The third argument is the thinning distance in km; choose it from the predictor resolution and the sampling pattern. The
+skill also has scripts that download records (`download_from_gbif.R` and others).
+- Written by the script: `data_clean.csv`, `flagged_records.csv`, `thinned_records.csv`, `qa_report.md`
+- Done by the agent: check the name against the GBIF Backbone, and look at the records on a map
 
-### Step 2 — geoprocessing-for-ecology
+### Step 2 — species-distribution-modeling: predictors
 ```bash
-Rscript skills/geoprocessing-for-ecology/scripts/stack_and_extract.R data/raw/rasters data/processed/data_clean.csv data/spatial/M_area.shp data/processed
+Rscript skills/species-distribution-modeling/scripts/stack_and_extract.R data/raw/rasters data/processed/data_clean.csv data/spatial/M_area.shp data/processed
 ```
-The rasters must share one grid. The polygon is the calibration area: background points are sampled only inside it.
-- Define study area / calibration area (M area)
-- Reproject predictors to project CRS
-- Clip and mask rasters to study area
-- Extract predictor values at the occurrences
-- Output: `predictors_stack.tif`, `points_with_env.csv`, `env_matrix.csv`
+No script downloads the layers: get them from WorldClim or CHELSA, or with the R package `geodata`; see
+`skills/species-distribution-modeling/resources/raster-preparation.md`. The polygon is the calibration area: background
+points are sampled only inside it. The agent or the user draws it
+(`skills/species-distribution-modeling/resources/calibration-area-guide.md`).
+- Layers on one grid need nothing else. Otherwise add the reference layer and the class layers, for example `bio1 landcover`
+- Read the counts of points without a value in the log
+- Written by the script: `predictors_stack.tif`, `points_with_env.csv`, `env_matrix.csv`
 
 ### Step 3 — predictive-modeling-best-practices
 ```bash
 Rscript skills/predictive-modeling-best-practices/scripts/collinearity_check.R data/processed/env_matrix.csv outputs 5
 ```
-Edit `outputs/selected_predictors.txt` if ecology argues for a different set, and record why.
-- Assess collinearity; remove redundant predictors
-- Define spatial CV block structure
-- Design tuning grid for each algorithm
-- Output: `selected_predictors.txt`, `vif_results.csv`, `high_correlation_pairs.csv`; write `cv_strategy.md`
+Edit `outputs/selected_predictors.txt` if ecology argues for a different set, and record why. An edited file must be
+written by a command of `commands.sh`, or the new run of Step 6 uses the original set.
+- Written by the script: `selected_predictors.txt`, `vif_results.csv`, `high_correlation_pairs.csv`, `collinearity_report.csv`
+- Written by the agent: the size of the spatial blocks and its reason, in `decision_log.md`
 
-### Step 4 — species-distribution-modeling
-Start `params.yaml` from `skills/reproducible-ecology-pipeline/resources/params-yaml-template.yaml` and set
+### Step 4 — species-distribution-modeling: models
+Copy `skills/species-distribution-modeling/resources/params-yaml-template.yaml` to `params.yaml` and set
 `data.occurrences`, `data.predictors_stack` and `data.selected_predictors` to the files above.
 ```bash
 # optional: choose the MaxEnt settings, then copy the best into params.yaml
 Rscript skills/species-distribution-modeling/scripts/tune_maxnet.R data/processed/data_clean.csv data/processed/predictors_stack.tif outputs/tuning 0.5,1,2,3,4 L,LQ,LQH outputs/selected_predictors.txt
 Rscript skills/species-distribution-modeling/scripts/run_ensemble_sdm.R params.yaml outputs/sdm
 ```
+Background points: `background_n` random cells of the clipped stack, unless `data.background` names a file.
+- Written by the scripts: `calibration_results.csv`, `best_model_params.csv` (tuning); `suitability_current.tif`,
+  `suitability_binary.tif`, `ensemble_sd.tif`, `cv_performance.csv`, `cv_predictions.csv`, `variable_importance.csv`,
+  `response_curves.png`, `prediction_summary.csv`, `ensemble_models.rds`, `sdm_report.md`
+
 For scenarios, prepare one stack per scenario, add the present-day stack as `current.tif`, and project them together:
 ```bash
 Rscript skills/species-distribution-modeling/scripts/prepare_future_layers.R data/processed/predictors_stack.tif data/raw/ssp245_2050 data/spatial/M_area.shp data/scenarios ssp245 2050
 cp data/processed/predictors_stack.tif data/scenarios/current.tif
 Rscript skills/species-distribution-modeling/scripts/project_scenarios.R outputs/sdm/ensemble_models.rds data/scenarios outputs/projections
+Rscript skills/model-validation-and-uncertainty/scripts/extrapolation_risk.R data/processed/predictors_stack.tif data/scenarios/future_stack_ssp245_2050.tif outputs/extrapolation_ssp245_2050
 ```
-- Background points: `background_n` random cells of the clipped stack, unless `data.background` names a file
-- Fit ≥3 algorithms with tuned hyperparameters
-- Build weighted ensemble
-- Project to current and scenario conditions
-- Mask extrapolation areas (MESS)
-- Output: `suitability_current.tif`, `suitability_binary.tif`, `ensemble_sd.tif`, `variable_importance.csv`, `cv_predictions.csv`; for scenarios `suitability_{scenario}.tif`, `scenario_comparison.csv`
+- If the stack has a class layer, add its name at the end of `prepare_future_layers.R`, or it is interpolated
+- Written by the scripts: `suitability_{scenario}.tif`, `binary_{scenario}.tif`, `scenario_comparison.csv`,
+  `scenario_change_map.tif`, `scenario_summary_plot.png`; `mess_layer.tif`, `mop_layer.tif`, `extrapolation_summary.csv`
+- The maps are not masked. The agent masks the cells with MESS < 0, or marks them in the figure
 
 ### Step 5 — model-validation-and-uncertainty
 ```bash
 Rscript skills/model-validation-and-uncertainty/scripts/validate_sdm.R outputs/sdm/cv_predictions.csv outputs/validation
 ```
-- The script gives AUC, maximum TSS and calibration on the points left out of each fold. Compute the Boyce index, and
-  any metric on an independent test set, separately
-- Assess calibration
+- The script gives AUC, maximum TSS, Boyce index and calibration on the points left out of each fold. With background
+  points instead of absences, calibration has no meaning: report the Boyce index
 - Uncertainty map: `outputs/sdm/ensemble_sd.tif`
-- Run sensitivity analysis on top predictors
-- Output: `performance_metrics.csv`, `calibration_plot.png`; write `validation_report.md`
+- Written by the script: `performance_metrics.csv`, `calibration_plot.png`
+- Done by the agent, if asked: test on independent records, and sensitivity to the predictors or the background
 
-### Step 6 — reproducible-ecology-pipeline
+### Step 6 — ecological-data-foundation: log and export
+Save the commands that were really run in `commands.sh`, at the project root. Then:
 ```bash
-python skills/reproducible-ecology-pipeline/scripts/generate_file_manifest.py outputs outputs/file_manifest.md
-# commands.sh: the commands of the steps above, one per line
-Rscript skills/reproducible-ecology-pipeline/scripts/export_session.R commands.sh outputs report "Distribution model"
+Rscript skills/ecological-data-foundation/scripts/export_session.R commands.sh outputs report "Distribution model"
+Rscript -e 'rmarkdown::render("report/analysis.Rmd")'
 ```
-- Capture software environment
-- Finalise parameter manifest
-- Complete reproducibility checklist
-- Archive outputs and parameter file
-- Output: `reproducibility_checklist.md`, `parameter_manifest.yaml`, `decision_log.md`
+The second command runs the analysis again with an empty results folder, and fails if a command fails, a result is not
+written again or a number differs. Keep inputs, and files that no command writes, out of `outputs/`.
+- Written by the scripts: `report/analysis.Rmd`, `report/checksums.md5`, `report/analysis.html`, `report/rerun_check.csv`
+- Written by the agent: `data_provenance.md` and `decision_log.md`, from
+  `skills/ecological-data-foundation/resources/provenance-and-decision-log-template.md`.
+  Log the sources, the thinning distance, the calibration area, the background, the predictors kept, the settings and the threshold
 
 ---
 
 ## Expected Deliverables
 
-- Continuous and binary suitability maps (current + scenarios)
+- Continuous and binary suitability maps (current and scenarios)
 - Model performance table
 - Variable importance and response curves
 - Uncertainty map
-- Reproducibility package (code + parameters + checksums)
+- Package that runs the analysis again
 
 ---
 
@@ -127,7 +132,8 @@ Rscript skills/reproducible-ecology-pipeline/scripts/export_session.R commands.s
 
 ## Reporting Standard
 
-Follow the **ODMAP protocol** (Zurell et al. 2020) for methods reporting.
+Follow the **ODMAP protocol** (Zurell et al. 2020) for methods reporting; the agent fills it in from
+`skills/species-distribution-modeling/resources/sdm-checklist.md`.
 
 ---
 
@@ -135,10 +141,10 @@ Follow the **ODMAP protocol** (Zurell et al. 2020) for methods reporting.
 
 | Condition | Diagnosis | Recommended Action |
 |---|---|---|
-| AUC < 0.70 after calibration | Model has no predictive power | Revise predictor set; increase calibration effort (extend RM × FC grid); verify coordinate quality |
-| n_occurrences < 30 after thinning | Insufficient data for reliable SDM | Document and do not publish SDM results; consider target-group background or literature review only |
-| MOP = 0 in > 40% of projected area | Severe extrapolation beyond calibration data | Restrict interpretation to calibration area; add explicit caveat in abstract and figure caption |
-| delta_AICc < 2 for multiple models | Model selection uncertainty | Report ensemble of all equivalent models; do not pick a single "best" model arbitrarily |
-| MESS < 0 in core suitable area | Novel environmental combinations in projection | Flag in figure caption; consider masking MESS < 0 pixels in main figure |
-| Selected RM is at grid boundary (0.5 or 6) | Grid too narrow; optimal value outside range | Extend RM grid in that direction and re-run calibration |
-| Training AUC >> block CV AUC (gap > 0.15) | Spatial autocorrelation inflating training AUC | Report block CV AUC as primary metric; do not report training AUC as validation |
+| AUC in spatial blocks < 0.70 | Poor model, or a species with a broad niche in this area | Look at the response curves; revise predictors, calibration area and coordinates |
+| n_occurrences < 30 after thinning | Little data for an SDM | Warn the user; high regularisation; report the uncertainty. Below 10, do not fit |
+| MOP = 0 in > 40% of projected area | Severe extrapolation beyond calibration data | Restrict interpretation to the calibration area; say so in the abstract and the figure caption |
+| MESS < 0 in core suitable area | Novel environmental combinations in projection | Mask those cells, or mark them in the figure |
+| Several MaxEnt settings nearly equal in tuning | Selection uncertainty | Take the simpler one, and say so |
+| Selected regularisation at the end of the grid | Grid too narrow | Extend the grid in that direction and tune again |
+| AUC on the training data far above AUC in blocks | Overfitting or spatial autocorrelation | Report the AUC in blocks; never the training AUC as validation |

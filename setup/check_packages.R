@@ -13,113 +13,8 @@
 # ──────────────────────────────────────────────────────────────────────────────
 
 # ── Package registry ─────────────────────────────────────────────────────────
-# Each skill lists ONLY the CRAN packages its scripts actually load.
-# "core" packages used by many skills are listed once at the top.
-
-CORE_PACKAGES <- c("dplyr", "ggplot2", "readr", "tidyr", "sf", "terra", "yaml")
-
-SKILL_PACKAGES <- list(
-
-  # ── Phase 1: Foundation ──────────────────────────────────────────────────
-  `ecological-data-foundation` = list(
-    phase       = 1,
-    display     = "Ecological Data Foundation",
-    packages    = c("dplyr", "readr", "janitor", "CoordinateCleaner",
-                    "rgbif", "rinat", "auk", "robis", "rredlist", "usethis")
-  ),
-  `geoprocessing-for-ecology` = list(
-    phase       = 1,
-    display     = "Geoprocessing for Ecology",
-    packages    = c("sf", "terra", "geodata", "digest")
-  ),
-  `biostatistics-workbench` = list(
-    phase       = 1,
-    display     = "Biostatistics Workbench",
-    packages    = c("MASS", "glmmTMB")
-  ),
-  `predictive-modeling-best-practices` = list(
-    phase       = 1,
-    display     = "Predictive Modeling Best Practices",
-    packages    = character(0)
-  ),
-  `reproducible-ecology-pipeline` = list(
-    phase       = 1,
-    display     = "Reproducible Ecology Pipeline",
-    packages    = character(0)  # Python-only skill; no R packages required
-  ),
-
-  # ── Phase 2: Modeling ────────────────────────────────────────────────────
-  `species-distribution-modeling` = list(
-    phase       = 2,
-    display     = "Species Distribution Modeling",
-    packages    = c("terra", "sf", "dplyr", "ggplot2", "yaml",
-                    "maxnet", "biomod2", "ENMeval", "gbm",
-                    "randomForest", "dismo", "tools")
-  ),
-  `model-validation-and-uncertainty` = list(
-    phase       = 2,
-    display     = "Model Validation & Uncertainty",
-    packages    = c("terra", "dplyr", "ggplot2", "dismo")
-  ),
-  `ecological-impact-assessment` = list(
-    phase       = 2,
-    display     = "Ecological Impact Assessment",
-    packages    = c("dplyr", "ggplot2", "glmmTMB", "emmeans",
-                    "pwr", "patchwork", "scales")
-  ),
-  `environmental-time-series` = list(
-    phase       = 2,
-    display     = "Environmental Time Series",
-    packages    = c("dplyr", "ggplot2", "broom", "trend", "bfast", "zoo")
-  ),
-
-  # ── Phase 3: Specialist ─────────────────────────────────────────────────
-  `occupancy-and-detection` = list(
-    phase       = 3,
-    display     = "Occupancy & Detection",
-    packages    = c("dplyr", "unmarked")
-  ),
-  `community-ecology-ordination` = list(
-    phase       = 3,
-    display     = "Community Ecology Ordination",
-    packages    = c("ggplot2", "vegan")
-  ),
-  `ecosystem-services-assessment` = list(
-    phase       = 3,
-    display     = "Ecosystem Services Assessment",
-    packages    = c("dplyr", "ggplot2", "tidyr", "corrplot", "ggrepel")
-  ),
-
-  # ── Phase 4: Advanced ───────────────────────────────────────────────────
-  `camera-trap-processing` = list(
-    phase       = 4,
-    display     = "Camera Trap Processing",
-    packages    = c("dplyr", "ggplot2", "lubridate",
-                    "camtrapR", "overlap", "circular")
-  ),
-  `acoustic-monitoring` = list(
-    phase       = 4,
-    display     = "Acoustic Monitoring",
-    packages    = c("dplyr", "ggplot2", "tidyr", "lubridate",
-                    "soundecology", "tuneR", "tools")
-  ),
-  `landscape-connectivity` = list(
-    phase       = 4,
-    display     = "Landscape Connectivity",
-    packages    = c("sf", "terra", "dplyr", "ggplot2", "igraph")
-  ),
-  `population-viability-analysis` = list(
-    phase       = 4,
-    display     = "Population Viability Analysis",
-    packages    = c("ggplot2")
-  ),
-  `spatial-prioritization` = list(
-    phase       = 4,
-    display     = "Spatial Prioritization",
-    packages    = c("terra", "sf", "dplyr", "ggplot2",
-                    "ggrepel", "prioritizr", "tools")
-  )
-)
+SCRIPT_DIR <- dirname(normalizePath(sub("^--file=", "", grep("^--file=", commandArgs(), value = TRUE)[1])))
+source(file.path(SCRIPT_DIR, "packages.R"), encoding = "UTF-8")   # SKILL_PACKAGES
 
 # ── CLI argument parsing ─────────────────────────────────────────────────────
 
@@ -145,7 +40,7 @@ while (i <= length(args)) {
 Usage: Rscript check_packages.R [OPTIONS]
 
 Options:
-  --phase N       Check only skills in Phase N (1-4)
+  --phase N       Check only skills in Phase N (1-3)
   --skill NAME    Check a single skill (partial match, e.g. 'sdm')
   --summary       Compact one-line-per-skill output
   --help          Show this message
@@ -207,7 +102,7 @@ total_installed <- 0
 total_missing   <- 0
 missing_by_skill <- list()
 
-phase_names <- c("Foundation", "Modeling", "Specialist", "Advanced")
+phase_names <- c("Foundation", "Modeling", "Specialist")
 
 cat(bold("\n=== ecological-agent-skills: R Package Check ===\n\n"))
 
@@ -216,7 +111,7 @@ if (!is.null(filter_phase)) {
 } else if (!is.null(filter_skill)) {
   cat("Scope: skill matching '", filter_skill, "'\n\n", sep = "")
 } else {
-  cat("Scope: all 17 skills\n\n")
+  cat("Scope: all", length(SKILL_PACKAGES), "skills\n\n")
 }
 
 for (skill_id in names(skills_to_check)) {
@@ -226,7 +121,7 @@ for (skill_id in names(skills_to_check)) {
   if (length(pkgs) == 0) {
     if (!summary_mode) {
       cat(bold(sprintf("[Phase %d] %s\n", info$phase, info$display)))
-      cat("  No R packages required (Python-only skill)\n\n")
+      cat("  No R packages required\n\n")
     }
     next
   }

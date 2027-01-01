@@ -16,7 +16,6 @@ yaml = pytest.importorskip("yaml")
 rasterio = pytest.importorskip("rasterio")
 gpd = pytest.importorskip("geopandas")
 pytest.importorskip("sklearn")
-pytest.importorskip("rasterstats")
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -62,7 +61,7 @@ def test_sdm_workflow_from_raw_records_to_validation(tmp_path, raster_crs):
     gpd.GeoDataFrame(geometry=[box(-54, -14, -48, -8)], crs="EPSG:4326").to_file(tmp_path / "area.shp")
 
     step(tmp_path, "ecological-data-foundation/scripts/clean_occurrences.py", "raw.csv", "data", "--thin-km", 15)
-    step(tmp_path, "geoprocessing-for-ecology/scripts/stack_and_extract.py",
+    step(tmp_path, "species-distribution-modeling/scripts/stack_and_extract.py",
          "rasters", "data/data_clean.csv", "area.shp", "data")
     with rasterio.open(tmp_path / "data/predictors_stack.tif") as src:
         assert src.descriptions == ("copy", "driver", "noise")
@@ -73,7 +72,7 @@ def test_sdm_workflow_from_raw_records_to_validation(tmp_path, raster_crs):
     chosen = (tmp_path / "outputs/selected_predictors.txt").read_text().split()
     assert "noise" in chosen and len({"driver", "copy"} & set(chosen)) == 1
 
-    params = yaml.safe_load((ROOT / "skills/reproducible-ecology-pipeline/resources/params-yaml-template.yaml")
+    params = yaml.safe_load((ROOT / "skills/species-distribution-modeling/resources/params-yaml-template.yaml")
                             .read_text(encoding="utf-8"))
     params["data"].update(occurrences="data/data_clean.csv", predictors_stack="data/predictors_stack.tif")
     params["modeling"].update(background_n=800, algorithms=["random_forest", "brt"], cv_block_size_km=150)

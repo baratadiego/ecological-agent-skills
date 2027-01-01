@@ -91,13 +91,8 @@ run_and_save() {
 
   echo "  Running: $interpreter $script ${args[*]}"
 
-  # Replace the output dir argument with our temporary directory
-  # Convention: last argument is the output directory
-  local new_args=()
-  for ((i=0; i<${#args[@]}-1; i++)); do
-    new_args+=("${args[$i]}")
-  done
-  new_args+=("$tmp_out")
+  # Put the temporary directory in the place of __OUTPUT__
+  local new_args=("${args[@]/#__OUTPUT__/$tmp_out}")
 
   if "$interpreter" "$script" "${new_args[@]}" > /dev/null 2>&1; then
     # Copy outputs to reference directory
@@ -128,7 +123,7 @@ run_and_save() {
 # ─────────────────────────────────────────────────────────────────────────────
 # Script registry
 # Each entry: label, interpreter, script path, reference subdir, arguments...
-# The LAST argument should be the output directory placeholder (will be replaced).
+# __OUTPUT__ stands for the output directory (will be replaced).
 #
 # NOTE: Scripts requiring packages not in the base environment are listed but
 # may fail. This is expected — the update script reports what succeeded and
@@ -177,30 +172,18 @@ run_and_save \
   "$TEST_DATA/site_metadata.csv" \
   "__OUTPUT__"
 
-# --- environmental-time-series: trend_analysis.py ---
-# Requires: pandas, numpy, pymannkendall, matplotlib, scipy
-# Inputs: ndvi_monthly_series.csv
-# Outputs: trend results CSV, anomaly CSV, plots
-run_and_save \
-  "environmental-time-series/trend_analysis.py" \
-  "$PYTHON_CMD" \
-  "skills/environmental-time-series/scripts/trend_analysis.py" \
-  "environmental-time-series/trend" \
-  "$TEST_DATA/ndvi_monthly_series.csv" \
-  "__OUTPUT__"
-
-# --- environmental-time-series: recovery_trajectory.py ---
+# --- biostatistics-workbench: trend_analysis.py ---
 # Requires: pandas, numpy, scipy, matplotlib
-# Inputs: ndvi_monthly_series.csv, disturbance_date
-# Outputs: recovery metrics CSV, plots
+# Inputs: ndvi_monthly_series.csv
+# Outputs: trend_results.csv, anomalies.csv, trend_plot.png
 run_and_save \
-  "environmental-time-series/recovery_trajectory.py" \
+  "biostatistics-workbench/trend_analysis.py" \
   "$PYTHON_CMD" \
-  "skills/environmental-time-series/scripts/recovery_trajectory.py" \
-  "environmental-time-series/recovery" \
+  "skills/biostatistics-workbench/scripts/trend_analysis.py" \
+  "biostatistics-workbench/trend" \
   "$TEST_DATA/ndvi_monthly_series.csv" \
-  "2015-01-01" \
-  "__OUTPUT__"
+  "__OUTPUT__" \
+  "--value" "value" "--period" "12"
 
 # --- model-validation-and-uncertainty: validate_model.py ---
 # Requires: pandas, numpy, scikit-learn, matplotlib
@@ -238,19 +221,6 @@ run_and_save \
   "$TEST_DATA/vital_rates.csv" \
   "__OUTPUT__"
 
-# --- ecosystem-services-assessment: compute_es.py ---
-# Requires: pandas, numpy, rasterio, geopandas
-# Inputs: rasters/landcover.tif, carbon_pools.csv
-# Outputs: carbon/erosion/pollination rasters, es_summary_table.csv
-run_and_save \
-  "ecosystem-services-assessment/compute_es.py" \
-  "$PYTHON_CMD" \
-  "skills/ecosystem-services-assessment/scripts/compute_es.py" \
-  "ecosystem-services-assessment" \
-  "$TEST_DATA/rasters/landcover.tif" \
-  "$TEST_DATA/carbon_pools.csv" \
-  "__OUTPUT__"
-
 # --- predictive-modeling-best-practices: spatial_cv.py ---
 # Requires: pandas, numpy, scikit-learn, matplotlib
 # Inputs: points_with_env.csv
@@ -263,29 +233,18 @@ run_and_save \
   "$TEST_DATA/points_with_env.csv" \
   "__OUTPUT__"
 
-# --- geoprocessing-for-ecology: stack_and_extract.py ---
+# --- species-distribution-modeling: stack_and_extract.py ---
 # Requires: rasterio, geopandas, pandas
-# NOTE: Requires raster input files not available in test data
-# TODO: Add when raster test fixtures are created
-# run_and_save \
-#   "geoprocessing-for-ecology/stack_and_extract.py" \
-#   "$PYTHON_CMD" \
-#   "skills/geoprocessing-for-ecology/scripts/stack_and_extract.py" \
-#   "geoprocessing-for-ecology" \
-#   "<raster_dir>" \
-#   "<points_csv>" \
-#   "__OUTPUT__"
-
-# --- landscape-connectivity: connectivity_analysis.py ---
-# Requires: networkx, numpy, matplotlib
-# Inputs: patches.csv (patch_id, x, y, area_ha)
-# Outputs: patch_metrics.csv, landscape_summary.csv, connectivity_graph.png
+# Inputs: rasters/ (bio1, bio12, landcover), raster_points.csv, raster_study_area.geojson
+# Outputs: predictors_stack.tif, points_with_env.csv, env_matrix.csv
 run_and_save \
-  "landscape-connectivity/connectivity_analysis.py" \
+  "species-distribution-modeling/stack_and_extract.py" \
   "$PYTHON_CMD" \
-  "skills/landscape-connectivity/scripts/connectivity_analysis.py" \
-  "landscape-connectivity" \
-  "$TEST_DATA/patches.csv" \
+  "skills/species-distribution-modeling/scripts/stack_and_extract.py" \
+  "species-distribution-modeling/stack" \
+  "$TEST_DATA/rasters" \
+  "$TEST_DATA/raster_points.csv" \
+  "$TEST_DATA/raster_study_area.geojson" \
   "__OUTPUT__"
 
 # --- ecological-impact-assessment: fragmentation_analysis.py ---
@@ -352,16 +311,6 @@ echo ""
 #   "community-ecology-ordination-r" \
 #   "$TEST_DATA/species_site_matrix.csv" \
 #   "$TEST_DATA/site_metadata.csv" \
-#   "__OUTPUT__"
-
-# --- environmental-time-series: trend_analysis.R ---
-# Requires: Kendall, trend, ggplot2
-# run_and_save \
-#   "environmental-time-series/trend_analysis.R" \
-#   "$R_CMD" \
-#   "skills/environmental-time-series/scripts/trend_analysis.R" \
-#   "environmental-time-series-r/trend" \
-#   "$TEST_DATA/ndvi_monthly_series.csv" \
 #   "__OUTPUT__"
 
 # --- occupancy-and-detection: occupancy_analysis.R ---

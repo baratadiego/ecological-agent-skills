@@ -65,3 +65,11 @@ def test_documents_cite_only_files_that_exist(doc):
     assert not cited - known, f"scripts that do not exist: {sorted(cited - known)}"
     links = [x.split("#")[0] for x in re.findall(r"\]\((?!https?:|mailto:|#)([^)\s]+)\)", text)]
     assert not [x for x in links if x and not (doc.parent / x).exists()]
+
+
+def test_smoke_cases_name_skills_and_workflows_that_exist():
+    cases = json.loads((ROOT / "tests/agent_smoke/smoke_test_cases.json").read_text(encoding="utf-8"))["cases"]
+    assert len({c["test_id"] for c in cases}) == len(cases)
+    named = {s for c in cases for s in c["expected_skills_invoked"] + c["should_NOT_invoke"]}
+    assert named == set(INDEX), "every skill needs a case, and a case cannot name another"
+    assert all((ROOT / "workflows" / c["expected_workflow"]).is_dir() for c in cases if "expected_workflow" in c)

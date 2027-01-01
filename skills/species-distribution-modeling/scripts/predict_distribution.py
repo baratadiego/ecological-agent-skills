@@ -87,7 +87,7 @@ def main() -> None:
         logger.error(
             "Predictor stack not found: %s\n"
             "  Probable cause: stack nao preparado.\n"
-            "  Previous skill que deveria ter produzido este input: geoprocessing-for-ecology",
+            "  Previous skill que deveria ter produzido este input: species-distribution-modeling (stack_and_extract)",
             args.predictor_tif,
         )
         sys.exit(1)

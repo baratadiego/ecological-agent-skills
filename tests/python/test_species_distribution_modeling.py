@@ -74,7 +74,7 @@ def test_sdm_pipeline_exits_nonzero_when_input_data_is_missing(tmp_path):
     root = Path(__file__).resolve().parents[2]
     r = subprocess.run(
         [sys.executable, str(root / "skills/species-distribution-modeling/scripts/sdm_pipeline.py"),
-         str(root / "skills/reproducible-ecology-pipeline/resources/params-yaml-template.yaml"),
+         str(root / "skills/species-distribution-modeling/resources/params-yaml-template.yaml"),
          str(tmp_path / "out")],
         cwd=tmp_path, capture_output=True, text=True, encoding="utf-8",
         env={**os.environ, "MPLBACKEND": "Agg", "PYTHONUTF8": "1"})

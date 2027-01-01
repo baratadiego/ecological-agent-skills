@@ -1,8 +1,10 @@
 # Worked Example: Ecosystem Services — Atlantic Forest Remnants (São Paulo)
 
+> **No longer covered.** No skill or script of this repository assesses ecosystem services. The usual tool is InVEST.
+
 > **Unverified numbers.** The data and model outputs behind the figures below are not archived in this repository, so they cannot be verified. Treat them as illustrations of the workflow and the output format: do not cite them or use them as reference values.
 
-**Workflow:** assess-ecosystem-services  
+**Workflow:** none (the former assess-ecosystem-services was removed)  
 **System:** Atlantic Forest remnants in São Paulo state  
 **Study area:** ~248,000 km² (state of São Paulo)  
 **Land cover:** MapBiomas Collection 8, 2022  

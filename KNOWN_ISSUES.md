@@ -28,12 +28,12 @@ Problems encountered with packages or configurations that may affect users of th
 
 ---
 
-## Issue: camtrapR fails with spaces in file paths on Windows
+## Issue: IUCN Red List download uses a retired API
 
-- **Skill affected:** camera-trap-processing
-- **Package/version:** camtrapR >= 2.2.0 on Windows
-- **Symptom:** `recordTable()` returns "Error in file(file, 'rt'): cannot open connection" when the image directory path contains spaces (e.g., `C:\Users\My Name\camera_data\`).
-- **Cause:** camtrapR internally uses `system()` calls that do not properly quote file paths with spaces on Windows.
-- **Solution:** Move camera trap image directories to a path without spaces (e.g., `C:\camtrap_data\`), or create a symbolic link: `mklink /D C:\camtrap C:\Users\My Name\camera_data`.
-- **Reported:** 2026-02-22
-- **Status:** Open — documented in `skills/camera-trap-processing/SKILL.md` Notes section.
+- **Skill affected:** ecological-data-foundation
+- **Scripts:** `download_from_iucn.R`, `download_from_iucn.py`
+- **Symptom:** the request fails, or the R script stops because `rl_search()` does not exist in `rredlist` 1.0 or later.
+- **Cause:** both scripts call version 3 of the IUCN API, which was replaced by version 4. Not tested against the live service.
+- **Solution:** look the species up at <https://www.iucnredlist.org>, or write the request with `rredlist` 1.0 or later and a version 4 key.
+- **Reported:** 2027-01-01
+- **Status:** Open

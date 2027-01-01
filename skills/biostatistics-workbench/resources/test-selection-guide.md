@@ -51,6 +51,7 @@ Use Welch's t-test by default: it loses little when the variances are equal.
 | Ordinal vs ordinal | Kendall | τ |
 | Binary vs binary | Chi-square | φ (phi) |
 | Continuous vs binary | Point-biserial | r_pb |
+| One series over time (autocorrelated) | Mann-Kendall, or seasonal Kendall with an annual cycle; see `trend-rules.md` | τ, Sen slope |
 
 ## Step 6 — Multivariate Association
 

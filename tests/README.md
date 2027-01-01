@@ -1,6 +1,6 @@
 # Test Suite — ecological-agent-skills
 
-Automated tests for all 17 skills using **pytest** (Python) and **testthat** (R).
+Automated tests for all skills using **pytest** (Python) and **testthat** (R).
 
 ---
 
@@ -8,53 +8,28 @@ Automated tests for all 17 skills using **pytest** (Python) and **testthat** (R)
 
 ```
 tests/
+├── ci_check.sh                   ← structure of the repository
+├── lint_skill_md.sh              ← headings and fields of each SKILL.md
+├── verify_env.sh                 ← geospatial libraries
+├── run_examples.sh               ← examples with real data, compared with expected.csv
+├── agent_smoke/                  ← prompts for a person to try on an agent
 ├── data/                         ← synthetic test datasets (see data/README.md)
-├── python/
-│   ├── conftest.py               ← shared fixtures
-│   ├── pytest.ini                ← pytest configuration
-│   ├── run_all_tests.sh          ← run full suite
-│   ├── test_data_integrity.py    ← validates all test datasets first
-│   ├── test_acoustic_monitoring.py
-│   ├── test_biostatistics_workbench.py
-│   ├── test_camera_trap.py
-│   ├── test_community_ecology.py
-│   ├── test_download_sources.py
-│   ├── test_ecological_data_foundation.py
-│   ├── test_ecosystem_services.py
-│   ├── test_environmental_time_series.py
-│   ├── test_geoprocessing.py
-│   ├── test_integration.py
-│   ├── test_landscape_connectivity.py
-│   ├── test_logging_and_errors.py
-│   ├── test_model_validation.py
-│   ├── test_occupancy.py
-│   ├── test_population_viability.py
-│   ├── test_predictive_modeling.py
-│   ├── test_reproducible_pipeline.py
-│   ├── test_spatial_prioritization.py
-│   └── test_species_distribution_modeling.py
-└── r/
-    ├── run_all_tests.R           ← run full suite
-    ├── test-acoustic-monitoring.R
-    ├── test-baci-impact.R
-    ├── test-biostatistics-workbench.R
-    ├── test-camera-trap.R
-    ├── test-community-ecology.R
-    ├── test-download-sources.R
-    ├── test-ecological-data-foundation.R
-    ├── test-ecosystem-services.R
-    ├── test-environmental-time-series.R
-    ├── test-geoprocessing.R
-    ├── test-landscape-connectivity.R
-    ├── test-logging-and-errors.R
-    ├── test-model-validation.R
-    ├── test-occupancy.R
-    ├── test-population-viability.R
-    ├── test-predictive-modeling.R
-    ├── test-reproducible-ecology-pipeline.R
-    ├── test-spatial-prioritization.R
-    └── test-species-distribution-modeling.R
+├── regression/                   ← outputs compared with saved references
+├── python/                       ← test_*.py (pytest), conftest.py, pytest.ini, run_all_tests.sh
+└── r/                            ← test-*.R (testthat), run_all_tests.R
 ```
+
+Most files are named after a skill or a script. These cover something else:
+
+| File | Checks |
+|------|--------|
+| `python/test_data_integrity.py` | The test datasets themselves |
+| `python/test_skill_docs.py` | Commands, files and skills named in the documents exist |
+| `python/test_package_lists.py` | `setup/`, `requirements.txt`, `environment*.yaml` and `renv.lock` hold what the scripts load; `ci.yml` installs what the tests ask for |
+| `python/test_installer.py` | `bin/install.mjs` |
+| `python/test_integration.py`, `python/test_sdm_workflow.py`, `r/test-sdm-workflow.R` | Steps in sequence |
+| `python/test_logging_and_errors.py`, `r/test-logging-and-errors.R` | Logs and error messages |
+| `python/test_benchmark_simulated.py` | The benchmark |
 
 ---
 
@@ -99,11 +74,11 @@ Example: `test_shannon_zero_for_monoculture`, `test_tss_range`.
 
 ### Integration tests (marked `slow`)
 Run the full script as a subprocess and verify output files.
-Example: `test_script_produces_outputs`, `test_recovery_script_produces_files`.
+Example: `test_clean_produces_output_files`.
 
 ### Data integrity tests
 `test_data_integrity.py` runs before everything else and verifies:
-- All 11 test CSV files exist and are non-empty
+- The test CSV files exist and are non-empty
 - Known signals are present (breakpoint in NDVI, BACI effect, model AUC)
 - Data types and ranges are valid
 
@@ -114,7 +89,7 @@ Example: `test_script_produces_outputs`, `test_recovery_script_produces_files`.
 1. Write new test functions in the appropriate file (same skill = same file)
 2. Use the fixtures from `conftest.py` for shared data
 3. Mark slow tests with `@pytest.mark.slow`
-4. Update this README if you add a new test file
+4. Name the file after the skill or script; add it to the table above if it covers something else
 
 ---
 
@@ -126,7 +101,9 @@ Example: `test_script_produces_outputs`, `test_recovery_script_produces_files`.
 | `numpy`, `pandas`, `scipy` | All Python tests |
 | `scikit-learn` | `test_model_validation.py`, `test_predictive_modeling.py` |
 | `scikit-bio` | One comparison in `test_community_scripts.py` (optional — skipped if missing) |
+| `rasterio`, `geopandas`, `shapely` | Raster tests, such as `test_stack_and_extract.py` (skipped if missing) |
 | `testthat` | All R tests |
+| `terra`, `sf` | `test-stack-and-extract.R`, `test-connectivity-metrics.R`, `test-sdm-*.R` (optional — skipped if missing) |
 | `vegan` | `test-community-ecology.R`, `test-community-scripts.R` (optional — skipped if missing) |
 | `unmarked` | `test-occupancy.R` (optional — skipped if missing) |
 | `glmmTMB` | `test-baci-impact.R` (optional — skipped if missing) |

@@ -1,6 +1,6 @@
 # Skill Catalog — ecological-agent-skills
 
-A quick-reference index for all 17 skills. Each row summarises the skill's domain, when to invoke it, expected inputs, expected outputs, and which workflows depend on it.
+A quick-reference index for all 9 skills. Each entry summarises the skill's domain, when to invoke it, expected inputs, expected outputs, and which workflows depend on it.
 
 ---
 
@@ -8,96 +8,106 @@ A quick-reference index for all 17 skills. Each row summarises the skill's domai
 
 | # | Skill | Domain | Phase | Maturity |
 |---|-------|--------|-------|----------|
-| 1 | [ecological-data-foundation](#1-ecological-data-foundation) | Data management | 1 | core |
-| 2 | [geoprocessing-for-ecology](#2-geoprocessing-for-ecology) | Spatial analysis | 1 | experimental |
-| 3 | [biostatistics-workbench](#3-biostatistics-workbench) | Statistics | 1 | core |
-| 4 | [predictive-modeling-best-practices](#4-predictive-modeling-best-practices) | ML / modeling | 1 | core |
-| 5 | [model-validation-and-uncertainty](#5-model-validation-and-uncertainty) | Evaluation | 2 | core |
-| 6 | [species-distribution-modeling](#6-species-distribution-modeling) | SDM / ENM | 2 | core |
-| 7 | [occupancy-and-detection](#7-occupancy-and-detection) | Occupancy models | 3 | core |
-| 8 | [community-ecology-ordination](#8-community-ecology-ordination) | Community ecology | 3 | core |
-| 9 | [ecological-impact-assessment](#9-ecological-impact-assessment) | Impact & pressure | 2 | core |
-| 10 | [environmental-time-series](#10-environmental-time-series) | Time series | 2 | experimental |
-| 11 | [ecosystem-services-assessment](#11-ecosystem-services-assessment) | ES valuation | 3 | experimental |
-| 12 | [reproducible-ecology-pipeline](#12-reproducible-ecology-pipeline) | Reproducibility | 1 | experimental |
-| 13 | [camera-trap-processing](#13-camera-trap-processing) | Camera traps / wildlife monitoring | 4 | experimental |
-| 14 | [acoustic-monitoring](#14-acoustic-monitoring) | Bioacoustics / soundscape ecology | 4 | experimental |
-| 15 | [landscape-connectivity](#15-landscape-connectivity) | Landscape connectivity / corridors | 4 | experimental |
-| 16 | [population-viability-analysis](#16-population-viability-analysis) | Population viability / extinction risk | 4 | core |
-| 17 | [spatial-prioritization](#17-spatial-prioritization) | Conservation planning / reserve design | 4 | experimental |
+| 1 | [ecological-data-foundation](#1-ecological-data-foundation) | Data management, provenance | 1 | core |
+| 2 | [biostatistics-workbench](#2-biostatistics-workbench) | Statistics, trends | 1 | core |
+| 3 | [predictive-modeling-best-practices](#3-predictive-modeling-best-practices) | ML / modeling | 1 | core |
+| 4 | [model-validation-and-uncertainty](#4-model-validation-and-uncertainty) | Evaluation | 2 | core |
+| 5 | [species-distribution-modeling](#5-species-distribution-modeling) | SDM / ENM, predictor rasters | 2 | core |
+| 6 | [occupancy-and-detection](#6-occupancy-and-detection) | Occupancy models, camera traps | 3 | core |
+| 7 | [community-ecology-ordination](#7-community-ecology-ordination) | Community ecology | 3 | core |
+| 8 | [ecological-impact-assessment](#8-ecological-impact-assessment) | Impact, fragmentation, connectivity | 2 | core |
+| 9 | [population-viability-analysis](#9-population-viability-analysis) | Population viability / extinction risk | 3 | core |
 
-**Maturity.** *Core*: the scripts are tested end to end against data with a known answer. *Experimental*: the guidance is
-usable, but the scripts are not checked against known answers and the example results are unverified; check each result
-against an independent source.
+**Maturity.** All skills are *core*: their main scripts are tested end to end against data with a known answer. Outputs that
+the agent writes itself, without a script, are marked in each `SKILL.md`. A new skill without such tests starts as *experimental*.
+
+---
+
+## Not Covered
+
+No skill here does the following. Use the tool named instead of adapting one of the skills.
+
+| Topic | Usual tool |
+|---|---|
+| Spatial conservation prioritization, reserve design | prioritizr (R) |
+| Ecosystem services: carbon, water yield, erosion, valuation | InVEST |
+| Acoustic recordings: species detection, acoustic indices | BirdNET-Analyzer, scikit-maad |
+| Corridors: least-cost paths, circuit theory, resistance surfaces | Circuitscape |
+| Daily activity patterns and temporal overlap | overlap, activity (R) |
+| Breakpoints and recovery time in time series | bfast (R) |
+| Download of climate layers | geodata (R) |
+| Satellite image processing | Google Earth Engine |
+| Buffers, spatial joins, overlays | sf (R), geopandas (Python) |
+
+### Skills merged into others
+
+| Former skill | What remains | Now in |
+|---|---|---|
+| geoprocessing-for-ecology | `stack_and_extract.R`, `stack_and_extract.py` | species-distribution-modeling |
+| camera-trap-processing | `camera_history.R` | occupancy-and-detection |
+| landscape-connectivity | `connectivity_metrics.R` | ecological-impact-assessment |
+| environmental-time-series | `trend_analysis.py` | biostatistics-workbench |
+| reproducible-ecology-pipeline | `export_session.R`, template for provenance and decision log | ecological-data-foundation |
 
 ---
 
 ## Skill Details
 
 ### 1. ecological-data-foundation
-**Domain:** Data ingestion, cleaning, schema validation, metadata, initial QA  
-**When to use:** At the start of any quantitative ecology project, before spatial operations or modeling.  
-**Inputs:** Raw occurrence records, field survey tables, environmental rasters, sensor exports, CSV/XLSX/GDB files  
-**Outputs:** Cleaned, validated dataset; QA report; metadata record; standardised schema  
+**Domain:** Data cleaning and download, schema validation, metadata, provenance, packaging of a finished analysis  
+**When to use:** At the start of any project, before modeling; again at the end, to record provenance and decisions and to pack the analysis so that it can be run again.  
+**Inputs:** Raw occurrence records, field survey tables; for the package, the file with the commands that were run and the results folder  
+**Outputs:** Cleaned, validated dataset; QA report; metadata record; provenance table and decision log; `analysis.Rmd`, which runs the analysis again and compares the numbers, with checksums  
 **Used by workflows:** all  
 
 ---
 
-### 2. geoprocessing-for-ecology
-**Domain:** Coordinate reference systems, raster/vector operations, spatial extraction  
-**When to use:** Whenever spatial data needs to be reprojected, clipped, buffered, intersected, or used to extract environmental values.  
-**Inputs:** Shapefiles, GeoTIFFs, occurrence points, study area polygon  
-**Outputs:** Reprojected/masked layers, extracted raster values, spatial join tables, buffer polygons  
-**Used by workflows:** run-sdm-study, assess-ecological-impact, build-fire-risk-map, analyze-environmental-change, assess-ecosystem-services  
+### 2. biostatistics-workbench
+**Domain:** Hypothesis testing, GLM/GLMM, assumption checking, effect size, confidence intervals, trends in time series  
+**When to use:** For inferential statistics, model selection between statistical models, validating assumptions of any test, or testing whether a series (NDVI, rainfall, temperature, abundance) rises or falls over the years.  
+**Inputs:** Tabular ecological data, response and predictor variables; for trends, a table with date, value and optional site  
+**Outputs:** Model comparison table (AICc), coefficients and effect sizes with 95% CI, VIF, residual diagnostics; for trends, seasonal Kendall test corrected for autocorrelation, Sen slope per year and seasonal anomalies  
+**Used by workflows:** assess-ecological-impact, analyze-environmental-change, analyze-community-structure, produce-technical-report  
 
 ---
 
-### 3. biostatistics-workbench
-**Domain:** Hypothesis testing, GLM/GLMM, assumption checking, effect size, confidence intervals  
-**When to use:** For inferential statistics, model selection between statistical models, or validating assumptions of any test.  
-**Inputs:** Tabular ecological data, response and predictor variables  
-**Outputs:** Model comparison table (AICc), coefficients and effect sizes with 95% CI, VIF, residual diagnostics  
-**Used by workflows:** assess-ecological-impact, analyze-community-structure, run-occupancy-analysis, assess-ecosystem-services  
-
----
-
-### 4. predictive-modeling-best-practices
+### 3. predictive-modeling-best-practices
 **Domain:** Train/test split, cross-validation, hyperparameter tuning, collinearity, overfitting, data leakage  
 **When to use:** Before fitting any machine learning or algorithmic model (SDM, random forest, BRT, etc.).  
 **Inputs:** Feature matrix, target variable, candidate model list  
 **Outputs:** CV strategy, tuning results, collinearity report, leakage audit  
-**Used by workflows:** run-sdm-study, build-fire-risk-map  
+**Used by workflows:** run-sdm-study, run-multispecies-screening, run-occupancy-analysis, build-fire-risk-map  
 
 ---
 
-### 5. model-validation-and-uncertainty
+### 4. model-validation-and-uncertainty
 **Domain:** Performance metrics, calibration, sensitivity analysis, external validation, uncertainty quantification  
 **When to use:** After any model is fitted; always required before reporting results.  
 **Inputs:** Model object, validation dataset, predictions  
 **Outputs:** AUC/TSS/RMSE/etc., calibration plots, sensitivity report, uncertainty maps/intervals  
-**Used by workflows:** run-sdm-study, assess-ecological-impact, analyze-community-structure, build-fire-risk-map, run-occupancy-analysis  
+**Used by workflows:** run-sdm-study, run-multispecies-screening, run-occupancy-analysis, run-camera-trap-occupancy, assess-ecological-impact, analyze-community-structure, build-fire-risk-map  
 
 ---
 
-### 6. species-distribution-modeling
-**Domain:** SDM/ENM full pipeline (MaxEnt, BRT, ensemble, projection)  
-**When to use:** To model the potential or realised distribution of one or more species.  
-**Inputs:** Cleaned occurrence records, environmental predictor stack, study area extent  
-**Outputs:** Suitability map, variable importance, model ensemble, projection under scenarios  
-**Used by workflows:** run-sdm-study  
+### 5. species-distribution-modeling
+**Domain:** SDM/ENM full pipeline: predictor rasters (clip, align, stack, extract), MaxEnt, BRT, random forest, ensemble, projection  
+**When to use:** To model the potential or realised distribution of one or more species, or to prepare rasters and read their values at points.  
+**Inputs:** Cleaned occurrence records, predictor rasters (any grid) or a stack, study area polygon  
+**Outputs:** Predictor stack, points with predictor values, suitability map, variable importance, ensemble, projection under scenarios  
+**Used by workflows:** run-sdm-study, run-multispecies-screening, build-fire-risk-map  
 
 ---
 
-### 7. occupancy-and-detection
-**Domain:** Single-season and dynamic occupancy models, imperfect detection, replicate surveys  
-**When to use:** When detection is imperfect and the goal is to estimate occupancy probability separately from detection probability.  
-**Inputs:** Detection/non-detection matrix, site covariates, observation covariates  
-**Outputs:** Occupancy estimates (ψ), detection estimates (p), covariate effects, AIC table  
-**Used by workflows:** run-occupancy-analysis  
+### 6. occupancy-and-detection
+**Domain:** Single-season and dynamic occupancy models, imperfect detection, replicate surveys, camera-trap records  
+**When to use:** When detection is imperfect and occupancy must be estimated separately from it. Also turns identified camera-trap records (CSV) into detection histories, trap nights and RAI.  
+**Inputs:** Detection/non-detection matrix, or camera-trap records, stations and failures; site covariates, observation covariates  
+**Outputs:** Occupancy estimates (ψ), detection estimates (p), covariate effects, AIC table; for camera traps, detection histories, effort and RAI  
+**Used by workflows:** run-occupancy-analysis, run-camera-trap-occupancy  
 
 ---
 
-### 8. community-ecology-ordination
+### 7. community-ecology-ordination
 **Domain:** NMDS, PCA, PCoA, diversity indices, cluster analysis, community composition  
 **When to use:** For multivariate analysis of species assemblages, beta diversity, or community structure comparisons.  
 **Inputs:** Species × site matrix, environmental metadata  
@@ -106,117 +116,54 @@ against an independent source.
 
 ---
 
-### 9. ecological-impact-assessment
-**Domain:** BACI design, before/after analysis, landscape fragmentation, anthropogenic pressure synthesis  
-**When to use:** To quantify the effect of a disturbance, land-use change, or management intervention on ecological indicators.  
-**Inputs:** Pre/post datasets, control/impact site data, pressure layers  
-**Outputs:** Impact magnitude estimates, fragmentation metrics, pressure index, synthesis narrative  
-**Used by workflows:** assess-ecological-impact, build-fire-risk-map, analyze-environmental-change  
+### 8. ecological-impact-assessment
+**Domain:** BACI design, before/after analysis, landscape fragmentation, habitat connectivity (IIC, PC, dPC), anthropogenic pressure synthesis  
+**When to use:** To quantify the effect of a disturbance, land-use change, or management intervention on ecological indicators, to measure fragmentation, or to rank habitat patches by their importance for connectivity.  
+**Inputs:** Pre/post datasets, control/impact site data, land cover map, pressure layers; for connectivity, patch polygons with `patch_id` and the dispersal distance  
+**Outputs:** Impact magnitude estimates, fragmentation metrics, connectivity metrics, importance of each patch, pressure index, synthesis narrative  
+**Used by workflows:** assess-ecological-impact, assess-landscape-connectivity, analyze-environmental-change, build-fire-risk-map  
 
 ---
 
-### 10. environmental-time-series
-**Domain:** Trend detection, seasonality decomposition, breakpoint analysis, anomaly detection, recovery trajectories  
-**When to use:** For any temporal ecological signal: NDVI, temperature, rainfall, species abundance index, etc.  
-**Inputs:** Time-indexed environmental or ecological variable (tabular or raster stack)  
-**Outputs:** Trend estimate, seasonal component, breakpoint dates, anomaly flags, recovery rate  
-**Used by workflows:** build-fire-risk-map, analyze-environmental-change  
-
----
-
-### 11. ecosystem-services-assessment
-**Domain:** ES indicators, provisioning/regulating/cultural service quantification, trade-off analysis  
-**When to use:** To evaluate and spatially represent ecosystem services across a landscape.  
-**Inputs:** Land cover map, biophysical data, socioeconomic layers, study area  
-**Outputs:** ES indicator maps, trade-off matrix, summary table by land cover class  
-**Used by workflows:** assess-ecosystem-services  
-
----
-
-### 12. reproducible-ecology-pipeline
-**Domain:** Provenance tracking, parameter logging, decision audit, reproducibility checklist
-**When to use:** Throughout every project; mandatory before any publication or technical report.
-**Inputs:** Any intermediate or final analytical outputs, code, model parameters
-**Outputs:** Reproducibility checklist, parameter manifest, decision log, audit trail
-**Used by workflows:** all
-
----
-
-### 13. camera-trap-processing
-**Domain:** Camera trap data processing, detection events, diel activity patterns, temporal overlap
-**When to use:** When processing camera trap image records into structured detection data, computing activity patterns, or generating detection histories for occupancy modeling.
-**Inputs:** Image directory, camera station metadata (GPS, deployment dates), species list, independence threshold (default 30 min)
-**Outputs:** Record table (CSV), detection history matrix, camera operation summary, trap effort table, activity overlap plots
-**Used by workflows:** (standalone; feeds into occupancy-and-detection)
-
----
-
-### 14. acoustic-monitoring
-**Domain:** Passive acoustic monitoring, soundscape indices (ACI, NDSI, ADI), automated species detection
-**When to use:** When processing audio recordings from AudioMoth, SM4, or similar recorders to compute soundscape indices or detect species via BirdNET or similar classifiers.
-**Inputs:** Audio directory (WAV/FLAC), recording metadata, species list (optional), location coordinates
-**Outputs:** Acoustic indices time series (CSV), detection list with confidence scores, species accumulation curve, soundscape heatmap
-**Used by workflows:** run-acoustic-monitoring; pairs with environmental-time-series
-
----
-
-### 15. landscape-connectivity
-**Domain:** Habitat connectivity, resistance surfaces, graph-theoretic metrics (IIC, dPC), corridor identification
-**When to use:** To assess landscape connectivity for a focal species, identify wildlife corridors, rank patches by importance, or detect pinchpoints using Circuitscape or graph-based approaches.
-**Inputs:** Habitat patch layer, dispersal distance (m), land cover raster, resistance value table
-**Outputs:** Patch importance metrics (CSV), resistance surface (TIF), connectivity graph plot, pinchpoint map
-**Used by workflows:** (standalone; depends on geoprocessing-for-ecology)
-
----
-
-### 16. population-viability-analysis
+### 9. population-viability-analysis
 **Domain:** Matrix population models (Leslie/Lefkovitch), stochastic PVA, extinction risk, IUCN Criterion E
 **When to use:** To project population trajectories, estimate extinction probability, compute lambda/elasticity/sensitivity, or assess a species against IUCN Criterion E quantitative thresholds.
 **Inputs:** Vital rates (survival, fecundity per stage/age), initial population size, time horizon, quasi-extinction threshold
 **Outputs:** Lambda summary, sensitivity/elasticity matrices, stochastic PVA trajectories, extinction probability curve, IUCN Criterion E classification
-**Used by workflows:** (standalone; depends on biostatistics-workbench)
-
----
-
-### 17. spatial-prioritization
-**Domain:** Systematic conservation planning, prioritizr (ILP), Marxan, Zonation, protected area network design
-**When to use:** To identify priority areas for conservation, design reserve networks with representation targets, calibrate boundary length modifier (BLM), or evaluate existing protected area coverage.
-**Inputs:** Planning unit raster, species/feature distribution rasters, representation targets, cost layer, locked-in/out areas
-**Outputs:** Optimal solution map (TIF), feature representation table, cost summary, irreplaceability map, BLM calibration curve, portfolio frequency map
-**Used by workflows:** (standalone; depends on species-distribution-modeling, ecosystem-services-assessment)
+**Used by workflows:** run-population-viability  
 
 ---
 
 ## Workflow × Skill Matrix
 
-|  | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 |
-|--|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|
-| run-sdm-study | ✓ | ✓ | | ✓ | ✓ | ✓ | | | | | | ✓ | | | | | |
-| assess-ecological-impact | ✓ | ✓ | ✓ | | ✓ | | | | ✓ | | | ✓ | | | | | |
-| analyze-community-structure | ✓ | | ✓ | | ✓ | | | ✓ | | | | ✓ | | | | | |
-| build-fire-risk-map | ✓ | ✓ | | ✓ | ✓ | | | | ✓ | ✓ | | | | | | | |
-| run-occupancy-analysis | ✓ | | ✓ | | ✓ | | ✓ | | | | | ✓ | | | | | |
-| analyze-environmental-change | ✓ | ✓ | | | | | | | ✓ | ✓ | | ✓ | | | | | |
-| assess-ecosystem-services | ✓ | ✓ | ✓ | | | | | | | | ✓ | ✓ | | | | | |
-| produce-technical-report | | | ✓ | | | | | | | | | ✓ | | | | | |
-| run-multispecies-screening | ✓ | ✓ | | ✓ | ✓ | ✓ | | | | | | | | | | | |
-| run-camera-trap-occupancy | ✓ | | | | ✓ | | ✓ | | | | | ✓ | ✓ | | | | |
-| assess-landscape-connectivity | ✓ | ✓ | | | ✓ | | | | | | | ✓ | | | ✓ | | |
-| run-population-viability | ✓ | | ✓ | | ✓ | | | | | | | ✓ | | | | ✓ | |
-| run-conservation-prioritization | ✓ | ✓ | | | | ✓ | | | | | | ✓ | | | | | ✓ |
-| run-acoustic-monitoring | ✓ | | ✓ | | ✓ | | | | | | | ✓ | | ✓ | | | |
+|  | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+|--|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| run-sdm-study | ✓ |   | ✓ | ✓ | ✓ |   |   |   |   |
+| run-multispecies-screening | ✓ |   | ✓ | ✓ | ✓ |   |   |   |   |
+| run-occupancy-analysis | ✓ |   | ✓ | ✓ |   | ✓ |   |   |   |
+| run-camera-trap-occupancy | ✓ |   |   | ✓ |   | ✓ |   |   |   |
+| assess-ecological-impact | ✓ | ✓ |   | ✓ |   |   |   | ✓ |   |
+| assess-landscape-connectivity | ✓ |   |   |   |   |   |   | ✓ |   |
+| analyze-environmental-change | ✓ | ✓ |   |   |   |   |   | ✓ |   |
+| analyze-community-structure | ✓ | ✓ |   | ✓ |   |   | ✓ |   |   |
+| run-population-viability | ✓ |   |   |   |   |   |   |   | ✓ |
+| build-fire-risk-map | ✓ |   | ✓ | ✓ | ✓ |   |   | ✓ |   |
+| produce-technical-report | ✓ | ✓ |   |   |   |   |   |   |   |
 
 ---
 
-## New Resources Added in v1.1.0
+## Main Resources and Scripts
 
 ### skills/species-distribution-modeling/
 | File | Description |
 |---|---|
+| `scripts/stack_and_extract.R`, `scripts/stack_and_extract.py` | Clip, align and stack rasters; values at points |
+| `resources/raster-preparation.md` | Climate layers, units, common grid, CRS for areas and distances |
+| `resources/params-yaml-template.yaml` | Parameters of an SDM run |
 | `resources/maxent-calibration-guide.md` | RM × FC grid, OR_AICc criterion, kuenm vs ENMeval comparison |
 | `resources/climate-scenario-preparation.md` | CHELSA/WorldClim sources, SSPs, mandatory preparation pipeline |
 | `scripts/tune_maxnet.R` | ENMeval calibration grid search (35 models), OR_AICc selection |
-| `scripts/prepare_future_layers.R` | Reproject, crop, compareGeom, layer-name verification for future stacks |
+| `scripts/prepare_future_layers.R` | Align future layers to the current stack, check their names; class layers named in the last argument are not interpolated |
 
 ### skills/predictive-modeling-best-practices/
 | File | Description |
@@ -235,54 +182,30 @@ against an independent source.
 | `resources/gbif-data-citation-guide.md` | DOI retrieval, occ_search vs occ_download, ODMAP O4 reporting |
 | `scripts/download_from_gbif.R` | Single + batch GBIF download with DOI, rgbif, filters, metadata |
 | `scripts/download_from_gbif.py` | Python equivalent via pygbif |
+| `resources/provenance-and-decision-log-template.md` | Blank provenance table and decision entry |
+| `scripts/export_session.R` | Packs a finished analysis so that it can be run again and its tables compared |
 
----
-
-## Advanced Skills (v2.0.0)
-
-### skills/camera-trap-processing/
+### skills/occupancy-and-detection/
 | File | Description |
 |---|---|
-| `SKILL.md` | Skill manifest (skill_version: 1.0.0) |
-| `resources/detection-event-definition-guide.md` | Independence threshold by taxon, RAI sensitivity table, decision_log format |
-| `resources/camtrapR-workflow-guide.md` | camtrapR directory structure, recordTable, detectionHistory, cameraOperation |
-| `resources/activity-patterns-reference.md` | Dhat estimators, overlap interpretation, circular statistics, min sample sizes |
-| `scripts/process_camtrap_data.R` | Full camtrapR pipeline: recordTable → detectionHistory → trap effort |
-| `scripts/estimate_activity.R` | Diel activity curves, Dhat4 bootstrap CI, circular stats, overlap plots |
-| `scripts/process_camtrap_data.py` | Pure Python CSV-based summary and detection timeline (no camtrapR dependency) |
-| `examples/example-prompts.md` | 5 prompt scenarios |
-| `examples/leopard_serengeti_example.md` | Full walkthrough: leopard diel activity, temporal overlap, occupancy modelling |
+| `scripts/camera_history.R` | Camera-trap records, stations and failures → detection histories, effort, events, RAI |
+| `resources/camera-trap-events.md` | Independent events, trap nights, RAI, dates |
 
-### skills/acoustic-monitoring/
+### skills/ecological-impact-assessment/
 | File | Description |
 |---|---|
-| `SKILL.md` | Skill manifest (skill_version: 1.0.0) |
-| `resources/acoustic-indices-reference.md` | ACI, BI, NDSI, H, ADI, AEI comparison table, noise sensitivity, soundecology R code |
-| `resources/species-id-tools-comparison.md` | BirdNET vs RavenPro vs others, confidence score table, validation protocol |
-| `resources/soundscape-ecology-guide.md` | NDSI biophony/anthrophony framework, diel control model, rarefaction |
-| `scripts/compute_acoustic_indices.R` | Batch ACI/BI/NDSI/H/ADI/AEI computation, heatmap output, soundecology |
-| `scripts/batch_species_detection.py` | BirdNET batch detection, confidence filtering, species accumulation |
-| `scripts/compute_acoustic_indices.py` | Python ACI/BI/NDSI/H implementation with librosa, matplotlib heatmap |
-| `examples/example-prompts.md` | 5 prompt scenarios |
-| `examples/temperate_forest_birds_example.md` | Full walkthrough: AudioMoth, BirdNET, mixed-effects model, habitat comparison |
+| `scripts/connectivity_metrics.R` | IIC, PC, ECA and the importance of each patch (dIIC, dPC) from edge-to-edge distances |
+| `resources/connectivity-indices.md` | Meaning and limits of the indices, choice of distance |
 
-### skills/landscape-connectivity/
+### skills/biostatistics-workbench/
 | File | Description |
 |---|---|
-| `SKILL.md` | Skill manifest (skill_version: 1.0.0) |
-| `resources/graph-theory-for-ecology.md` | IIC, PC, dIIC, dPC, BC — formulas, R code, interpretation table |
-| `resources/resistance-surface-guide.md` | Resistance value tables, reclassification R code, multi-layer combination |
-| `resources/circuitscape-parameter-guide.md` | INI configuration, R wrapper, pinchpoint extraction, pitfalls |
-| `scripts/connectivity_metrics.R` | IIC, PC, dIIC, dPC, betweenness centrality, graph visualisation |
-| `scripts/resistance_surface.R` | LC reclassification + optional slope + road-proximity resistance layers |
-| `scripts/connectivity_analysis.py` | networkx IIC/PC/dPC, pairwise least-cost paths, matplotlib network plot |
-| `examples/example-prompts.md` | 5 prompt scenarios |
-| `examples/jaguar_mesoamerica_corridor_example.md` | Full walkthrough: MBC corridor analysis, Circuitscape, scenario analysis |
+| `scripts/trend_analysis.py` | Seasonal Kendall test corrected for autocorrelation, Sen slope, anomalies |
+| `resources/trend-rules.md` | Rules for the test and its measured rate of false trends |
 
 ### skills/population-viability-analysis/
 | File | Description |
 |---|---|
-| `SKILL.md` | Skill manifest (skill_version: 1.0.0) |
 | `resources/matrix-model-guide.md` | Leslie vs Lefkovitch, R code for λ/sensitivity/elasticity, uncertainty |
 | `resources/extinction-risk-thresholds.md` | IUCN Criterion E table, 50/500 rule, CV thresholds, stochastic guidance |
 | `resources/sensitivity-elasticity-reference.md` | LTRE, prospective vs retrospective, stochastic elasticity, management use |
@@ -291,25 +214,6 @@ against an independent source.
 | `scripts/pva_analysis.py` | Both analyses in Python |
 | `examples/example-prompts.md` | 5 prompt scenarios |
 | `examples/african_elephant_pva_example.md` | Walkthrough with made-up rates: elasticity, drought year, extinction risk, adult survival limit |
-
-### skills/spatial-prioritization/
-| File | Description |
-|---|---|
-| `SKILL.md` | Skill manifest (skill_version: 1.0.0) |
-| `resources/prioritizr-formulation-guide.md` | Problem types, BLM calibration, HiGHS solver, irreplaceability, pitfalls |
-| `resources/marxan-vs-prioritizr-comparison.md` | Tool comparison table, when to use each, irreplaceability comparison |
-| `resources/cost-surface-reference.md` | Opportunity cost construction, normalisation, locked-in/out, pitfalls |
-| `resources/representation-targets-guide.md` | 30×30, IUCN-based, log-linear targets, weights, shortfall curves |
-| `scripts/run_prioritization.R` | Min-set or max-coverage ILP, BLM, locked constraints, irreplaceability output |
-| `scripts/prioritization_sensitivity.R` | BLM calibration, target sensitivity, cost scenarios, portfolio frequency |
-| `examples/example-prompts.md` | 5 prompt scenarios |
-| `examples/biodiversity_hotspot_prioritization_example.md` | Full walkthrough: Atlantic Forest 85 species, 30% targets, sensitivity |
-
-### workflows/
-| File | Description |
-|---|---|
-| `run-multispecies-screening/WORKFLOW.md` | 9th workflow — rapid multi-species SDM screening with priority classification |
-| All 8 existing WORKFLOWs | Added `## Decision Points` section with condition → diagnosis → action tables |
 
 ---
 

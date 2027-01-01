@@ -387,13 +387,13 @@ SKILL_SCRIPTS["ecological-data-foundation/py"]="python:skills/ecological-data-fo
 
 # --- biostatistics-workbench ---
 SKILL_SCRIPTS["biostatistics-workbench/py"]="python:skills/biostatistics-workbench/scripts/glm_pipeline.py:tests/data/points_with_env.csv pa --predictors bio1,bio12,NDVI $TMP_DIR/biostatistics-workbench"
+SKILL_SCRIPTS["biostatistics-workbench/trend"]="python:skills/biostatistics-workbench/scripts/trend_analysis.py:tests/data/ndvi_monthly_series.csv $TMP_DIR/biostatistics-workbench/trend --value value --period 12"
+
+# --- species-distribution-modeling ---
+SKILL_SCRIPTS["species-distribution-modeling/stack"]="python:skills/species-distribution-modeling/scripts/stack_and_extract.py:tests/data/rasters tests/data/raster_points.csv tests/data/raster_study_area.geojson $TMP_DIR/species-distribution-modeling/stack"
 
 # --- community-ecology-ordination ---
 SKILL_SCRIPTS["community-ecology-ordination/py"]="python:skills/community-ecology-ordination/scripts/community_analysis.py:tests/data/species_site_matrix.csv tests/data/site_metadata.csv $TMP_DIR/community-ecology-ordination"
-
-# --- environmental-time-series ---
-SKILL_SCRIPTS["environmental-time-series/trend"]="python:skills/environmental-time-series/scripts/trend_analysis.py:tests/data/ndvi_monthly_series.csv $TMP_DIR/environmental-time-series/trend"
-SKILL_SCRIPTS["environmental-time-series/recovery"]="python:skills/environmental-time-series/scripts/recovery_trajectory.py:tests/data/ndvi_monthly_series.csv 2015-01-01 $TMP_DIR/environmental-time-series/recovery"
 
 # --- model-validation-and-uncertainty ---
 SKILL_SCRIPTS["model-validation-and-uncertainty/py"]="python:skills/model-validation-and-uncertainty/scripts/validate_model.py:tests/data/model_predictions.csv $TMP_DIR/model-validation-and-uncertainty"
@@ -404,14 +404,8 @@ SKILL_SCRIPTS["occupancy-and-detection/py"]="python:skills/occupancy-and-detecti
 # --- population-viability-analysis ---
 SKILL_SCRIPTS["population-viability-analysis/py"]="python:skills/population-viability-analysis/scripts/pva_analysis.py:tests/data/vital_rates.csv $TMP_DIR/population-viability-analysis"
 
-# --- ecosystem-services-assessment ---
-SKILL_SCRIPTS["ecosystem-services-assessment/py"]="python:skills/ecosystem-services-assessment/scripts/compute_es.py:tests/data/rasters/landcover.tif tests/data/carbon_pools.csv $TMP_DIR/ecosystem-services-assessment"
-
 # --- predictive-modeling-best-practices ---
 SKILL_SCRIPTS["predictive-modeling-best-practices/py"]="python:skills/predictive-modeling-best-practices/scripts/spatial_cv.py:tests/data/points_with_env.csv $TMP_DIR/predictive-modeling-best-practices"
-
-# --- landscape-connectivity ---
-SKILL_SCRIPTS["landscape-connectivity/py"]="python:skills/landscape-connectivity/scripts/connectivity_analysis.py:tests/data/patches.csv $TMP_DIR/landscape-connectivity"
 
 # --- ecological-impact-assessment ---
 SKILL_SCRIPTS["ecological-impact-assessment/py"]="python:skills/ecological-impact-assessment/scripts/fragmentation_analysis.py:tests/data/rasters/landcover.tif 1 $TMP_DIR/ecological-impact-assessment"

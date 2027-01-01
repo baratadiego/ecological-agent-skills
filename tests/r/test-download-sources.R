@@ -225,10 +225,6 @@ BASE_SCRIPTS <- file.path(
   ROOT,
   "skills", "ecological-data-foundation", "scripts"
 )
-GEO_BASE <- file.path(
-  ROOT,
-  "skills", "geoprocessing-for-ecology", "scripts"
-)
 
 test_that("download_from_gbif.R exists", {
   expect_true(file.exists(file.path(BASE_SCRIPTS, "download_from_gbif.R")))
@@ -244,9 +240,6 @@ test_that("download_from_obis.R exists", {
 })
 test_that("download_from_iucn.R exists", {
   expect_true(file.exists(file.path(BASE_SCRIPTS, "download_from_iucn.R")))
-})
-test_that("download_predictors.R exists", {
-  expect_true(file.exists(file.path(GEO_BASE, "download_predictors.R")))
 })
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -270,9 +263,6 @@ test_that("download_from_obis.R has Usage: first after the licence header", {
 })
 test_that("download_from_iucn.R has Usage: first after the licence header", {
   expect_true(check_usage_first(file.path(BASE_SCRIPTS, "download_from_iucn.R")))
-})
-test_that("download_predictors.R has Usage: first after the licence header", {
-  expect_true(check_usage_first(file.path(GEO_BASE, "download_predictors.R")))
 })
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -318,9 +308,6 @@ test_that("download_from_obis.R has log_step", {
 test_that("download_from_iucn.R has log_step", {
   expect_true(check_logger(file.path(BASE_SCRIPTS, "download_from_iucn.R")))
 })
-test_that("download_predictors.R has log_step", {
-  expect_true(check_logger(file.path(GEO_BASE, "download_predictors.R")))
-})
 
 # ─────────────────────────────────────────────────────────────────────────────
 # 9. Resource files exist
@@ -330,16 +317,9 @@ BASE_RES <- file.path(
   ROOT,
   "skills", "ecological-data-foundation", "resources"
 )
-GEO_RES <- file.path(
-  ROOT,
-  "skills", "geoprocessing-for-ecology", "resources"
-)
 
 test_that("data-citation-guide.md exists", {
   expect_true(file.exists(file.path(BASE_RES, "data-citation-guide.md")))
-})
-test_that("global-predictor-sources.md exists", {
-  expect_true(file.exists(file.path(GEO_RES, "global-predictor-sources.md")))
 })
 
 cat("\n✓ All download-sources tests completed.\n")

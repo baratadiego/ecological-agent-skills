@@ -3,8 +3,8 @@ name: ecological-agent-skills-py
 #
 # Lightweight Python-only environment (no R).
 # Estimated install time: ~5 min.
-# Covers: SDM, geoprocessing, GBIF download, acoustic monitoring, connectivity.
-# Does NOT cover: R-based analyses (biomod2, maxnet, vegan, unmarked, etc.)
+# Covers: every Python script of the 9 skills.
+# Does NOT cover: the R scripts (maxnet, unmarked, connectivity indices, camera-trap histories, etc.)
 #
 # Usage:
 #   conda env create -f environment-python.yaml
@@ -19,52 +19,31 @@ channels:
 dependencies:
   - python>=3.11,<3.14   # 3.11-3.13 tested; the test suite crashes on 3.15
 
-  # ── Core scientific ────────────────────────────────────────────────────
+  # ── Core Python ────────────────────────────────────────────────────────
   - numpy>=1.26
   - pandas>=2.2
   - scipy>=1.13
   - matplotlib>=3.9
-  - seaborn>=0.13
 
-  # ── Geospatial (needs GDAL/GEOS/PROJ — conda handles native libs) ─────
-  - geopandas>=0.14
+  # ── Geospatial Python (conda brings GDAL, GEOS and PROJ) ───────────────
+  - geopandas>=1.0
   - rasterio>=1.3
   - shapely>=2.0
-  - pyproj>=3.6
-  - fiona>=1.9
-  - rasterstats>=0.19
 
-  # ── Statistics / ML ───────────────────────────────────────────────────
+  # ── Statistics / ML Python ─────────────────────────────────────────────
   - scikit-learn>=1.5
   - statsmodels>=0.14
 
-  # ── Acoustic monitoring ───────────────────────────────────────────────
-  - librosa>=0.10
-  - pysoundfile>=0.12
-
-  # ── Landscape connectivity ────────────────────────────────────────────
-  - networkx>=3.3
-  - scikit-image>=0.23
-
-  # ── Workflow ──────────────────────────────────────────────────────────
+  # ── Parameters and downloads ───────────────────────────────────────────
   - pyyaml>=6.0
+  - requests>=2.32
 
   - pip
 
   - pip:
-      - pymannkendall>=1.4
-      - elapid>=1.0         # MaxEnt
-
-      # Occurrence data
-      - pygbif>=0.6.3
+      - elapid>=1.0         # MaxEnt; optional
+      - pygbif>=0.6.3       # must be >=0.6.3 (earlier versions have API bug)
       - pyinaturalist>=0.19
-      - requests>=2.32
-      - cdsapi>=0.7
-
-      # Spatial predictor download
-      - pystac-client>=0.8
-      - stackstac>=0.5
-      - planetary-computer>=1.0
 
 variables:
   OMP_NUM_THREADS: "4"

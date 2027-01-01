@@ -40,11 +40,11 @@ fi
 VERSION=$(grep -m1 '^\## \[' CHANGELOG.md 2>/dev/null | sed 's/.*\[\(.*\)\].*/\1/' || echo "unknown")
 TODAY=$(date '+%Y-%m-%d')
 
-# ── Skill phases ──────────────────────────────────────────────────────────────
-PHASE1="ecological-data-foundation, geoprocessing-for-ecology, biostatistics-workbench, predictive-modeling-best-practices, reproducible-ecology-pipeline"
-PHASE2="model-validation-and-uncertainty, species-distribution-modeling, ecological-impact-assessment, environmental-time-series"
-PHASE3="occupancy-and-detection, community-ecology-ordination, ecosystem-services-assessment"
-PHASE4="camera-trap-processing, acoustic-monitoring, landscape-connectivity, population-viability-analysis, spatial-prioritization"
+# ── One row per skill ─────────────────────────────────────────────────────────
+SKILL_ROWS=$(for d in skills/*/; do
+  n() { find "$d$1" -name "$2" -type f 2>/dev/null | wc -l | tr -d ' '; }
+  echo "| $(basename "$d") | $(n scripts '*.R') | $(n scripts '*.py') | $(n resources '*.md') |"
+done)
 
 # ── Generate ──────────────────────────────────────────────────────────────────
 GENERATED=$(cat <<STATS
@@ -70,12 +70,9 @@ Version: ${VERSION}
 
 ## Skill Breakdown
 
-| Phase | Skills | Count |
-|-------|--------|-------|
-| Phase 1 (Foundation) | ${PHASE1} | 5 |
-| Phase 2 (Modeling) | ${PHASE2} | 4 |
-| Phase 3 (Specialist) | ${PHASE3} | 3 |
-| Phase 4 (Advanced) | ${PHASE4} | 5 |
+| Skill | R scripts | Python scripts | Resource documents |
+|-------|-----------|----------------|--------------------|
+${SKILL_ROWS}
 
 ## CI Check Results
 
@@ -97,16 +94,15 @@ STATS
 )
 
 if $CHECK_MODE; then
-  # Compare generated content summary section with existing
-  CURRENT_R=$(grep "| R scripts |" "$OUT" 2>/dev/null | grep -oP '\d+' || echo "0")
-  CURRENT_PY=$(grep "| Python scripts |" "$OUT" 2>/dev/null | grep -oP '\d+' || echo "0")
-  if [[ "$CURRENT_R" != "$R_SCRIPTS" ]] || [[ "$CURRENT_PY" != "$PY_SCRIPTS" ]]; then
-    echo "DRIFT DETECTED: docs/repository-statistics.md is outdated"
-    echo "  R scripts: file says ${CURRENT_R}, actual ${R_SCRIPTS}"
-    echo "  Python scripts: file says ${CURRENT_PY}, actual ${PY_SCRIPTS}"
-    echo "Run: bash tests/generate_stats.sh"
-    exit 1
-  fi
+  # The counts of the content summary must be the ones in the file
+  for row in "Skills | ${SKILL_COUNT}" "Workflows | ${WORKFLOW_COUNT}" "R scripts | ${R_SCRIPTS}" "Python scripts | ${PY_SCRIPTS}"; do
+    if ! grep -qxF "| $row |" "$OUT"; then
+      echo "DRIFT DETECTED: docs/repository-statistics.md is outdated"
+      echo "  actual: $row"
+      echo "Run: bash tests/generate_stats.sh"
+      exit 1
+    fi
+  done
   echo "docs/repository-statistics.md is up to date"
   exit 0
 else

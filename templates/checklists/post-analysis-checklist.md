@@ -52,4 +52,4 @@ Complete before finalising any report or publication.
 - [ ] Occupancy: MacKenzie-Bailey GoF reported
 - [ ] Impact assessment: BACI design requirements verified
 - [ ] Community ecology: PERMDISP run before interpreting PERMANOVA
-- [ ] ES assessment: method and data source per service documented
+- [ ] Connectivity: dispersal distance, its probability and source stated

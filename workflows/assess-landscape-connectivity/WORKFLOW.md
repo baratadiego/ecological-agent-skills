@@ -1,74 +1,85 @@
 # Workflow: assess-landscape-connectivity
 
-**Purpose:** Assess habitat connectivity for a focal species using resistance surfaces and graph-theoretic metrics
-**Skills:** ecological-data-foundation → geoprocessing-for-ecology → landscape-connectivity → model-validation-and-uncertainty → reproducible-ecology-pipeline
+**Purpose:** Measure how connected a set of habitat patches is for a species, and which patches matter most  
+**Skills:** ecological-data-foundation → ecological-impact-assessment → ecological-data-foundation
 
 ---
 
 ## Trigger
 
-Invoke when the user wants to evaluate landscape connectivity, identify wildlife corridors, rank habitat patches by importance, or detect connectivity pinchpoints.
+Invoke when the user wants to measure habitat connectivity, rank patches by importance, or compare connectivity between dates.
 
 **Example prompts:**
-- "Assess connectivity for jaguars across the Mesoamerican Biological Corridor"
-- "Build a resistance surface and identify corridor pinchpoints for [species]"
 - "Rank habitat patches by connectivity importance using IIC and dPC"
+- "Which forest fragment matters most for a species that disperses 1 km?"
+- "How much connectivity was lost between 2000 and 2020?"
+
+**Not covered:** resistance surfaces, least-cost corridors, current flow and pinch points. Use Circuitscape, or
+`gdistance` in R. Distances here are straight lines between patch edges.
 
 ---
 
 ## Steps
 
+Run the commands from the project root, with `skills/` standing for the folder that holds the skills. File names and
+numbers are examples. Each step separates what a script writes from what the agent does without a script.
+
 ### Step 1 — ecological-data-foundation
-- Validate habitat patch layer (polygon or raster)
-- Verify land cover classification and reclassification table
-- Check dispersal distance estimate (literature or telemetry-based)
-- Output: `patches_clean.shp`, `landcover_validated.tif`, `dispersal_params.csv`
+No script makes the patches; the agent prepares `data/processed/patches.gpkg`, polygons in a projected CRS with a unique
+`patch_id`. From a land-cover raster, here with habitat = class 1:
+```bash
+Rscript -e 'library(terra); p <- patches(rast("data/raw/landcover.tif") == 1, directions = 8, zeroAsNA = TRUE); names(p) <- "patch_id"; writeVector(as.polygons(p), "data/processed/patches.gpkg", overwrite = TRUE)'
+```
+- Remove patches too small for the species, and say so
+- Find the dispersal distance in the literature or in tracking data, and whether it is a median (`--probability 0.5`) or
+  near the maximum (`--probability 0.05`)
 
-### Step 2 — geoprocessing-for-ecology
-- Reproject all layers to equal-area CRS
-- Clip land cover and ancillary layers (slope, roads, rivers) to study area
-- Compute patch area, centroid coordinates, and pairwise Euclidean distances
-- Output: `patches_projected.shp`, `landcover_clipped.tif`, `patch_distances.csv`
+### Step 2 — ecological-impact-assessment: connectivity
+Run a low, a medium and a high dispersal distance, here in metres:
+```bash
+Rscript skills/ecological-impact-assessment/scripts/connectivity_metrics.R data/processed/patches.gpkg outputs/connectivity_500 --distance 500 --probability 0.5 --landscape_area_ha 12000
+Rscript skills/ecological-impact-assessment/scripts/connectivity_metrics.R data/processed/patches.gpkg outputs/connectivity_1000 --distance 1000 --probability 0.5 --landscape_area_ha 12000
+Rscript skills/ecological-impact-assessment/scripts/connectivity_metrics.R data/processed/patches.gpkg outputs/connectivity_2000 --distance 2000 --probability 0.5 --landscape_area_ha 12000
+```
+- `--landscape_area_ha` is the area of the whole landscape. It is needed to compare IIC and PC between dates or areas
+- Written by the script: `connectivity_metrics.csv` (IIC, PC, equivalent connected area) and `patch_importance.csv`
+  (dIIC and dPC of each patch)
+- Written by the agent: a table with the rank of each patch at the three distances, and a map of dPC if asked
+- Read `skills/ecological-impact-assessment/resources/connectivity-indices.md` before interpreting
 
-### Step 3 — landscape-connectivity
-- Build resistance surface from land cover reclassification (+ optional slope, road proximity)
-- Compute pairwise least-cost distances between patches
-- Calculate graph-theoretic metrics: IIC, PC, dIIC, dPC, betweenness centrality
-- Rank patches by contribution to overall connectivity
-- Run Circuitscape (if available) for current flow and pinchpoint detection
-- Output: `resistance_surface.tif`, `connectivity_metrics.csv`, `patch_importance.csv`, `pinchpoint_map.tif`
+### Step 3 — ecological-impact-assessment: fragmentation (optional)
+```bash
+python skills/ecological-impact-assessment/scripts/fragmentation_analysis.py data/raw/landcover.tif 1 outputs/fragmentation
+```
+- Written by the script: `fragmentation_metrics.csv`
 
-### Step 4 — model-validation-and-uncertainty
-- Sensitivity analysis: vary resistance values +/- 50% for top 3 land cover classes
-- Compare patch rankings across resistance scenarios
-- Assess sensitivity to dispersal distance threshold
-- Output: `sensitivity_report.md`, `scenario_comparison.csv`
-
-### Step 5 — reproducible-ecology-pipeline
-- Document resistance value sources and justification
-- Log dispersal distance estimate and source
-- Record Circuitscape parameters and software versions
-- Output: `parameter_manifest.yaml`, `decision_log.md`, `reproducibility_checklist.md`
+### Step 4 — ecological-data-foundation: log and export
+Save the commands that were really run in `commands.sh`, at the project root. Then:
+```bash
+Rscript skills/ecological-data-foundation/scripts/export_session.R commands.sh outputs report "Landscape connectivity"
+Rscript -e 'rmarkdown::render("report/analysis.Rmd")'
+```
+The second command runs the analysis again with an empty results folder, and fails if a command fails, a result is not
+written again or a number differs. Keep inputs, and files that no command writes, out of `outputs/`.
+- Written by the scripts: `report/analysis.Rmd`, `report/checksums.md5`, `report/analysis.html`, `report/rerun_check.csv`
+- Written by the agent: `data_provenance.md` and `decision_log.md`, from
+  `skills/ecological-data-foundation/resources/provenance-and-decision-log-template.md`.
+  Log the source of the dispersal distance, its probability, the smallest patch kept and the landscape area
 
 ---
 
 ## Expected Deliverables
 
-- Resistance surface map
-- Patch importance ranking (IIC, dPC, betweenness)
-- Connectivity graph visualisation
-- Pinchpoint map (current flow)
-- Sensitivity analysis across resistance scenarios
-- Reproducibility package
+- Connectivity of the landscape at three dispersal distances
+- Rank of the patches by dPC, and whether it holds at the three distances
+- Package that runs the analysis again
 
 ---
 
 ## Minimum Data Requirements
 
-- Habitat patch layer with >= 5 patches
-- Land cover raster covering study area
-- Resistance reclassification table (land cover class -> resistance value)
-- Dispersal distance estimate for focal species (meters)
+- Polygons of the patches, or a land-cover map with the habitat class
+- Dispersal distance of the species, in metres
 
 ---
 
@@ -76,9 +87,9 @@ Invoke when the user wants to evaluate landscape connectivity, identify wildlife
 
 | Condition | Diagnosis | Recommended Action |
 |---|---|---|
-| IIC or PC = 0 | All patches are isolated beyond dispersal threshold | Increase dispersal threshold or verify it against telemetry data; report fragmentation severity |
-| Single patch dominates dPC (> 80%) | Connectivity depends on one critical patch | Flag as conservation priority; run removal scenario to quantify impact |
-| Resistance values lack empirical basis | Expert opinion only, no telemetry validation | Report as expert-based; run sensitivity analysis across plausible ranges |
-| Circuitscape fails to converge | Grid too large or resistance contrast too high | Reduce resolution or aggregate land cover classes; check for zero-resistance barriers |
-| Patch ranking changes > 30% across scenarios | High sensitivity to resistance parameterisation | Report full scenario range; do not present single-scenario ranking as definitive |
-| Dispersal distance estimate varies > 2x in literature | Uncertain movement capacity | Run analysis at low, medium, and high estimates; report range of connectivity outcomes |
+| The order by dPC follows the order by area | Patch area dominates the index | Say so; connectivity adds little to the ranking |
+| The rank changes between distances | The ranking depends on an uncertain value | Report the three ranks; do not present one as final |
+| No published dispersal distance | Value from expert opinion | Widen the range, and say that it is an opinion |
+| Comparison between dates | IIC and PC depend on the landscape area | Use the same `--landscape_area_ha`, distance and probability; compare the change of ECA with the change of area |
+| Many hundreds of patches | Slow: 300 take seconds, 1,000 take minutes | Remove very small patches, and say so |
+| Roads or rivers stop the species | Straight-line distances ignore them | Not covered; use Circuitscape or least-cost paths |

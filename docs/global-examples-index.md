@@ -10,8 +10,8 @@ These run from scratch, with data that come with R packages. CI runs them and co
 
 | Example | Species | Skills | Data |
 |---|---|---|---|
-| [Brown-throated sloth](../examples/sdm/bradypus_real/README.md) | *Bradypus variegatus* | data foundation, geoprocessing, SDM, reproducibility | R package dismo |
-| [Spring peeper](../examples/occupancy/frogs_real/README.md) | *Pseudacris crucifer* | occupancy, reproducibility | R package unmarked |
+| [Brown-throated sloth](../examples/sdm/bradypus_real/README.md) | *Bradypus variegatus* | data foundation, SDM | R package dismo |
+| [Spring peeper](../examples/occupancy/frogs_real/README.md) | *Pseudacris crucifer* | occupancy, data foundation | R package unmarked |
 
 ---
 
@@ -27,9 +27,9 @@ These run from scratch, with data that come with R packages. CI runs them and co
 | 6 | [Bird Community — Atlantic Forest](../examples/community/bird_landuse_example.md) | 127 bird species | Atlantic Forest, Brazil | South America | Tropical moist forest | analyze-community-structure | Community ecology | Field surveys | — |
 | 7 | [Phytoplankton — Amazon Reservoirs](../examples/community/phytoplankton_reservoir_example.md) | Phytoplankton assemblages | Amazon basin reservoirs | South America | Tropical moist forest (aquatic) | analyze-community-structure | Community ecology | Field surveys | — |
 | 8 | [Reef Fish — Indo-Pacific](../examples/community/reef_fish_indopacific_example.md) | 987 reef fish species | Indo-Pacific coral reefs | Asia / Oceania | Marine coral reef | analyze-community-structure | Community ecology (beta diversity) | Reef Life Survey | doi:10.1038/sdata.2014.7 |
-| 9 | [Arctic Tundra Vegetation](../examples/community/arctic_tundra_vegetation_example.md) | Tundra vegetation | Greenland, northern Canada | North America / Europe | Arctic tundra | analyze-community-structure + environmental-time-series | Time series + community shift | MODIS, ERA5-Land, AVA | — |
+| 9 | [Arctic Tundra Vegetation](../examples/community/arctic_tundra_vegetation_example.md) | Tundra vegetation | Greenland, northern Canada | North America / Europe | Arctic tundra | analyze-community-structure + analyze-environmental-change | Time series + community shift | MODIS, ERA5-Land, AVA | — |
 | 10 | [BACI Road Impact — Birds](../examples/impact/baci_road_example.md) | Birds (Atlantic Forest) | Atlantic Forest, Brazil | South America | Tropical moist forest | assess-ecological-impact | BACI impact assessment | Field surveys | — |
-| 11 | [Ecosystem Services — Atlantic Forest](../examples/impact/ecosystem_services_atlantic_example.md) | Atlantic Forest remnants | São Paulo, Brazil | South America | Tropical moist forest | assess-ecosystem-services | Ecosystem services | MapBiomas | — |
+| 11 | [Ecosystem Services — Atlantic Forest](../examples/impact/ecosystem_services_atlantic_example.md) | Atlantic Forest remnants | São Paulo, Brazil | South America | Tropical moist forest | none: topic no longer covered | Ecosystem services | MapBiomas | — |
 | 12 | [Forest Loss — Borneo](../examples/impact/forest_loss_borneo_timeseries_example.md) | Tropical rainforest | Borneo (Malaysia, Indonesia) | Asia | Tropical moist forest | assess-ecological-impact | BFAST + fragmentation + BACI | Hansen GFC, MODIS | doi:10.1126/science.1244693 |
 | 13 | [Puma Occupancy — Camera Traps](../examples/occupancy/puma_camera_example.md) | *Puma concolor* | Atlantic Forest, Brazil | South America | Tropical moist forest | run-occupancy-analysis | Occupancy modeling | Camera traps | — |
 | 14 | [Snow Leopard Occupancy — Himalayas](../examples/occupancy/snow_leopard_himalayas_example.md) | *Panthera uncia* | Central Himalayas (Nepal/India) | Asia | Alpine / montane | run-occupancy-analysis | Occupancy modeling | Camera traps, literature | doi:10.2193/0091-7648 |
@@ -98,7 +98,6 @@ All 6 inhabited continents are covered. Africa has minimal direct representation
 | analyze-community-structure | 6, 7, 8, 9 |
 | run-occupancy-analysis | 13, 14 |
 | assess-ecological-impact | 10, 12 |
-| assess-ecosystem-services | 11 |
 | analyze-environmental-change | 9 |
 
 ---
@@ -106,9 +105,8 @@ All 6 inhabited continents are covered. Africa has minimal direct representation
 ## Coverage Gaps and Notes
 
 - **Africa**: Represented only through the Holarctic red fox example. All skills and workflows are applicable to African taxa and ecosystems — users are encouraged to contribute African case studies.
-- **Acoustic monitoring / eDNA**: No worked example yet. The `acoustic-monitoring` skill includes decision tables and scripts but awaits a full example.
+- **Ecosystem services (11) and breakpoints (9, 12)**: these examples show analyses that no current skill or script does; see [CATALOG.md](../CATALOG.md#not-covered).
 - **PVA**: The `population-viability-analysis` skill has one walkthrough with made-up rates; no example with real data yet.
-- **Spatial prioritization**: No worked example yet. The `spatial-prioritization` skill includes prioritizr scripts and 30x30 target guidance.
-- **Connectivity**: No worked example yet. The `landscape-connectivity` skill includes IIC/PC/Circuitscape scripts.
+- **Connectivity and trends**: No worked example yet for `connectivity_metrics.R` and `trend_analysis.py`.
 
-These gaps represent opportunities for future examples. The skill documentation and scripts are complete and functional — examples provide illustration, not implementation.
+These gaps represent opportunities for future examples. Examples provide illustration, not implementation.

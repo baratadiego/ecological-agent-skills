@@ -19,7 +19,7 @@ class TestDataFilesExist:
         "occurrences_raw.csv", "species_site_matrix.csv", "site_metadata.csv",
         "detection_history.csv", "occ_site_covariates.csv", "points_with_env.csv",
         "model_predictions.csv", "ndvi_monthly_series.csv", "baci_data.csv",
-        "es_summary_table.csv", "richness_data.csv",
+        "richness_data.csv", "vital_rates.csv", "raster_points.csv",
     ]
 
     @pytest.mark.parametrize("fname", expected_files)

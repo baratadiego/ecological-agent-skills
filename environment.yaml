@@ -17,93 +17,62 @@ dependencies:
   - pandas>=2.2
   - scipy>=1.13
   - matplotlib>=3.9
-  - seaborn>=0.13
 
-  # ── Geospatial Python ─────────────────────────────────────────────────
-  - geopandas>=0.14
+  # ── Geospatial Python (conda brings GDAL, GEOS and PROJ) ───────────────
+  - geopandas>=1.0
   - rasterio>=1.3
   - shapely>=2.0
-  - pyproj>=3.6
-  - fiona>=1.9
-  - rasterstats>=0.19
 
-  # ── Statistics / ML Python ────────────────────────────────────────────
+  # ── Statistics / ML Python ─────────────────────────────────────────────
   - scikit-learn>=1.5
   - statsmodels>=0.14
 
-  # ── Acoustic monitoring Python ────────────────────────────────────────
-  - librosa>=0.10
-  - pysoundfile>=0.12
-
-  # ── Landscape connectivity Python ─────────────────────────────────────
-  - networkx>=3.3
-  - scikit-image>=0.23
-
-  # ── Workflow Python ───────────────────────────────────────────────────
+  # ── Parameters and downloads ───────────────────────────────────────────
   - pyyaml>=6.0
-  # pathlib2 removed — pathlib is built-in since Python 3.4
+  - requests>=2.32
 
-  # ── R core packages (via conda-forge) ─────────────────────────────────
+  # ── R packages (pandoc comes with r-rmarkdown) ─────────────────────────
   - r-terra>=1.7
   - r-sf>=1.0
+  - r-units>=0.8
   - r-dplyr>=1.1
   - r-ggplot2>=3.5
-  - r-tidyr>=1.3
+  - r-patchwork>=1.2
+  - r-scales>=1.3
   - r-readr>=2.1
   - r-yaml>=2.3
   - r-jsonlite>=1.8
   - r-knitr>=1.45
   - r-rmarkdown>=2.25
   - r-janitor>=2.2
-  - r-lubridate>=1.9
-  - r-zoo>=1.8
-  - r-broom>=1.0
 
-  # ── R statistics ──────────────────────────────────────────────────────
-  - r-lme4>=1.1
-  - r-emmeans>=1.10
-  - r-mumin>=1.47
-  - r-effectsize>=0.8
-  - r-corrplot>=0.92
-
-  # ── R ecology ─────────────────────────────────────────────────────────
+  # ── R statistics and ecology ───────────────────────────────────────────
+  - r-mass>=7.3
+  - r-glmmtmb>=1.1
+  - r-pwr>=1.3
   - r-vegan>=2.6
   - r-unmarked>=1.4
-  - r-gbm>=2.2
+  - r-maxnet>=0.1.4
+  - r-enmeval>=2.0.4
+  - r-gbm>=2.1
   - r-randomforest>=4.7
-  - r-trend>=1.1
+  - r-dismo>=1.3            # data of examples/sdm/bradypus_real
 
-  # ── R advanced skills ─────────────────────────────────────────────────
-  - r-igraph>=2.0
-  - r-ggrepel>=0.9
-
-  # ── R occurrence data download ────────────────────────────────────────
+  # ── R occurrence data download ─────────────────────────────────────────
   - r-rgbif>=3.7
+  - r-robis>=2.11
+  - r-rredlist>=0.7
+
+  # Not on conda-forge; install them from R after creating the environment
+  # (Rscript setup/install_packages.R --missing, or renv.lock):
+  # CoordinateCleaner, blockCV, rinat, auk
 
   - pip
 
   - pip:
-      # Python ecology (not on conda-forge)
-      - pymannkendall>=1.4
-      - elapid>=1.0         # MaxEnt
-
-      # ── Occurrence data download ───────────────────────────────────────
+      - elapid>=1.0         # MaxEnt; optional
       - pygbif>=0.6.3       # must be >=0.6.3 (earlier versions have API bug)
       - pyinaturalist>=0.19
-      - requests>=2.32
-      - cdsapi>=0.7
-
-      # ── Spatial predictor download ─────────────────────────────────────
-      - pystac-client>=0.8
-      - stackstac>=0.5
-      - planetary-computer>=1.0
-
-      # R packages not on conda-forge (install via renv after environment creation)
-      # See renv.lock for: CoordinateCleaner, blockCV, maxnet, biomod2,
-      #                    bfast, landscapemetrics, DHARMa, glmmTMB, betapart, SPEI,
-      #                    camtrapR, overlap, circular, soundecology, tuneR,
-      #                    prioritizr, highs,
-      #                    rinat, auk, robis, rredlist, geodata
 
 variables:
   R_LIBS_USER: "${CONDA_PREFIX}/lib/R/library"

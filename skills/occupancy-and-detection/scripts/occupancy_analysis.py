@@ -147,11 +147,6 @@ def main():
         )
         raise
 
-    # For full occupancy modelling, use R (unmarked) or JAGS via pyjags.
-    # Example JAGS model call:
-    #   import pyjags
-    #   model_code = open("scripts/occu_model.jags").read()
-    #   model = pyjags.Model(model_code, data={...}, chains=3)
     logger.info("For full occupancy modelling, use scripts/occupancy_analysis.R (unmarked package).")
     logger.info("Outputs written to: %s", output_dir)
 
