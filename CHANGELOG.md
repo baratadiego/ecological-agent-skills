@@ -3,13 +3,18 @@
 All notable changes to this repository are documented here.
 Format: [version] — date — description
 
-## [Unreleased] — Post-3.2.1 quality pass
+## [4.0.0] — 2027-01-01 — Nine tested skills
 
 **From 17 skills to 9, all tested against known answers.** Eight skills and three workflows were merged or removed (next section).
 **Some scripts now give different numbers**: the SDM scripts (R and Python), `occupancy_analysis.R`,
 connectivity indices, `stack_and_extract.py`, thinning in `clean_occurrences`, and every script of
 `ecological-impact-assessment`, `model-validation-and-uncertainty`, `biostatistics-workbench`,
 `predictive-modeling-best-practices`, `community-ecology-ordination` and `population-viability-analysis`.
+
+**Upgrading:** reinstall with `npx ecological-agent-skills@4.0.0` and the flag of your agent. If you used one of the scripts above, compute its results again. Every `skill_version` is now 2.0.0.
+
+### Changed — Presentation
+- **`README.md`** — States the aim: tested, repeatable ecological analyses that an AI agent runs. Shorter, and says what the project does not do.
 
 ### Removed — From 17 skills to 9, from 14 workflows to 11
 Each of the eight experimental skills was run on data with a known answer. None was ready. The useful part of five moved to a core skill, corrected; three were removed. `CATALOG.md` shows where each part went and names the usual tool for topics no longer covered.

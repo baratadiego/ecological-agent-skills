@@ -1,7 +1,7 @@
 {
   "name": "ecological-agent-skills",
-  "version": "3.2.1",
-  "description": "9 modular skills for quantitative ecology — SDM, occupancy, camera traps, BACI, connectivity, trends, PVA, and more. Works with Claude Code, Gemini CLI, Cursor, Copilot, and any AI agent.",
+  "version": "4.0.0",
+  "description": "Tested, repeatable ecological analyses that an AI agent runs: SDM, occupancy, camera traps, BACI, connectivity, trends, communities and PVA. Works with Claude Code, Gemini CLI, Cursor, Copilot, and any AI agent.",
   "keywords": [
     "ecology",
     "sdm",

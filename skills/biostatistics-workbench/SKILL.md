@@ -1,7 +1,7 @@
 ---
 name: biostatistics-workbench
 description: "Runs frequentist statistical analyses including GLMs, GLMMs, model selection, assumption diagnostics, and trend tests of time series for ecological data. Use this skill when the user needs statistical tests, linear or mixed models, ANOVA, effect sizes, confidence intervals, AIC-based model selection, residual diagnostics, overdispersion checks, regression analysis, p-value interpretation, normality tests, or hypothesis testing on ecological datasets, and for trends over time: Mann-Kendall, seasonal Kendall, Sen slope, autocorrelation, or monthly anomalies of NDVI, rainfall, temperature or abundance."
-skill_version: 1.0.0
+skill_version: 2.0.0
 maturity: core
 ---
 
