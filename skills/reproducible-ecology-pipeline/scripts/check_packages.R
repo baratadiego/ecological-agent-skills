@@ -64,17 +64,13 @@ requirements <- list(
   # ── Conservation prioritization ───────────────────────────────────────────
   list(package = "prioritizr",       min_version = "8.0.0",  skill = "spatial-prioritization",             cran = TRUE),
 
-  # ── Population viability analysis ────────────────────────────────────────
-  list(package = "popbio",           min_version = "2.7",    skill = "population-viability-analysis",      cran = TRUE),
-
   # ── Landscape connectivity ────────────────────────────────────────────────
   list(package = "gdistance",        min_version = "1.6.4",  skill = "landscape-connectivity",             cran = TRUE),
   list(package = "igraph",           min_version = "1.5.0",  skill = "landscape-connectivity",             cran = TRUE),
 
   # ── Statistics and modelling ──────────────────────────────────────────────
-  list(package = "lme4",             min_version = "1.1.30", skill = "biostatistics-workbench",            cran = TRUE),
-  list(package = "MuMIn",            min_version = "1.47.5", skill = "biostatistics-workbench",            cran = TRUE),
-  list(package = "car",              min_version = "3.1.0",  skill = "biostatistics-workbench",            cran = TRUE),
+  list(package = "MASS",             min_version = "7.3.58", skill = "biostatistics-workbench",            cran = TRUE),
+  list(package = "glmmTMB",          min_version = "1.1.5",  skill = "biostatistics-workbench",            cran = TRUE),
 
   # ── Community ecology ─────────────────────────────────────────────────────
   list(package = "vegan",            min_version = "2.6.0",  skill = "community-ecology-ordination",       cran = TRUE),

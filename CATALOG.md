@@ -10,12 +10,12 @@ A quick-reference index for all 17 skills. Each row summarises the skill's domai
 |---|-------|--------|-------|----------|
 | 1 | [ecological-data-foundation](#1-ecological-data-foundation) | Data management | 1 | core |
 | 2 | [geoprocessing-for-ecology](#2-geoprocessing-for-ecology) | Spatial analysis | 1 | experimental |
-| 3 | [biostatistics-workbench](#3-biostatistics-workbench) | Statistics | 1 | experimental |
-| 4 | [predictive-modeling-best-practices](#4-predictive-modeling-best-practices) | ML / modeling | 1 | experimental |
+| 3 | [biostatistics-workbench](#3-biostatistics-workbench) | Statistics | 1 | core |
+| 4 | [predictive-modeling-best-practices](#4-predictive-modeling-best-practices) | ML / modeling | 1 | core |
 | 5 | [model-validation-and-uncertainty](#5-model-validation-and-uncertainty) | Evaluation | 2 | core |
 | 6 | [species-distribution-modeling](#6-species-distribution-modeling) | SDM / ENM | 2 | core |
 | 7 | [occupancy-and-detection](#7-occupancy-and-detection) | Occupancy models | 3 | core |
-| 8 | [community-ecology-ordination](#8-community-ecology-ordination) | Community ecology | 3 | experimental |
+| 8 | [community-ecology-ordination](#8-community-ecology-ordination) | Community ecology | 3 | core |
 | 9 | [ecological-impact-assessment](#9-ecological-impact-assessment) | Impact & pressure | 2 | core |
 | 10 | [environmental-time-series](#10-environmental-time-series) | Time series | 2 | experimental |
 | 11 | [ecosystem-services-assessment](#11-ecosystem-services-assessment) | ES valuation | 3 | experimental |
@@ -23,7 +23,7 @@ A quick-reference index for all 17 skills. Each row summarises the skill's domai
 | 13 | [camera-trap-processing](#13-camera-trap-processing) | Camera traps / wildlife monitoring | 4 | experimental |
 | 14 | [acoustic-monitoring](#14-acoustic-monitoring) | Bioacoustics / soundscape ecology | 4 | experimental |
 | 15 | [landscape-connectivity](#15-landscape-connectivity) | Landscape connectivity / corridors | 4 | experimental |
-| 16 | [population-viability-analysis](#16-population-viability-analysis) | Population viability / extinction risk | 4 | experimental |
+| 16 | [population-viability-analysis](#16-population-viability-analysis) | Population viability / extinction risk | 4 | core |
 | 17 | [spatial-prioritization](#17-spatial-prioritization) | Conservation planning / reserve design | 4 | experimental |
 
 **Maturity.** *Core*: the scripts are tested end to end against data with a known answer. *Experimental*: the guidance is
@@ -56,7 +56,7 @@ against an independent source.
 **Domain:** Hypothesis testing, GLM/GLMM, assumption checking, effect size, confidence intervals  
 **When to use:** For inferential statistics, model selection between statistical models, or validating assumptions of any test.  
 **Inputs:** Tabular ecological data, response and predictor variables  
-**Outputs:** Test statistics, p-values, effect sizes, model comparison tables, assumption diagnostics  
+**Outputs:** Model comparison table (AICc), coefficients and effect sizes with 95% CI, VIF, residual diagnostics  
 **Used by workflows:** assess-ecological-impact, analyze-community-structure, run-occupancy-analysis, assess-ecosystem-services  
 
 ---
@@ -101,7 +101,7 @@ against an independent source.
 **Domain:** NMDS, PCA, PCoA, diversity indices, cluster analysis, community composition  
 **When to use:** For multivariate analysis of species assemblages, beta diversity, or community structure comparisons.  
 **Inputs:** Species × site matrix, environmental metadata  
-**Outputs:** Ordination plots, stress/eigenvalues, diversity metrics, cluster dendrograms, PERMANOVA results  
+**Outputs:** NMDS and PCoA plots and scores, stress/eigenvalues, diversity metrics, Bray-Curtis matrix, cluster dendrogram, PERMANOVA and PERMDISP results  
 **Used by workflows:** analyze-community-structure  
 
 ---
@@ -285,12 +285,12 @@ against an independent source.
 | `SKILL.md` | Skill manifest (skill_version: 1.0.0) |
 | `resources/matrix-model-guide.md` | Leslie vs Lefkovitch, R code for λ/sensitivity/elasticity, uncertainty |
 | `resources/extinction-risk-thresholds.md` | IUCN Criterion E table, 50/500 rule, CV thresholds, stochastic guidance |
-| `resources/sensitivity-elasticity-reference.md` | LTRE, prospective vs retrospective, stochastic elasticity, taxon patterns |
-| `scripts/matrix_pva.R` | Deterministic λ, elasticity heatmap, CV check, projection plot |
-| `scripts/stochastic_pva.R` | Monte Carlo PVA, Beta/Lognormal draws, IUCN Criterion E, MTE |
-| `scripts/pva_analysis.py` | Python λ/sensitivity/elasticity + stochastic PVA, IUCN classification |
+| `resources/sensitivity-elasticity-reference.md` | LTRE, prospective vs retrospective, stochastic elasticity, management use |
+| `scripts/matrix_pva.R` | Mean matrix: λ with CI, generation time, sensitivity, elasticity, CV |
+| `scripts/stochastic_pva.R` | Simulation with Beta/lognormal draws or whole years, optional chance among individuals, λ_s, Criterion E |
+| `scripts/pva_analysis.py` | Both analyses in Python |
 | `examples/example-prompts.md` | 5 prompt scenarios |
-| `examples/african_elephant_pva_example.md` | Full walkthrough: Lefkovitch model, elasticity, drought scenario, poaching threshold |
+| `examples/african_elephant_pva_example.md` | Walkthrough with made-up rates: elasticity, drought year, extinction risk, adult survival limit |
 
 ### skills/spatial-prioritization/
 | File | Description |

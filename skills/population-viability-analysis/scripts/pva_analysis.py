@@ -2,37 +2,37 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 """
-Population Viability Analysis using stage-structured matrix models.
+Population viability analysis with a stage-structured matrix model (time step: one year).
 
-Usage: python pva_analysis.py <vital_rates_csv> <output_dir> [--n_init 500] [--t_max 100] [--n_sim 1000] [--quasi_ext 50]
+Usage: python pva_analysis.py <vital_rates_csv> <output_dir> [--n_init N] [--t_max 100] [--n_sim 1000] [--quasi_ext 50] [--gen_time G] [--seed 42] [--fecundity a_1_2,a_1_3] [--method draws] [--demographic]
 
-Inputs:
-    vital_rates_csv — CSV with columns: year, a_i_j (matrix elements),
-                      population_N (optional census count)
+Input: CSV UTF-8 with commas, one row per year, columns a_i_j (rate from stage j to stage i), year, and optional N (or population_N).
 
-Implements:
-    - Deterministic analysis: λ, stable stage, sensitivity, elasticity
-    - Stochastic PVA: Monte Carlo with Beta/Lognormal vital rate sampling
-    - IUCN Criterion E classification
+Options:
+    --n_init       start size (default: N of the latest year that has one)
+    --quasi_ext    an event is the first year with N <= this value
+    --gen_time     generation time in years (default: from the mean matrix)
+    --fecundity    full list of the elements that are reproduction; all others are survival/growth
+                   (default: row 1 without a_1_1, because a_1_1 is stasis in a stage model)
+    --method       draws = independent Beta (survival) and lognormal (fecundity) draws;
+                   years = resample whole observed years, which keeps the correlations
+    --demographic  add chance in the fate of each individual (binomial, Poisson)
 
-Outputs:
-    lambda_summary.csv           — Eigenvalue analysis
-    stochastic_pva_results.csv   — P(extinction), MTE, λ_s
-    extinction_curve.csv         — P(ext) by year
-    iucn_criterion_e.csv         — Category assessment
-    trajectory_plot.png          — Stochastic trajectories
+Outputs: lambda_summary.csv, stable_stage.csv, sensitivity_elasticity.csv, stochastic_pva_results.csv,
+         extinction_curve.csv, iucn_criterion_e.csv, trajectory_plot.png
 """
 
-import logging
-import sys
-import csv
-import math
-import random
 import argparse
-import warnings
+import csv
+import io
+import logging
+import re
+import sys
 from datetime import datetime
 from pathlib import Path
-from collections import defaultdict
+
+import numpy as np
+import pandas as pd
 
 SKILL_NAME = "population-viability-analysis"
 _LOG_DIR   = Path("logs")
@@ -49,395 +49,350 @@ logging.basicConfig(
 )
 logger = logging.getLogger(SKILL_NAME)
 
+MISSING = ["", "NA", "N/A", "NaN", "nan", "NULL", "null"]
+
+
 def log_step(n: int, desc: str) -> None:
     logger.info("-- STEP %d: %s", n, desc)
 
 def log_decision(var: str, val, why: str) -> None:
     logger.info("DECISION | %s = %s | %s", var, val, why)
 
-import numpy as np
-
-try:
-    import numpy.linalg as la
-except ImportError:
-    logger.error("numpy required. Install: pip install numpy")
-    sys.exit(1)
-
 
 def parse_args():
-    parser = argparse.ArgumentParser(description="Population Viability Analysis")
-    parser.add_argument("vital_rates_csv", help="CSV of vital rates over years")
-    parser.add_argument("output_dir",      help="Output directory")
-    parser.add_argument("--n_init",    type=int,   default=None,
-                        help="Initial population size (default: last year N in CSV)")
-    parser.add_argument("--t_max",    type=int,   default=100,
-                        help="Projection years (default: 100)")
-    parser.add_argument("--n_sim",    type=int,   default=1000,
-                        help="Monte Carlo simulations (default: 1000)")
-    parser.add_argument("--quasi_ext", type=float, default=50.0,
-                        help="Quasi-extinction threshold (default: 50)")
-    return parser.parse_args()
+    p = argparse.ArgumentParser(description="Population viability analysis")
+    p.add_argument("vital_rates_csv")
+    p.add_argument("output_dir")
+    p.add_argument("--n_init", type=int)
+    p.add_argument("--t_max", type=int, default=100)
+    p.add_argument("--n_sim", type=int, default=1000)
+    p.add_argument("--quasi_ext", type=float, default=50.0)
+    p.add_argument("--gen_time", type=float)
+    p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--fecundity")
+    p.add_argument("--method", choices=["draws", "years"], default="draws")
+    p.add_argument("--demographic", action="store_true")
+    return p.parse_args()
 
 
-def load_vital_rates(csv_path: Path) -> tuple[list[str], list[dict]]:
-    """Load vital rates CSV; return (mat_cols, rows)."""
-    with open(csv_path, newline="", encoding="utf-8") as f:
-        reader = csv.DictReader(f)
-        rows = list(reader)
-    mat_cols = [k for k in rows[0].keys() if k.startswith("a_")]
-    return mat_cols, rows
+def read_table(path):
+    """Read a comma-separated CSV as trimmed text, with the missing-value codes as NaN and without empty rows."""
+    if not Path(path).exists():
+        raise FileNotFoundError(f"Input not found: {path}. Give the path of the vital rates CSV.")
+    try:
+        text = Path(path).read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError:
+        raise ValueError(f"{path} is not UTF-8. Save the file as CSV UTF-8.") from None
+    if ";" in text.split("\n")[0]:
+        raise ValueError(f"{path} uses ; between columns. Use commas between columns and a point for decimals.")
+    rows = [[x.strip() for x in r] for r in csv.reader(io.StringIO(text, newline=""))]
+    names, *rows = [r for r in rows if any(r)] or [[]]
+    if not rows or any(len(r) != len(names) for r in rows):
+        raise ValueError(f"{path} needs a header and rows of data, all with the same number of columns. Correct the file.")
+    twice = [x for x in names if x and names.count(x) > 1]
+    if twice:
+        raise ValueError(f"Column {twice[0]} appears twice. Keep one.")
+    vr = pd.DataFrame(rows, columns=names)
+    return vr.mask(vr.isin(MISSING)).dropna(how="all")
 
 
-def build_mean_matrix(mat_cols: list[str], rows: list[dict]) -> np.ndarray:
-    """Build mean matrix from vital rate rows."""
-    indices = []
-    for col in mat_cols:
-        parts = col.split("_")
-        indices.append((int(parts[1]) - 1, int(parts[2]) - 1))
-    k = max(max(i, j) for i, j in indices) + 1
-    A = np.zeros((k, k))
-    for col, (i, j) in zip(mat_cols, indices):
-        vals = [float(r[col]) for r in rows if r[col] != ""]
-        A[i, j] = sum(vals) / len(vals) if vals else 0.0
+def numbers(vr, name):
+    """One column as numbers; text that is not a number stops the run."""
+    x = pd.to_numeric(vr[name], errors="coerce").astype(float)
+    bad = vr[name][vr[name].notna() & ~np.isfinite(x)]
+    if len(bad):
+        interval = "For an interval such as 2001-2002, write the year of the second census. " if name.lower() == "year" else ""
+        raise ValueError(f"Column {name} is not numeric: '{bad.iloc[0]}'. {interval}Use a decimal point, no thousands separator, and no summary rows.")
+    return x
+
+
+def load_rates(path, fecundity):
+    """Return table (in order of year), rates (years x elements), row index, column index, fecundity flag."""
+    vr = read_table(path)
+    cols = [c for c in vr.columns if re.fullmatch(r"a_[1-9][0-9]*_[1-9][0-9]*", c)]
+    odd = [c for c in vr.columns if c not in cols and re.fullmatch(r"a[^a-z0-9]*[0-9]+[^a-z0-9]*[0-9]+[^a-z0-9]*", c, re.I)]
+    if odd:
+        raise ValueError(f"These columns look like rates but are not named a_i_j: {', '.join(odd)}. Rename them, for example a_2_1.")
+    if not cols:
+        raise ValueError("No a_i_j column found. Name the rate from stage j to stage i as a_i_j, for example a_2_1.")
+    log_decision("elements", ", ".join(cols), "All other elements of the matrix are 0")
+    year = [c for c in vr.columns if c.lower() == "year"]
+    if year:
+        y = numbers(vr, year[0])
+        if len(year) > 1 or y.isna().any() or y.duplicated().any():
+            raise ValueError("Give one column year, with a different year in every row.")
+        vr = vr.set_axis([f"year {v:.15g}" for v in y]).iloc[y.argsort(kind="stable")]
+    else:
+        logger.warning("No column named year: each row counts as one year and the rows are taken in file order, the last one as the latest.")
+        vr = vr.set_axis([f"row {i + 1}" for i in range(len(vr))])
+    row, col = (np.array([int(c.split("_")[s]) - 1 for c in cols]) for s in (1, 2))
+    k = max(row.max(), col.max()) + 1
+    if set(row) | set(col) != set(range(k)):
+        raise ValueError(f"Stages must be numbered 1 to {k} without gaps. Check the a_i_j column names.")
+    X = pd.DataFrame({c: numbers(vr, c) for c in cols})
+    gaps = X.isna().any(axis=1)
+    if gaps.any():
+        logger.warning("%d of %d years have a missing rate and are left out of the rates.", gaps.sum(), len(X))
+    X = X[~gaps].to_numpy(float)
+    if len(X) == 0 or (X < 0).any():
+        raise ValueError("Rates must be >= 0, with at least one complete year. Correct the a_i_j columns.")
+    first_row = (row == 0) & ((col > 0) | (k == 1))
+    if fecundity:
+        given = [f.strip() for f in fecundity.split(",")]
+        if not set(given) <= set(cols):
+            raise ValueError(f"--fecundity names columns that do not exist: {sorted(set(given) - set(cols))}")
+        fec = np.isin(cols, given)
+        left_out = [c for c, r, x in zip(cols, first_row & ~fec, X.T) if r and x.any()]
+        if left_out:
+            logger.warning("%s not in --fecundity, so taken as survival back to stage 1. --fecundity replaces the default list: "
+                           "if they are reproduction, give the full list.", ", ".join(left_out))
+    else:
+        fec = first_row
+        if k > 1 and X[:, (row == 0) & (col == 0)].any():
+            logger.warning("a_1_1 is taken as stasis (survival). If it is reproduction, use --fecundity %s",
+                           ",".join(["a_1_1"] + [c for c, f in zip(cols, fec) if f]))
+    log_decision("fecundity", [c for c, f in zip(cols, fec) if f], "All other elements are survival or growth")
+    for j in range(k):
+        total = X[:, (col == j) & ~fec].sum(axis=1)
+        if (total > 1 + 1e-6).any():
+            raise ValueError(f"Survival out of stage {j + 1} sums to {total.max():.3f} in one year, above 1. Correct the "
+                             "rates, or list all the elements that are reproduction in --fecundity.")
+    return vr, X, row, col, fec
+
+
+def last_count(vr):
+    """Latest count in population_N or N; None when the table has none."""
+    name = next((c for c in ("population_N", "N") if c in vr), None)
+    x = numbers(vr, name).dropna() if name else []
+    if len(x) == 0:
+        return None
+    logger.info("Latest count: column %s, %s", name, x.index[-1])
+    if x.index[-1] != vr.index[-1]:
+        logger.warning("The latest count is from %s, but the table ends in %s. Give --n_init if the size has changed.", x.index[-1], vr.index[-1])
+    return float(x.iloc[-1])
+
+
+def to_matrix(values, row, col):
+    A = np.zeros((max(row.max(), col.max()) + 1,) * 2)
+    A[row, col] = values
     return A
 
 
-def compute_lambda(A: np.ndarray) -> float:
-    """Dominant eigenvalue of A."""
-    evals = la.eigvals(A)
-    return float(max(evals.real))
+def growth_rate(A):
+    return float(np.linalg.eigvals(A).real.max())
 
 
-def stable_stage(A: np.ndarray) -> np.ndarray:
-    """Right eigenvector corresponding to dominant eigenvalue."""
-    evals, evecs = la.eig(A)
-    dom_idx = np.argmax(evals.real)
-    v = evecs[:, dom_idx].real
-    v = np.abs(v)
-    return v / v.sum()
+def eigen_analysis(A, F):
+    """Growth rate, stable stage w, reproductive value v, sensitivity, elasticity, generation time."""
+    def dominant(M):
+        values, vectors = np.linalg.eig(M)
+        x = np.abs(vectors[:, values.real.argmax()].real)
+        return x / x.sum()
+    lam, w, v = growth_rate(A), dominant(A), dominant(A.T)
+    if lam < 1e-12 or v @ w < 1e-12:
+        raise ValueError("The mean matrix has no single growth rate. Check that every stage leads to reproduction or survival.")
+    apart = np.flatnonzero((v < 1e-12) | (w < 1e-12)) + 1
+    if len(apart):
+        logger.warning("The life cycle is not connected: stage %s has no reproductive value or no share in the stable stage distribution, "
+                       "so lambda describes only a part of it. Leave out a post-reproductive stage.", ", ".join(map(str, apart)))
+    S = np.outer(v, w) / (v @ w)
+    births = v @ F @ w
+    T = lam * (v @ w) / births if births > 1e-12 and len(A) > 1 else np.nan
+    return lam, w, v / (v[0] if v[0] > 1e-12 else v.max()), S, S * A / lam, T
 
 
-def sensitivity_matrix(A: np.ndarray) -> np.ndarray:
-    """Sensitivity matrix S_ij = v_i * w_j / <v,w> (Caswell 2001).
-
-    w = right eigenvector (stable stage distribution)
-    v = left eigenvector (reproductive value)
-    """
-    evals, evecs_right = la.eig(A)
-    dom_idx = np.argmax(evals.real)
-    w = evecs_right[:, dom_idx].real
-    evals_l, evecs_left = la.eig(A.T)
-    dom_idx_l = np.argmax(evals_l.real)
-    v = evecs_left[:, dom_idx_l].real
-    w, v = np.abs(w), np.abs(v)
-    inner = np.dot(v, w)
-    S = np.outer(v, w) / inner
-    return S
-
-
-def elasticity_matrix(A: np.ndarray, S: np.ndarray) -> np.ndarray:
-    lam = compute_lambda(A)
-    return (A / lam) * S
-
-
-def beta_draw(mu: float, var: float) -> float:
-    """Draw from Beta distribution parameterised by mean and variance."""
-    if var <= 0 or mu <= 0 or mu >= 1:
-        return mu
-    max_var = mu * (1 - mu) - 1e-6
-    var_use = min(var, max_var * 0.95)
-    denom = mu * (1 - mu) / var_use - 1
-    a = mu * denom
-    b = (1 - mu) * denom
-    if a <= 0 or b <= 0:
-        return mu
-    return random.betavariate(a, b)
-
-
-def lnorm_draw(mu: float, var: float) -> float:
-    """Draw from lognormal parameterised by mean and variance."""
-    if var <= 0 or mu <= 0:
-        return mu
-    sigma2_ln = math.log(1 + var / mu**2)
-    mu_ln     = math.log(mu) - sigma2_ln / 2
-    return math.exp(random.gauss(mu_ln, math.sqrt(sigma2_ln)))
-
-
-def build_stoch_distributions(mat_cols, rows, indices):
-    """Compute mean and variance per matrix element."""
-    dists = {}
-    for col, (i, j) in zip(mat_cols, indices):
-        vals = [float(r[col]) for r in rows if r.get(col, "") != ""]
-        if not vals:
-            dists[col] = {"mu": 0.0, "var": 0.0, "row": i, "col": j}
+def draw_rates(rng, X, col, fec, method, n):
+    """n random years (n x elements) and how many had survival rescaled to a sum of 1."""
+    if method == "years":
+        return X[rng.integers(len(X), size=n)], 0
+    R = np.tile(X.mean(axis=0), (n, 1))
+    for c, (mu, var) in enumerate(zip(X.mean(axis=0), X.var(axis=0, ddof=1))):
+        if var < 1e-15:
             continue
-        mu  = sum(vals) / len(vals)
-        var = sum((v - mu)**2 for v in vals) / max(len(vals) - 1, 1)
-        dists[col] = {"mu": mu, "var": var, "row": i, "col": j}
-    return dists
-
-
-def draw_random_matrix(dists: dict, k: int) -> np.ndarray:
-    A = np.zeros((k, k))
-    for col, d in dists.items():
-        i, j = d["row"], d["col"]
-        mu, var = d["mu"], d["var"]
-        if i == 0:  # fecundity row
-            A[i, j] = max(0.0, lnorm_draw(mu, var))
+        if fec[c]:
+            s2 = np.log1p(var / mu**2)
+            R[:, c] = rng.lognormal(np.log(mu) - s2 / 2, np.sqrt(s2), n)
         else:
-            A[i, j] = beta_draw(mu, var)
-    return A
+            phi = mu * (1 - mu) / min(var, 0.95 * mu * (1 - mu)) - 1
+            R[:, c] = rng.beta(mu * phi, (1 - mu) * phi, n)
+    over = np.zeros(n, bool)
+    for j in np.unique(col):
+        cells = (col == j) & ~fec
+        total = R[:, cells].sum(axis=1)
+        over |= total > 1
+        R[:, cells] /= np.maximum(total, 1)[:, None]
+    return R, int(over.sum())
 
 
-def run_stochastic_pva(dists, k, n0, t_max, n_sim, quasi_ext, stable_stg):
-    all_N     = np.full((n_sim, t_max + 1), np.nan)
-    ext_times = np.full(n_sim, np.nan)
-
-    for s in range(n_sim):
-        n_vec = np.round(n0 * stable_stg).astype(float)
-        all_N[s, 0] = n_vec.sum()
-        extinct = False
-        for t in range(1, t_max + 1):
-            if not extinct:
-                A_t   = draw_random_matrix(dists, k)
-                n_vec = A_t @ n_vec
-                N_t   = n_vec.sum()
-                all_N[s, t] = N_t
-                if N_t <= quasi_ext:
-                    extinct = True
-                    ext_times[s] = t
-                    all_N[s, t + 1:] = 0.0
-    return all_N, ext_times
-
-
-def iucn_criterion_e(ext_curve, t_max, gen_time=20):
-    results = []
-    for cat, threshold, horiz_fn in [
-        ("CR", 0.50, lambda g: min(100, max(10, 3 * g))),
-        ("EN", 0.20, lambda g: min(100, max(20, 5 * g))),
-        ("VU", 0.10, lambda g: 100),
-    ]:
-        T = int(round(horiz_fn(gen_time)))
-        T_use = min(T, t_max) - 1
-        p_ext = ext_curve[T_use] if T_use >= 0 else 0.0
-        results.append({
-            "category":     cat,
-            "threshold":    threshold,
-            "time_horizon": T,
-            "p_extinction": round(p_ext, 4),
-            "qualifies":    p_ext >= threshold,
-        })
-    return results
+def advance(rng, n, R, row, col, fec, demographic):
+    """One year for all runs (n: runs x stages)."""
+    new = np.zeros_like(n)
+    if not demographic:
+        for c in range(len(row)):
+            new[:, row[c]] += R[:, c] * n[:, col[c]]
+        return new
+    big = 1e6                                      # above this, chance among individuals is negligible
+    left, p_left = n.copy(), np.ones_like(n)       # individuals, and probability, not yet given a fate
+    for c, (i, j) in enumerate(zip(row, col)):
+        if fec[c]:
+            mean = R[:, c] * n[:, j]
+            m = np.where(mean > big, np.round(mean), rng.poisson(np.minimum(mean, big)))
+        else:
+            p = np.clip(R[:, c] / np.maximum(p_left[:, j], 1e-12), 0, 1)
+            m = np.where(left[:, j] > big, np.round(left[:, j] * p), rng.binomial(np.minimum(left[:, j], big).astype(int), p))
+            left[:, j] -= m
+            p_left[:, j] -= R[:, c]
+        new[:, i] += m
+    return new
 
 
 def main():
     args = parse_args()
-    output_dir = Path(args.output_dir)
-    output_dir.mkdir(parents=True, exist_ok=True)
-
-    log_decision("vital_rates_csv", args.vital_rates_csv,
-                 "Input vital rates CSV with stage matrix elements over years")
-    log_decision("t_max", args.t_max, "Projection horizon in years for stochastic PVA")
-    log_decision("n_sim", args.n_sim, "Number of Monte Carlo simulation replicates")
-    log_decision("quasi_ext", args.quasi_ext,
-                 "Quasi-extinction threshold N below which population is considered extinct")
-
-    if not Path(args.vital_rates_csv).exists():
-        logger.error(
-            "Input not found: %s\n"
-            "  Probable cause: previous step did not complete.\n"
-            "  Previous skill que deveria ter produzido este input: reproducible-ecology-pipeline",
-            args.vital_rates_csv
-        )
-        sys.exit(1)
-
+    out = Path(args.output_dir)
     try:
-        log_step(1, "Loading vital rates and building mean matrix")
-        mat_cols, rows = load_vital_rates(Path(args.vital_rates_csv))
-        if not mat_cols:
-            logger.error("No a_i_j columns found in vital_rates_csv.")
-            sys.exit(1)
+        if args.t_max < 1 or args.n_sim < 1 or args.quasi_ext < 0 or (args.gen_time is not None and args.gen_time <= 0):
+            raise ValueError("t_max and n_sim must be >= 1, quasi_ext >= 0 and gen_time > 0.")
+        if args.quasi_ext < 1 and not args.demographic:
+            raise ValueError("Without --demographic N is not a whole number and never reaches 0. Use --quasi_ext 1 or add --demographic.")
+        out.mkdir(parents=True, exist_ok=True)
+        rng = np.random.default_rng(args.seed)
+        log_decision("seed", args.seed, "Same seed and input give the same result")
 
-        indices = [(int(c.split("_")[1]) - 1, int(c.split("_")[2]) - 1) for c in mat_cols]
-        k = max(max(i, j) for i, j in indices) + 1
-        logger.info("Matrix size: %dx%d", k, k)
+        log_step(1, "Load vital rates")
+        vr, X, row, col, fec = load_rates(args.vital_rates_csv, args.fecundity)
+        logger.info("%d complete years, %d stages", len(X), max(row.max(), col.max()) + 1)
 
-        log_step(2, "Deterministic analysis: lambda, stable stage, sensitivity, elasticity")
-        A = build_mean_matrix(mat_cols, rows)
-        lam = compute_lambda(A)
-        SS  = stable_stage(A)
-        S   = sensitivity_matrix(A)
-        E   = elasticity_matrix(A, S)
+        log_step(2, "Deterministic analysis of the mean matrix")
+        mean = X.mean(axis=0)
+        lam, w, v, S, E, T = eigen_analysis(to_matrix(mean, row, col), to_matrix(mean * fec, row, col))
+        boot = [growth_rate(to_matrix(X[rng.integers(len(X), size=len(X))].mean(axis=0), row, col))
+                for _ in range(1000)] if len(X) > 1 else [np.nan]
+        ci = np.quantile(boot, [0.025, 0.975])
+        logger.info("lambda = %.4f (bootstrap of years, 95%% CI %.4f to %.4f)", lam, *ci)
+        r = np.log(lam)
+        pd.DataFrame({
+            "metric": ["lambda", "log_lambda", "doubling_time_yr", "halving_time_yr", "sum_elasticity",
+                       "lambda_CI_2.5", "lambda_CI_97.5", "generation_time_yr"],
+            "value": np.round([lam, r, np.log(2) / r if r > 1e-9 else np.nan, -np.log(2) / r if r < -1e-9 else np.nan,
+                               E.sum(), *ci, T], 6)}).to_csv(out / "lambda_summary.csv", index=False, na_rep="NA")
+        stages = np.arange(1, len(w) + 1)
+        pd.DataFrame({"stage": stages, "proportion": w.round(6), "repro_value": v.round(6)}).to_csv(out / "stable_stage.csv", index=False)
+        pd.DataFrame({"row_stage": np.tile(stages, len(w)), "col_stage": np.repeat(stages, len(w)),
+                      "sensitivity": S.T.ravel(), "elasticity": E.T.ravel()}).to_csv(out / "sensitivity_elasticity.csv", index=False)
 
-        logger.info("lambda = %.4f", lam)
-        if lam < 0.95:
-            logger.warning(
-                "lambda = %.4f < 0.95 — population declining rapidly. "
-                "Review vital rates and consider conservation interventions.",
-                lam
-            )
-        elif lam < 1.0:
-            logger.warning(
-                "lambda = %.4f < 1.0 — population is declining (sub-replacement).",
-                lam
-            )
-
-        log_step(3, "Resolving initial population size")
-        # Initial N
-        n0 = args.n_init
+        log_step(3, "Initial population size and generation time")
+        n0 = last_count(vr) if args.n_init is None else args.n_init
         if n0 is None:
-            pop_vals = [float(r["population_N"]) for r in rows
-                        if "population_N" in r and r["population_N"] != ""]
-            n0 = int(pop_vals[-1]) if pop_vals else 1000
-            log_decision("n0", n0,
-                         "Taken from last population_N value in CSV (no --n_init provided)")
-        else:
-            log_decision("n0", n0, "User-specified initial population size via --n_init")
-        logger.info("N0 = %d, quasi-extinction threshold = %s", n0, args.quasi_ext)
+            raise ValueError("No initial population size. Give --n_init, or a column N or population_N in the table.")
+        log_decision("n0", n0, "Given as --n_init" if args.n_init is not None else "Latest count in the table")
+        if not np.isfinite(n0) or n0 <= args.quasi_ext:
+            raise ValueError(f"The start size ({n0:g}) is not above the quasi-extinction threshold ({args.quasi_ext:g}): "
+                             "the event has already happened. Use a lower --quasi_ext.")
+        gen = args.gen_time or T
+        if np.isnan(gen):
+            raise ValueError("The generation time cannot be computed (one stage, no fecundity, or a stage without reproduction "
+                             "that dominates lambda: leave it out). Give --gen_time in years.")
+        log_decision("gen_time", round(gen, 3), "Given as --gen_time" if args.gen_time else
+                     "Mean age of parents at the stable stage: lambda * v'w / (v'Fw); give --gen_time if it is known")
+        if len(X) < 2:
+            raise ValueError("Variation between years needs at least 2 complete years. Only the deterministic files were written.")
+        if len(X) < 5:
+            logger.warning("Only %d years: the variance between years is very uncertain.", len(X))
+        var, limit = X.var(axis=0, ddof=1), 0.95 * mean * (1 - mean)
+        if args.method == "draws" and (~fec & (var > limit) & (var > 1e-15)).any():
+            logger.warning("Some survival rates vary more than a Beta distribution allows; their variance is reduced. Consider --method years.")
 
-        log_step(4, "Writing lambda summary CSV")
-        # Lambda summary
-        lam_sum_path = output_dir / "lambda_summary.csv"
-        with open(lam_sum_path, "w", newline="", encoding="utf-8") as f:
-            writer = csv.writer(f)
-            writer.writerow(["metric", "value"])
-            writer.writerows([
-                ["lambda",          round(lam, 6)],
-                ["log_lambda",      round(math.log(lam), 6) if lam > 0 else "nan"],
-                ["doubling_time_yr", round(math.log(2) / math.log(lam), 2) if lam > 1 else "Inf"],
-                ["halving_time_yr",  round(math.log(0.5) / math.log(lam), 2) if 0 < lam < 1 else "Inf"],
-            ])
-            writer.writerow(["sum_elasticity", round(float(E.sum()), 4)])
+        log_step(4, "Stochastic simulation")
+        horizon = max(args.t_max, 100)
+        log_decision("method", args.method, f"{args.n_sim} runs of {horizon} years (Criterion E needs up to 100), demographic = {args.demographic}")
+        n = rng.multinomial(round(n0), w, size=args.n_sim).astype(float) if args.demographic else np.tile(n0 * w, (args.n_sim, 1))
+        N, rescaled = np.empty((args.n_sim, horizon + 1)), 0
+        N[:, 0] = n.sum(axis=1)
+        for t in range(1, horizon + 1):
+            R, over = draw_rates(rng, X, col, fec, args.method, args.n_sim)
+            n = advance(rng, n, R, row, col, fec, args.demographic)
+            N[:, t], rescaled = n.sum(axis=1), rescaled + over
+        if rescaled:
+            logger.warning("In %.1f%% of the simulated years the survival out of a stage was above 1 and was rescaled to 1, which lowers "
+                           "mean survival. --method years avoids this.", 100 * rescaled / (args.n_sim * horizon))
+        below = N[:, 1:] <= args.quasi_ext
+        first = np.where(below.any(axis=1), below.argmax(axis=1) + 1, np.inf)   # first year at or below the threshold
+        curve = np.array([(first <= t).mean() for t in range(1, horizon + 1)])
 
-        logger.info("Lambda summary -> %s", lam_sum_path)
+        log_step(5, "Stochastic growth rate from a separate run without threshold")
+        n, logs = np.tile(w, (1000, 1)), []
+        for t in range(250):
+            n = advance(rng, n, draw_rates(rng, X, col, fec, args.method, 1000)[0], row, col, fec, False)
+            g = n.sum(axis=1)
+            n /= np.where(g > 0, g, 1)[:, None]
+            if t >= 50:
+                with np.errstate(divide="ignore"):
+                    logs.append(np.log(g).mean())
+        lam_s = float(np.exp(np.mean(logs)))
 
-        log_step(5, "Running stochastic Monte Carlo simulations")
-        logger.info(
-            "Running %d stochastic simulations (t=%d)...", args.n_sim, args.t_max
-        )
-        dists = build_stoch_distributions(mat_cols, rows, indices)
-        all_N, ext_times = run_stochastic_pva(
-            dists, k, n0, args.t_max, args.n_sim, args.quasi_ext, SS
-        )
+        log_step(6, "Extinction curve and IUCN Criterion E")
+        event = (f"quasi-extinction (N <= {args.quasi_ext:g}): upper limit of the extinction risk in this model"
+                 if args.quasi_ext > 1 else f"extinction (N <= {args.quasi_ext:g})")
+        if args.quasi_ext > 1:
+            logger.warning("Criterion E is about extinction. Quasi-extinction at N <= %g is more likely than extinction, so the category "
+                           "may be too high. Use --quasi_ext 1 --demographic for Criterion E.", args.quasi_ext)
+        if args.quasi_ext < 20 and not args.demographic:
+            logger.warning("Without chance among individuals the risk of very small populations is too low. Add --demographic.")
+        pd.DataFrame({"time": range(1, args.t_max + 1), "p_extinction": curve[:args.t_max].round(4)}).to_csv(out / "extinction_curve.csv", index=False)
+        years = np.round([min(100, max(10, 3 * gen)), min(100, max(20, 5 * gen)), 100]).astype(int)
+        iucn = pd.DataFrame({"category": ["CR", "EN", "VU"], "threshold": [0.5, 0.2, 0.1], "time_horizon": years,
+                             "p_extinction": curve[years - 1].round(4)})
+        iucn["qualifies"] = iucn.p_extinction >= iucn.threshold
+        iucn["p_se"] = np.sqrt(iucn.p_extinction * (1 - iucn.p_extinction) / args.n_sim).round(4)
+        iucn["event"] = event
+        iucn.to_csv(out / "iucn_criterion_e.csv", index=False)
+        for x in iucn[(iucn.p_extinction - iucn.threshold).abs() < 2 * iucn.p_se].itertuples():
+            logger.warning("P = %.3f is within simulation error of the %s limit. Increase --n_sim.", x.p_extinction, x.category)
+        risk_cat = iucn.category[iucn.qualifies].iloc[0] if iucn.qualifies.any() else "Not met"
 
-        log_step(6, "Computing extinction curve and IUCN Criterion E")
-        # Extinction curve
-        ext_curve = []
-        for t in range(1, args.t_max + 1):
-            p = float(np.sum(~np.isnan(ext_times) & (ext_times <= t))) / args.n_sim
-            ext_curve.append(p)
+        log_step(7, "Write results")
+        hit = first[first <= args.t_max]
+        q = np.quantile(hit, [0.5, 0.025, 0.975]) if len(hit) >= 10 else [np.nan] * 3
+        reached = np.flatnonzero(curve[:args.t_max] >= 0.5)
+        results = {
+            "n_simulations": args.n_sim, "n_init": int(n0) if n0 == int(n0) else n0, "quasi_ext_threshold": args.quasi_ext, "t_max": args.t_max,
+            "p_extinction": round(curve[args.t_max - 1], 4),
+            "mte_mean_yr": round(hit.mean(), 1) if len(hit) else np.nan,
+            "mte_CI_2.5": round(q[1], 1), "mte_CI_97.5": round(q[2], 1),
+            "lambda_s": round(lam_s, 4), "iucn_category": risk_cat,
+            "mte_median_yr": round(q[0], 1), "mte_runs_used": len(hit),
+            "median_time_all_runs_yr": reached[0] + 1 if len(reached) else np.nan,
+            "generation_time_yr": round(gen, 2), "seed": args.seed, "method": args.method,
+            "demographic": args.demographic, "event": event}
+        pd.DataFrame({"metric": results.keys(), "value": results.values()}).to_csv(out / "stochastic_pva_results.csv", index=False, na_rep="NA")
+        logger.info("P(N <= %g within %d years) = %.4f; lambda_s = %.4f; Criterion E: %s",
+                    args.quasi_ext, args.t_max, curve[args.t_max - 1], lam_s, risk_cat)
+        logger.info("Mean and median time use only the %d of %d runs that reached the threshold within %d years.", len(hit), args.n_sim, args.t_max)
 
-        ext_path = output_dir / "extinction_curve.csv"
-        with open(ext_path, "w", newline="", encoding="utf-8") as f:
-            writer = csv.writer(f)
-            writer.writerow(["time", "p_extinction"])
-            for t, p in enumerate(ext_curve, 1):
-                writer.writerow([t, round(p, 4)])
-        logger.info("Extinction curve -> %s", ext_path)
-
-        # IUCN Criterion E
-        iucn_rows = iucn_criterion_e(ext_curve, args.t_max, gen_time=args.t_max // 5)
-        iucn_path = output_dir / "iucn_criterion_e.csv"
-        with open(iucn_path, "w", newline="", encoding="utf-8") as f:
-            writer = csv.DictWriter(f, fieldnames=list(iucn_rows[0].keys()))
-            writer.writeheader()
-            writer.writerows(iucn_rows)
-
-        # Determine category
-        risk_cat = "LC/NT"
-        for row in iucn_rows:
-            if row["qualifies"]:
-                risk_cat = row["category"]
-                break
-
-        log_step(7, "Computing MTE and stochastic growth rate")
-        # MTE
-        valid_ext = ext_times[~np.isnan(ext_times)]
-        mte_mean = float(np.mean(valid_ext)) if len(valid_ext) > 0 else float("inf")
-        mte_lo   = float(np.percentile(valid_ext, 2.5))  if len(valid_ext) >= 10 else float("nan")
-        mte_hi   = float(np.percentile(valid_ext, 97.5)) if len(valid_ext) >= 10 else float("nan")
-
-        # Stochastic growth rate
-        final_N  = all_N[:, -1]
-        log_N    = np.log(final_N[np.isfinite(final_N) & (final_N > 0)])
-        lam_s    = float(np.exp((np.mean(log_N) - math.log(n0)) / args.t_max)) if len(log_N) > 0 else float("nan")
-
-        log_step(8, "Writing stochastic PVA results CSV")
-        results_path = output_dir / "stochastic_pva_results.csv"
-        with open(results_path, "w", newline="", encoding="utf-8") as f:
-            writer = csv.writer(f)
-            writer.writerow(["metric", "value"])
-            writer.writerows([
-                ["n_simulations",     args.n_sim],
-                ["n_init",            n0],
-                ["quasi_ext_threshold", args.quasi_ext],
-                ["t_max",             args.t_max],
-                ["p_extinction",      round(ext_curve[-1], 4)],
-                ["mte_mean_yr",       round(mte_mean, 1)],
-                ["mte_CI_2.5",        round(mte_lo, 1)],
-                ["mte_CI_97.5",       round(mte_hi, 1)],
-                ["lambda_s",          round(lam_s, 4)],
-                ["iucn_category",     risk_cat],
-            ])
-        logger.info("PVA results -> %s", results_path)
-        logger.info("P(extinction at t=%d) = %.4f", args.t_max, ext_curve[-1])
-        logger.info("IUCN Criterion E: %s", risk_cat)
-        if risk_cat in ("CR", "EN"):
-            logger.warning(
-                "Population qualifies as %s under IUCN Criterion E. "
-                "Immediate conservation action recommended.",
-                risk_cat
-            )
-
-        log_step(9, "Generating trajectory and extinction curve plots")
-        # Trajectory plot
-        try:
-            import matplotlib
-            matplotlib.use("Agg")
-            import matplotlib.pyplot as plt
-
-            fig, axes = plt.subplots(1, 2, figsize=(12, 5))
-            t_axis = np.arange(args.t_max + 1)
-            sample_idx = np.random.choice(args.n_sim, min(200, args.n_sim), replace=False)
-            for s in sample_idx:
-                axes[0].plot(t_axis, all_N[s, :], alpha=0.05, color="steelblue", lw=0.5)
-            med_N = np.nanmedian(all_N, axis=0)
-            axes[0].plot(t_axis, med_N, color="darkblue", lw=2, label="Median N")
-            axes[0].axhline(args.quasi_ext, color="red", ls="--", label=f"Ne={args.quasi_ext}")
-            axes[0].set_xlabel("Time (years)"); axes[0].set_ylabel("N")
-            axes[0].set_title(f"Stochastic trajectories ({args.n_sim} sims, N0={n0})")
-            axes[0].legend(); axes[0].set_ylim(bottom=0)
-
-            axes[1].plot(range(1, args.t_max + 1), ext_curve, color="darkred", lw=2)
-            for pct, label, col in [(0.50, "CR >=50%", "red"),
-                                      (0.20, "EN >=20%", "orange"),
-                                      (0.10, "VU >=10%", "goldenrod")]:
-                axes[1].axhline(pct, color=col, ls="--", lw=1, label=label)
-            axes[1].set_xlabel("Time (years)"); axes[1].set_ylabel("P(quasi-extinction)")
-            axes[1].set_title(f"Extinction curve (Ne={args.quasi_ext})")
-            axes[1].legend(); axes[1].set_ylim(0, 1)
-
-            plt.suptitle(f"PVA — IUCN Category: {risk_cat} | lambda={lam:.4f} | lambda_s={lam_s:.4f}")
-            plt.tight_layout()
-            fig.savefig(output_dir / "trajectory_plot.png", dpi=150)
-            plt.close(fig)
-            logger.info("Trajectory plot -> %s", output_dir / "trajectory_plot.png")
-        except ImportError:
-            logger.warning("matplotlib not available; skipping trajectory plot.")
-
-        logger.info("PVA analysis complete.")
-
-    except FileNotFoundError as e:
-        logger.error(
-            "Input file not found: %s\n"
-            "  Expected output from: reproducible-ecology-pipeline\n"
-            "  Check that previous step completed.",
-            e
-        )
-        raise
+        log_step(8, "Plot")
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        fig, ax = plt.subplots(1, 2, figsize=(12, 5))
+        shown = np.maximum(N[:, :args.t_max + 1], 0.1)
+        ax[0].plot(shown[:200].T, alpha=0.1, color="steelblue", lw=0.5)
+        ax[0].plot(np.median(shown, axis=0), color="darkblue", lw=2, label="Median of all runs")
+        ax[0].axhline(max(args.quasi_ext, 0.1), color="red", ls="--", label=f"Threshold = {args.quasi_ext:g}")
+        ax[0].set(xlabel="Time (years)", ylabel="N (log scale)", yscale="log", title=f"{args.n_sim} runs, N0 = {n0:g}")
+        ax[1].plot(range(1, args.t_max + 1), curve[:args.t_max], color="darkred", lw=2)
+        for x in iucn.itertuples():
+            ax[1].plot(x.time_horizon, x.threshold, "o", label=f"{x.category}: {x.threshold:.0%} in {x.time_horizon} years")
+        ax[1].set(xlabel="Time (years)", ylabel=f"P(N <= {args.quasi_ext:g})", ylim=(0, 1), title="Cumulative probability and Criterion E limits")
+        for a in ax:
+            a.legend()
+        fig.suptitle(f"Criterion E: {risk_cat} | lambda = {lam:.4f} | lambda_s = {lam_s:.4f}")
+        fig.tight_layout()
+        fig.savefig(out / "trajectory_plot.png", dpi=150)
+        plt.close(fig)
+        logger.info("PVA complete: %s", out)
     except Exception as e:
-        logger.error("Unexpected error in PVA analysis: %s", e)
-        raise
+        logger.error("PVA failed: %s", e)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

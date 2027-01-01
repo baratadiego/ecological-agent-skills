@@ -24,13 +24,12 @@ Read `AGENT_CONTEXT.md` before any task. All agent routing rules are there.
 - Python: `python3 -m pytest tests/python/`
 - R: `Rscript tests/r/run_all_tests.R`
 - Validate SKILL_INDEX: `python3 -m json.tool skills/SKILL_INDEX.json > /dev/null`
-- Regression suite: `make regression` (35 checks).
+- Regression suite: `make regression` (49 checks).
   On Git Bash/Windows prefix with `LC_ALL=C.UTF-8` if not using make.
 - Regenerate regression references: `make regression-update`
 
 ## Known Environment Issues
-- **Python 3.14**: `skbio` does not yet install (blocks `community_analysis.py`
-  regression reference). `biom-format` wheels also missing — skip or use 3.11.
+- **Python 3.14+**: some packages have no wheels yet (see `INSTALL.md`) — use 3.11 to 3.13.
 - **GLM test fixture**: `tests/data/points_with_env.csv` exposes `pa`, not
   `richness`. Use `pa` as the response and pass `--predictors`
   (e.g. `bio1,bio12,NDVI`) when invoking `glm_pipeline.py` on it.

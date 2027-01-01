@@ -100,7 +100,7 @@ def usable_block_size(x_km, y_km, k, requested_km):
 
 
 def spatial_blocks(x_km, y_km, pa, k, size_km):
-    """Fold of each point: square blocks, with presences spread evenly across folds."""
+    """Fold of each point: square blocks, with presences, then background, spread evenly across folds."""
     cells = np.column_stack([(x_km - x_km.min()) // size_km, (y_km - y_km.min()) // size_km])
     _, block = np.unique(cells, axis=0, return_inverse=True)
     block = np.asarray(block).ravel()
@@ -110,7 +110,7 @@ def spatial_blocks(x_km, y_km, pa, k, size_km):
                          f"{k} folds need at least {k}")
     fold_of, pres, tot = np.zeros(len(n_all), int), np.zeros(k), np.zeros(k)
     for b in np.lexsort((-n_all, -n_pres)):
-        f = np.lexsort((tot, pres))[0]
+        f = np.lexsort((tot, pres))[0] if n_pres[b] else np.argmin(tot)
         fold_of[b] = f + 1
         pres[f] += n_pres[b]
         tot[f] += n_all[b]

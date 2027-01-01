@@ -37,7 +37,6 @@ dependencies:
   # ── Statistics / ML ───────────────────────────────────────────────────
   - scikit-learn>=1.5
   - statsmodels>=0.14
-  - scikit-bio>=0.6       # from conda: pip has to compile h5py/biom-format on new Pythons
 
   # ── Acoustic monitoring ───────────────────────────────────────────────
   - librosa>=0.10

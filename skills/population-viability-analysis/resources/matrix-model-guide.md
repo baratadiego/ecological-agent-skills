@@ -10,10 +10,10 @@ skill_id: population-viability-analysis
 | Feature | Leslie matrix | Lefkovitch matrix |
 |---------|--------------|------------------|
 | Stage definition | Age classes (1, 2, 3, … years) | Life-history stages (juvenile, subadult, adult) |
-| Transition type | Survival only along super-diagonal | Survival + stasis (diagonal) |
+| Transition type | Survival only, on the sub-diagonal | Growth (sub-diagonal) and stasis (diagonal) |
 | Data requirement | Age-specific survival and fecundity | Stage-specific survival, growth, stasis, fecundity |
 | Best for | Species with fixed maturation age | Species with variable development time |
-| Examples | Annual birds with known maximum age | Sea turtles, forest trees, long-lived mammals |
+| Examples | Birds and mammals of known age | Sea turtles, forest trees, long-lived mammals |
 
 ---
 
@@ -24,59 +24,49 @@ skill_id: population-viability-analysis
 ```
 A = | F1   F2   F3  |   ← fecundity row (top)
     | P1   0    0   |   ← survival to next age
-    | 0    P2   P3  |   ← P3 = adult survival (loop)
+    | 0    P2   P3  |   ← P3 = survival in the last class (3 years and older)
 ```
 
 Where:
 - Fᵢ = age-specific fecundity (offspring produced per individual in age class i)
 - Pᵢ = probability of surviving from age class i to i+1
 
+F1 is fecundity. The scripts take `a_1_1` as stasis, so give the full list: `--fecundity a_1_1,a_1_2,a_1_3`.
+
 ### Lefkovitch matrix (juvenile–subadult–adult)
 
 ```
-A = | 0    0    F   |   ← adults produce offspring
-    | Gj   Sj   0   |   ← Gj = juvenile growth rate, Sj = juvenile stasis
-    | 0    Gsa  Sa  |   ← Sa = adult survival (stasis), Gsa = subadult growth
+A = | Sj   0    F   |   ← Sj = juvenile stasis, F = offspring per adult
+    | Gj   Ssa  0   |   ← Gj = juvenile growth, Ssa = subadult stasis
+    | 0    Gsa  Sa  |   ← Gsa = subadult growth, Sa = adult survival (stasis)
 ```
+
+Stasis plus growth of one stage (one column without fecundity) is its survival, so it cannot be above 1.
 
 ---
 
 ## Computing λ and Sensitivity/Elasticity in R
 
 ```r
-suppressPackageStartupMessages(library(popbio))
-
-# Example: 3-stage Lefkovitch matrix for a long-lived reptile
+# 3-stage Lefkovitch matrix; every column without fecundity sums to 1 or less
 A <- matrix(c(
   0,    0,    0.8,   # fecundity (adults only)
-  0.3,  0.6,  0,     # juvenile → subadult growth (0.3) + juvenile stasis (0.6)? No.
-  0,    0.7,  0.9    # subadult growth + adult survival
-), nrow = 3, ncol = 3, byrow = TRUE)
+  0.3,  0.6,  0,     # juvenile growth, subadult stasis
+  0,    0.2,  0.9    # subadult growth, adult survival
+), nrow = 3, byrow = TRUE)
 
-# Dominant eigenvalue (population growth rate)
-lambda_val <- lambda(A)
-cat(sprintf("Lambda (λ) = %.4f\n", lambda_val))
-# λ > 1: growing; λ = 1: stable; λ < 1: declining
+ev <- eigen(A); i <- which.max(Re(ev$values))
+lambda <- Re(ev$values[i])                       # > 1 growth, < 1 decline
+w <- abs(Re(ev$vectors[, i])); w <- w / sum(w)   # stable stage distribution
+el <- eigen(t(A)); v <- abs(Re(el$vectors[, which.max(Re(el$values))]))   # reproductive value
+S <- outer(v, w) / sum(v * w)                    # sensitivity
+E <- A * S / lambda                              # elasticity; sums to 1
 
-# Stable stage distribution
-w <- stable.stage(A)
-cat("Stable stage distribution:", round(w, 3), "\n")
-
-# Reproductive value
-v <- reproductive.value(A)
-cat("Reproductive value:", round(v, 3), "\n")
-
-# Sensitivity matrix (∂λ/∂aᵢⱼ)
-S <- sensitivity(A)
-cat("Sensitivity matrix:\n"); print(round(S, 4))
-
-# Elasticity matrix (proportional sensitivity)
-E <- elasticity(A)
-cat("Elasticity matrix:\n"); print(round(E, 4))
-
-# Sum of elasticities = 1 (verify)
-cat(sprintf("Sum of elasticities = %.4f (should be 1.0)\n", sum(E)))
+Fec <- A * (row(A) == 1)                         # fecundity elements
+gen_time <- lambda * sum(v * w) / sum(v * (Fec %*% w))   # mean age of parents at the stable stage
 ```
+
+The package popbio has functions for all of these except this generation time. `matrix_pva.R` does the same as this code.
 
 ---
 
@@ -93,9 +83,9 @@ cat(sprintf("Sum of elasticities = %.4f (should be 1.0)\n", sum(E)))
 |-------------------|------------------------------|
 | Short-lived, high fecundity | Fecundity (F) and juvenile survival |
 | Long-lived, low fecundity | Adult survival (Sa) — protect adults |
-| Intermediate (most mammals) | Subadult/juvenile survival and adult survival roughly equal |
+| Intermediate | No single rate dominates |
 
-**Rule:** If adult survival elasticity > 0.5 → any intervention reducing adult mortality has higher λ return than fecundity enhancement.
+**Rule:** With an adult survival elasticity above 0.5, a 1% change in adult survival changes λ more than a 1% change in all other rates together. This compares equal proportional changes. Survival near 1 can rise only a little, so compare the changes that each action can really produce.
 
 ---
 
@@ -104,18 +94,10 @@ cat(sprintf("Sum of elasticities = %.4f (should be 1.0)\n", sum(E)))
 When fewer than 3 years of data are available:
 
 ```r
-# Range of λ across vital rate uncertainty
-F_range  <- c(0.6, 1.2)   # fecundity range
-Sa_range <- c(0.75, 0.90)  # adult survival range
-
-lambda_range <- expand.grid(F = F_range, Sa = Sa_range) %>%
-  dplyr::rowwise() %>%
-  dplyr::mutate(
-    A_mat = list(matrix(c(0, 0, F, 0.3, 0.6, 0, 0, 0.7, Sa),
-                        nrow = 3, byrow = TRUE)),
-    lambda = lambda(A_mat)
-  )
-cat("Lambda range:", range(lambda_range$lambda), "\n")
+# Range of λ across the plausible rates, with the matrix A from above
+growth <- function(f, sa) { B <- A; B[1, 3] <- f; B[3, 3] <- sa; max(Re(eigen(B)$values)) }
+grid <- expand.grid(f = c(0.6, 1.2), sa = c(0.75, 0.90))
+range(mapply(growth, grid$f, grid$sa))
 ```
 
 **Report:** λ = [min, max] (vital rate uncertainty), not a single point estimate.
@@ -125,7 +107,7 @@ cat("Lambda range:", range(lambda_range$lambda), "\n")
 ## Pitfalls
 
 - **Stage matrix built from different populations:** Vital rates from captive populations overestimate survival. Always use wild rates or correct for captivity effects.
-- **Non-ergodic matrix:** If the matrix has disconnected life-history blocks (e.g., no pathway from stage 1 to stage 3), λ will be undefined or biologically meaningless. Check connectivity of stages.
+- **Disconnected stages:** If some stages never lead to the others (e.g., no pathway from stage 1 to stage 3), λ describes only one part of the life cycle, and the result depends on the initial stages. Check the connections.
 - **Fertility confusion:** Fecundity in the first row should be the number of stage-1 individuals produced per individual per time step — not clutch size or litter size directly. Account for sex ratio and offspring survival to first census.
 - **Time step mismatch:** If survival rates are annual but fecundity is seasonal, standardise all vital rates to the same time step before building the matrix.
 - **λ ≈ 1 with wide CI:** A point estimate of λ = 1.01 with uncertainty range [0.92, 1.10] should NOT be reported as "stable population." Report the full range.

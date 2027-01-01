@@ -126,10 +126,16 @@ jobs:
         with:
           python-version: '3.12'
       - uses: r-lib/actions/setup-pandoc@v2
-      - run: pip install pandas statsmodels
+      - run: pip install pytest pandas statsmodels scipy matplotlib scikit-learn scikit-bio
 
       - name: Run R tests
         run: Rscript tests/r/run_all_tests.R
+
+      - name: Check that the R and Python versions agree (these tests skip without R)
+        run: >
+          python -m pytest -q -p no:warnings
+          tests/python/test_biostatistics_workbench.py tests/python/test_community_scripts.py
+          tests/python/test_predictive_scripts.py tests/python/test_population_viability.py
 
       - name: Run the examples with real data
         run: bash tests/run_examples.sh

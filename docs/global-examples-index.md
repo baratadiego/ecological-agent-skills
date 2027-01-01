@@ -107,7 +107,7 @@ All 6 inhabited continents are covered. Africa has minimal direct representation
 
 - **Africa**: Represented only through the Holarctic red fox example. All skills and workflows are applicable to African taxa and ecosystems — users are encouraged to contribute African case studies.
 - **Acoustic monitoring / eDNA**: No worked example yet. The `acoustic-monitoring` skill includes decision tables and scripts but awaits a full example.
-- **PVA**: No worked example yet. The `population-viability-analysis` skill includes Leslie matrix scripts and IUCN Criterion E guidance.
+- **PVA**: The `population-viability-analysis` skill has one walkthrough with made-up rates; no example with real data yet.
 - **Spatial prioritization**: No worked example yet. The `spatial-prioritization` skill includes prioritizr scripts and 30x30 target guidance.
 - **Connectivity**: No worked example yet. The `landscape-connectivity` skill includes IIC/PC/Circuitscape scripts.
 

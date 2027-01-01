@@ -1,0 +1,2 @@
+statistic,p_value,r2,df_between,df_within,ss_between,ss_within,permutations,seed
+103.7078538548651,0.001,0.8848200051788625,2,27,4.1194017830341565,0.536236379443236,999,42

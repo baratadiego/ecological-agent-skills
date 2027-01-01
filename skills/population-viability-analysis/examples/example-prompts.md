@@ -13,16 +13,16 @@ example_count: 5
 > "I have 7 years of vital rate estimates (adult survival, subadult survival, juvenile survival, fecundity) for a savanna antelope. Build a Lefkovitch matrix, estimate λ and its 95% bootstrap CI, run a stochastic PVA with 1,000 simulations over 100 years, and classify the species under IUCN Criterion E."
 
 **Expected workflow:**
-1. Build mean matrix → `lambda_summary.csv` with λ and CI
-2. Check CV of vital rates → if any CV > 0.30, stochastic PVA mandatory
-3. `stochastic_pva.R` with n_sim = 1000, t_max = 100, quasi_ext = 50
+1. `matrix_pva.R` → `lambda_summary.csv` with λ, its bootstrap CI and the generation time
+2. Check with the user which elements are fecundity, and the generation time
+3. `stochastic_pva.R` with quasi_ext = 1 and `--demographic` (Criterion E is about extinction)
 4. Load `iucn_criterion_e.csv` → report qualifying category
 5. Run sensitivity analysis → identify most critical vital rate for management
 
 **Key decision points:**
 - If λ < 0.95 → calculate MTE; report as urgent
-- If P(extinction at 100yr) ≥ 0.50 → qualify as CR
-- Report uncertainty: P(extinction) ± bootstrapped 95% CI
+- CR needs P ≥ 0.50 within 10 years or 3 generations, EN ≥ 0.20 within 20 years or 5 generations, VU ≥ 0.10 within 100 years
+- `p_se` is simulation error only. For the uncertainty of the rates, rerun with low and high rates and report the range
 
 ---
 
@@ -34,13 +34,13 @@ example_count: 5
 > "Build a 5-stage Lefkovitch matrix for leatherback sea turtles using published vital rates (eggs, hatchlings, juveniles, subadults, adults). Compute elasticity for each matrix element and identify whether management should prioritise adult survival (bycatch reduction) or fecundity (nest protection) based on elasticity."
 
 **Expected workflow:**
-1. `matrix_pva.R vital_rates.csv outputs/ 250 100 10`
+1. `matrix_pva.R vital_rates.csv outputs/ 250 100 10` (the table needs one row per set of published rates)
 2. Load `sensitivity_elasticity.csv` → compare fecundity vs adult survival elasticity
 3. Plot `elasticity_heatmap.png` — visualise management targets
-4. Calculate LTRE comparing two management scenarios (bycatch reduction vs nest protection)
-5. Report: which scenario gives higher ΔPC per conservation dollar
+4. Change the rates as each action would, rerun, and compare λ
+5. Report which action gives the higher Δλ per unit of cost
 
-**Expected finding:** Adult survival elasticity typically 0.7–0.9 for sea turtles → bycatch reduction is the highest-impact management action.
+**Expected finding:** none in advance. Report what the matrix gives; in long-lived species survival usually outweighs fecundity.
 
 ---
 
@@ -52,9 +52,9 @@ example_count: 5
 > "Using vital rates from a source population of mountain ungulates, determine the minimum founding population size (N₀) needed to keep P(extinction at 50 years) < 0.10. Run stochastic PVA for N₀ = 20, 50, 100, 200 individuals."
 
 **Expected workflow:**
-1. Loop `stochastic_pva.R` for each N₀: n_init = 20, 50, 100, 200
-2. Extract P(extinction at t=50) from each `stochastic_pva_results.csv`
-3. Plot P(extinction) vs N₀ with VU threshold line
+1. Loop `stochastic_pva.R` for each N₀ (20, 50, 100, 200) with t_max = 50, quasi_ext = 1 and `--demographic`: the threshold must be below N₀
+2. Read P at year 50 from each `extinction_curve.csv`
+3. Plot P(extinction) vs N₀ with a line at 0.10 (the goal of this project, not an IUCN limit)
 4. Identify minimum N₀ where P(extinction) < 0.10
 
 **Key decision points:**
@@ -72,8 +72,8 @@ example_count: 5
 
 **Expected workflow:**
 1. Run baseline stochastic PVA (no catastrophes)
-2. Modify `stochastic_pva.R` to add Poisson catastrophe events every λ_cat = 10 yr
-3. In catastrophe years: multiply Sa draw by 0.40
+2. Add fire years to the table in the proportion they occur (1 in 10), with adult survival multiplied by 0.40
+3. Run with `--method years`, which resamples whole years and so keeps that frequency
 4. Compare extinction curves with and without catastrophes
 5. Calculate contribution of catastrophes to P(extinction)
 
@@ -89,7 +89,7 @@ example_count: 5
 **Expected workflow:**
 1. Run single-population PVA for pop2 alone → baseline P(extinction)
 2. Add dispersal term: each year, add round(N₁ × 0.05) to pop2 vector (stage distribution of source)
-3. Re-run stochastic PVA with dispersal → compare extinction curves
+3. Re-run with dispersal → compare extinction curves (the scripts have no dispersal: this needs new code, checked against the run without it)
 4. Calculate rescue effect: ΔP(extinction) = P_no_dispersal − P_with_dispersal
 
 **Expected finding:** Dispersal rescue effect strongest when pop2 < MVP; diminishes when pop2 is large enough to self-sustain.

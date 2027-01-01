@@ -39,7 +39,7 @@ Invoke when the user wants to evaluate the impact of a disturbance (deforestatio
 - Validate BACI model assumptions (residual diagnostics)
 - Compute effect sizes and CIs for the BACI interaction
 - Perform post-hoc tests if multiple indicators
-- Output: `assumption_diagnostics/`, `effect_sizes.csv`
+- Output: `diagnostics.csv`, `effect_sizes.csv`
 
 ### Step 5 — model-validation-and-uncertainty
 - Report performance of BACI model (R², calibration)

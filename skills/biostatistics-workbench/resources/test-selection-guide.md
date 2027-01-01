@@ -18,6 +18,8 @@ Describe distribution → Step 9
 
 ## Step 3 — Comparing 2 Groups
 
+Use Welch's t-test by default: it loses little when the variances are equal.
+
 | Data type | Independent? | Parametric? | Test |
 |-----------|-------------|-------------|------|
 | Continuous | Yes | Yes (normal, equal var) | t-test (Student's) |
@@ -26,7 +28,8 @@ Describe distribution → Step 9
 | Continuous | No (paired) | Yes | Paired t-test |
 | Continuous | No (paired) | No | Wilcoxon signed-rank |
 | Binary proportion | Yes | — | Chi-square / Fisher's exact |
-| Count | Yes | — | Poisson test |
+| Binary proportion | No (paired) | — | McNemar |
+| Count | Yes | — | GLM negative binomial (a Poisson test only without overdispersion) |
 
 ## Step 4 — Comparing 3+ Groups
 
@@ -36,7 +39,7 @@ Describe distribution → Step 9
 | Continuous, non-normal | 1 factor | Kruskal-Wallis | Dunn's |
 | Continuous | 2 factors | Two-way ANOVA | Tukey / emmeans |
 | Continuous, repeated measures | 1 factor | Repeated-measures ANOVA | emmeans |
-| Count data | Groups | GLM Poisson | emmeans on log scale |
+| Count data | Groups | GLM negative binomial | emmeans on log scale |
 | Binary | Groups | GLM Binomial | emmeans |
 
 ## Step 5 — Association / Correlation
@@ -44,7 +47,7 @@ Describe distribution → Step 9
 | Data type | Test | Coefficient |
 |-----------|------|-------------|
 | Continuous vs continuous, linear | Pearson | r |
-| Continuous vs continuous, non-linear / ranks | Spearman | ρ |
+| Continuous vs continuous, monotonic / ranks | Spearman | ρ |
 | Ordinal vs ordinal | Kendall | τ |
 | Binary vs binary | Chi-square | φ (phi) |
 | Continuous vs binary | Point-biserial | r_pb |
@@ -62,13 +65,14 @@ Describe distribution → Step 9
 
 | Response type | Distribution | Model |
 |--------------|-------------|-------|
-| Continuous, normal | Gaussian | LM / LMM |
+| Continuous, normal residuals | Gaussian | LM / LMM |
 | Continuous, positive skew | Log-normal or Gamma | GLM Gamma |
-| Count, no excess zeros | Poisson | GLM Poisson |
+| Count, variance equal to the mean | Poisson | GLM Poisson |
 | Count, overdispersed | Negative binomial | GLM NB (glmmTMB) |
 | Count, zero-inflated | Zero-inflated Poisson/NB | glmmTMB |
 | Binary (presence/absence) | Binomial | GLM Logistic |
-| Proportion (0–1) | Beta | betareg |
+| Proportion from counts (k of n) | Binomial | GLM Logistic |
+| Proportion, continuous (0–1, exclusive) | Beta | betareg |
 | Ordinal | Ordered logistic | polr / clm |
 | Multivariate community | — | RDA, CCA, mvabund |
 
@@ -85,9 +89,9 @@ Use `lme4::lmer()` (Gaussian) or `lme4::glmer()` / `glmmTMB::glmmTMB()` (non-Gau
 
 | Test | Use | Package |
 |------|-----|---------|
-| Shapiro-Wilk | n < 50 (most powerful for small n) | base R `shapiro.test()` |
-| Kolmogorov-Smirnov | Large samples | base R `ks.test()` |
-| Lilliefors | Large samples, unknown μ/σ | `nortest::lillie.test()` |
+| Shapiro-Wilk | n from 3 to 5000; the most powerful in general | base R `shapiro.test()` |
+| Kolmogorov-Smirnov | Only when mean and SD are known beforehand, not estimated from the data | base R `ks.test()` |
+| Lilliefors | μ/σ estimated from the data | `nortest::lillie.test()` |
 | Q-Q plot | Visual, any n | base R `qqnorm()` |
 
-**Note:** Normality tests are sensitive to n. For large datasets, trivial departures become significant. Always inspect Q-Q plots in addition to test p-values.
+**Note:** Test the residuals of the model, not the raw response. Normality tests are sensitive to n. For large datasets, trivial departures become significant. Always inspect Q-Q plots in addition to test p-values.

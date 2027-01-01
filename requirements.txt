@@ -45,7 +45,6 @@ requests>=2.32
 
 # ── Ecology / occurrence data ─────────────────────────────────────────────────
 pymannkendall>=1.4
-scikit-bio>=0.6
 elapid>=1.0
 
 # ── Occurrence data download ──────────────────────────────────────────────────

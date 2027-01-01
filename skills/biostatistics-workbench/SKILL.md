@@ -2,12 +2,10 @@
 name: biostatistics-workbench
 description: "Runs frequentist statistical analyses including GLMs, GLMMs, model selection, and assumption diagnostics for ecological data. Use this skill when the user needs statistical tests, linear or mixed models, ANOVA, effect sizes, confidence intervals, AIC-based model selection, residual diagnostics, overdispersion checks, regression analysis, p-value interpretation, normality tests, or hypothesis testing on ecological datasets."
 skill_version: 1.0.0
-maturity: experimental
+maturity: core
 ---
 
 # Skill: biostatistics-workbench
-
-> **Maturity: experimental.** Example results are unverified and the scripts are not checked against known answers. Check each result against an independent source before using it.
 
 **Domain:** Hypothesis testing · GLM/GLMM · Assumptions · Effect sizes · CIs  
 **Phase:** 1 — Foundation  
@@ -44,13 +42,17 @@ Guides the agent through the selection, execution, and interpretation of statist
 
 ## Outputs
 
+The first six files are written by both scripts; `stats_report.md` is written by the agent.
+
 | Output | Description |
 |--------|-------------|
-| `model_summary.txt` | Full model output (coefficients, SE, z/t, p) |
-| `model_selection_table.csv` | AIC/BIC/ΔAIC comparison across candidate models |
-| `assumption_diagnostics/` | Residual plots, QQ plots, variance inflation factors |
-| `effect_sizes.csv` | Effect size estimates with 95% CIs |
-| `stats_report.md` | Plain-language interpretation of results |
+| `model_selection.csv` | One row per candidate, best first: AIC, AICc, number of parameters, ΔAIC, ΔAICc, Akaike weight (from AICc), NB dispersion `alpha`, and `random_sd` with `--random` |
+| `effect_sizes.csv` | Every coefficient of every candidate (`best` marks the selected one): estimate on the link scale, SE, p, Wald 95% CI, change per SD of the predictor, and the effect size with its CI |
+| `vif.csv` | Variance inflation factor per predictor (generalised for categories) |
+| `diagnostics.csv` | Best model: Pearson dispersion, observed and expected zeros, largest Cook's distance, residual tests. With `--random`: only the zeros and the residual tests |
+| `diagnostics_{model}.png` | Best model: quantile residuals against fitted values, and their QQ plot |
+| `best_model_summary.txt` | Best model as printed by statsmodels or R |
+| `stats_report.md` | Plain-language interpretation of results (written by the agent) |
 
 ---
 
@@ -65,48 +67,62 @@ Guides the agent through the selection, execution, and interpretation of statist
 
 | Response | Distribution | Recommended model |
 |----------|-------------|------------------|
-| Continuous, normal | Gaussian | LM / LMM |
-| Continuous, non-normal | Log-normal, Gamma | GLM Gamma / LM on log |
-| Count, no excess zeros | Poisson | GLM Poisson |
+| Continuous, normal residuals | Gaussian | LM / LMM |
+| Continuous, positive and skewed | Log-normal, Gamma | GLM Gamma / LM on log |
+| Count, variance equal to the mean | Poisson | GLM Poisson |
 | Count, overdispersed | Negative binomial | GLM NB |
-| Count, zero-inflated | ZIP / ZINB | Zero-inflated model |
+| Count, more zeros than the fitted NB expects | ZIP / ZINB | Zero-inflated model |
 | Binary (0/1) | Binomial | GLM logistic |
-| Proportion (0–1) | Beta | Beta regression |
+| Proportion from counts (k of n) | Binomial | GLM logistic with `cbind(k, n - k)` |
+| Proportion, continuous (0–1, exclusive) | Beta | Beta regression |
 | Ordinal | Ordered | Proportional odds model |
 
+The distribution refers to the residuals of the model, not to the raw response. The scripts fit only the Gaussian,
+negative binomial and 0/1 binomial models. For the others, and for interactions, write the code.
+Measurements in whole numbers (such as mass in grams) look like counts to the scripts: use `--family gaussian`.
+
 ### 3. Check Assumptions Before Fitting
-- Collinearity: compute VIF for all predictors (flag VIF > 5; critical > 10)
-- Sample size adequacy: events-per-variable rule (EPV ≥ 10 for logistic)
+- Collinearity: read `vif.csv` (flag VIF > 5; critical > 10). For a quadratic effect (x and x^2), subtract the mean of x
+  before squaring: the fit is the same and the coefficient of x has a meaning
+- Sample size adequacy: events-per-variable rule (EPV ≥ 10 for logistic; the rarer of 0 and 1 counts as the event)
 - Independence: confirm no pseudoreplication; identify random effects structure
 
 ### 4. Fit Model(s)
 - Fit the global model first
-- Fit a set of candidate models based on a priori hypotheses
+- Fit a set of candidate models based on a priori hypotheses. The default set is nested in the order of `--predictors`
+  (null, a, a + b, ...), so that order changes which models are compared. Use `--candidates all` when it has no meaning
 - Avoid purely data-driven stepwise selection; document candidate model rationale
+- Use `--random` in the R script when rows repeat inside sites, years or individuals
 
 ### 5. Check Assumptions After Fitting
-- Residual plots (Pearson, deviance, randomised quantile residuals for GLMs)
-- QQ plot of residuals
-- Residuals vs fitted values
-- Scale-location plot for heteroscedasticity
-- Cook's distance for influential observations
+- Read the warnings in the log and `diagnostics.csv`, and look at the plot
+- Quantile residuals must follow the normal line and show no trend or change in spread. Pearson residuals of 0/1 data
+  or small counts are not normal even when the model is right
+- Pearson dispersion near 1; Cook's distance below 1; zeros near the expected number. The first two are not given with
+  `--random`: the fitted group effects absorb part of the residual variation, so a dispersion below 1 is normal there. For
+  the same reason the QQ line can be less steep; check that it is straight, or use `DHARMa` on the `glmmTMB` model
+- Plot the residuals against each numeric predictor, and check spatial or temporal correlation (agent)
 
 ### 6. Model Selection
-- Compute AIC/AICc/BIC for all candidate models
-- Report ΔAIC and Akaike weights
-- Use LRT for nested model comparison
+- Models are ranked by AICc, which is close to AIC in large samples. Compare only models fitted to the same rows
+- Report ΔAICc and Akaike weights; models within 2 units are about equally supported
+- AIC selects a useless predictor in about 16% of samples, for each predictor tried: selection is not a test
 - Avoid selecting models based on p-value alone
 
 ### 7. Report Effect Sizes and CIs
-- Report standardised coefficients (βstd) for comparability
-- Report 95% CI for all estimates (profile likelihood preferred over Wald for GLMs)
-- Report R²m and R²c for LMMs (marginal and conditional)
+- `effect_size` is the odds ratio (0/1), the rate ratio (counts) per unit of the predictor, or the standardised
+  coefficient (Gaussian; for a category, the difference in SD of the response)
+- Use `estimate_per_sd` to compare predictors
+- The CI are Wald intervals: normal for 0/1 and counts, Student t for Gaussian. With `--random`, the t of a Gaussian model
+  has the degrees of freedom of `nlme`: about the number of groups for a predictor that is constant within the groups, about
+  rows minus groups for the others. With few groups these intervals are still somewhat too narrow.
+  In small or unbalanced logistic data prefer profile likelihood (`confint()` of a `glm` in R)
+- The CI of a selected model ignore the selection and are too narrow. Report the full model when inference is the goal
+- A row with the note `separation` has no finite estimate: merge levels or use a penalised (Firth) model
 
 ### 8. Generate Outputs
-- Write model summary to `model_summary.txt`
-- Write model selection table to `model_selection_table.csv`
-- Save all diagnostic plots to `assumption_diagnostics/`
-- Write `stats_report.md` with plain-language interpretation
+- The scripts write the tables, the plot and the summary
+- The agent writes `stats_report.md` with plain-language interpretation
 
 ---
 
@@ -118,8 +134,16 @@ are written by the agent, not by a script.
 
 | Command | What it does | Writes in `<output_dir>` |
 |---|---|---|
-| `python scripts/glm_pipeline.py <data_csv> <response_var> <output_dir> [--predictors a,b,c]` | Nested GLMs compared by AIC, with residual diagnostics. Family chosen from the response: binomial (0/1), negative binomial (counts) or Gaussian | `model_selection.csv`, `best_model_summary.txt`, `diagnostics_{model}.png` |
-| `source("scripts/glm_pipeline.R")` | **Scaffold, not a command.** `source()` it to get `fit_and_check()` (glmmTMB + DHARMa), for mixed models and other families | `diagnostics/{label}_dharma.png` |
+| `python scripts/glm_pipeline.py <data_csv> <response_var> <output_dir> [--predictors a,b,c] [--candidates nested\|all] [--family auto\|gaussian]` | Candidate GLMs ranked by AICc, with effect sizes, 95% CI, VIF and residual checks. Family chosen from the response: binomial (0/1), negative binomial (counts) or Gaussian | `model_selection.csv`, `effect_sizes.csv`, `vif.csv`, `diagnostics.csv`, `best_model_summary.txt`, `diagnostics_{model}.png` |
+| `Rscript scripts/glm_pipeline.R <data_csv> <response_var> <output_dir> [--predictors a,b,c] [--candidates nested\|all] [--family auto\|gaussian] [--random group]` | The same analysis with the same numbers, plus a random intercept for one grouping column | The same files; with `--random`, the deviance is empty and `diagnostics.csv` has no Pearson dispersion or Cook's distance |
+
+The CSV must be UTF-8, with a comma between columns and a point in decimals. Spaces around names and values are removed.
+Text and TRUE/FALSE columns are categories, with the first level in alphabetical order as the reference. Numeric columns
+have a linear effect. Rows with a missing value in any column used leave every model, and the log says how many. Missing
+means an empty cell, `NA`, `N/A`, `NaN` or `NULL`; `None` is kept as a category. A text column where most values occur
+once is refused as an identifier. AIC counts the coefficients, plus one for the dispersion (negative binomial, Gaussian)
+and one for the random intercept. The randomised residuals of count and 0/1 models use a different random number
+generator in R and Python, so only their p-values in `diagnostics.csv` differ.
 
 ---
 
@@ -135,8 +159,8 @@ are written by the agent, not by a script.
 
 ## Tools and Libraries
 
-**R:** `lme4`, `glmmTMB`, `MuMIn`, `DHARMa`, `emmeans`, `performance`, `effectsize`  
-**Python:** `statsmodels`, `pymer4`, `pingouin`, `scipy.stats`
+**Scripts:** `statsmodels`, `scipy`, `matplotlib` (Python); `MASS`, and `glmmTMB` for `--random` (R)  
+**Other analyses:** `lme4`, `DHARMa`, `emmeans`, `performance`, `effectsize`, `betareg` (R); `pingouin` (Python)
 
 ---
 
@@ -145,7 +169,7 @@ are written by the agent, not by a script.
 - `resources/test-selection-guide.md` — flowchart for test selection
 - `resources/glm-family-link-reference.md` — GLM family and link function guide
 - `resources/effect-size-reference.md` — which effect size to report per test
-- `examples/` — worked GLM and GLMM examples
+- `examples/example-prompts.md` — example requests
 
 ---
 

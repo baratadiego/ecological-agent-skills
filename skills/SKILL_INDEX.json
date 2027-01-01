@@ -4,7 +4,7 @@
       "skill_id": "biostatistics-workbench",
       "display_name": "Biostatistics Workbench",
       "version": "1.0.0",
-      "maturity": "experimental",
+      "maturity": "core",
       "domain": [
         "statistics",
         "GLM",
@@ -37,10 +37,11 @@
         "study_design_description": "recommended"
       },
       "primary_outputs": [
-        "model_summary.txt",
-        "model_selection_table.csv",
-        "assumption_diagnostics/",
+        "model_selection.csv",
         "effect_sizes.csv",
+        "vif.csv",
+        "diagnostics.csv",
+        "best_model_summary.txt",
         "stats_report.md"
       ],
       "depends_on_skills": [
@@ -58,20 +59,20 @@
       "decision_points": {
         "n_min_glm": 20,
         "n_recommended_glm": 50,
-        "action_if_overdispersion": "switch to negative binomial or quasi family",
-        "action_if_residuals_fail": "transform response or use non-parametric alternative"
+        "action_if_overdispersion": "none for counts: the script uses the negative binomial",
+        "action_if_residuals_fail": "use a family that fits the response (SKILL.md, step 2) or a non-parametric alternative"
       },
       "skill_md_path": "skills/biostatistics-workbench/SKILL.md",
       "primary_script_r": "skills/biostatistics-workbench/scripts/glm_pipeline.R",
       "primary_script_py": "skills/biostatistics-workbench/scripts/glm_pipeline.py",
       "preferred_language": "Python",
-      "preferred_language_reason": "R script is a scaffold without full implementation; Python script is complete"
+      "preferred_language_reason": "Both scripts give the same results; use R when a random intercept is needed (--random)"
     },
     {
       "skill_id": "community-ecology-ordination",
       "display_name": "Community Ecology Ordination",
       "version": "1.0.0",
-      "maturity": "experimental",
+      "maturity": "core",
       "domain": [
         "community ecology",
         "ordination",
@@ -103,9 +104,11 @@
       },
       "primary_outputs": [
         "ordination_plot.png",
+        "pcoa_plot.png",
         "diversity_metrics.csv",
-        "beta_diversity_matrix.csv",
-        "permanova_results.txt",
+        "bray_curtis_matrix.csv",
+        "permanova_results.csv",
+        "permdisp_results.csv",
         "cluster_dendrogram.png",
         "community_report.md"
       ],
@@ -119,14 +122,14 @@
         "n_sites_min": 5,
         "n_sites_recommended": 10,
         "nmds_stress_max_acceptable": 0.2,
-        "action_if_stress_above_threshold": "increase NMDS dimensions to 3 or reduce species set",
+        "action_if_stress_above_threshold": "use 3 NMDS dimensions or report the PCoA",
         "action_if_permanova_r2_low": "report effect size and discuss ecological significance"
       },
       "skill_md_path": "skills/community-ecology-ordination/SKILL.md",
       "primary_script_r": "skills/community-ecology-ordination/scripts/community_analysis.R",
       "primary_script_py": "skills/community-ecology-ordination/scripts/community_analysis.py",
-      "preferred_language": "Python",
-      "preferred_language_reason": "R script is a scaffold without full implementation; Python script is complete"
+      "preferred_language": "R",
+      "preferred_language_reason": "Both scripts give the same diversity, PERMANOVA and PERMDISP results; R also runs NMDS, Python runs PCoA"
     },
     {
       "skill_id": "ecological-data-foundation",
@@ -629,7 +632,7 @@
       "skill_id": "predictive-modeling-best-practices",
       "display_name": "Predictive Modeling Best Practices",
       "version": "1.0.0",
-      "maturity": "experimental",
+      "maturity": "core",
       "domain": [
         "predictive modeling",
         "collinearity",
@@ -667,6 +670,7 @@
         "cv_strategy.md",
         "collinearity_report.csv",
         "selected_predictors.txt",
+        "data_with_cv_folds.csv",
         "tuning_results.csv",
         "leakage_audit.md",
         "modeling_plan.md"
@@ -690,7 +694,7 @@
       "primary_script_r": "skills/predictive-modeling-best-practices/scripts/collinearity_check.R",
       "primary_script_py": "skills/predictive-modeling-best-practices/scripts/spatial_cv.py",
       "preferred_language": "R",
-      "preferred_language_reason": "R collinearity_check.R is the main entry point (VIF + Pearson filter); Python spatial_cv.py is complementary, not a full equivalent"
+      "preferred_language_reason": "collinearity_check.R and collinearity_check.py give the same result; spatial_cv.py exists in Python only (in R use blockCV)"
     },
     {
       "skill_id": "reproducible-ecology-pipeline",
@@ -1015,7 +1019,7 @@
       "skill_id": "population-viability-analysis",
       "display_name": "Population Viability Analysis",
       "version": "1.0.0",
-      "maturity": "experimental",
+      "maturity": "core",
       "domain": [
         "PVA",
         "population dynamics",
@@ -1040,9 +1044,10 @@
       ],
       "min_inputs": {
         "vital_rates_csv": "required",
-        "initial_population_size": "recommended",
+        "initial_population_size": "required",
         "time_horizon_years": "optional",
-        "quasi_extinction_threshold": "optional"
+        "quasi_extinction_threshold": "optional",
+        "generation_time_years": "recommended"
       },
       "primary_outputs": [
         "lambda_summary.csv",
@@ -1060,7 +1065,7 @@
         "run-population-viability"
       ],
       "decision_points": {
-        "min_years_vital_rates": 3,
+        "min_years_vital_rates": 5,
         "cv_threshold_stochastic_required": 0.3,
         "lambda_rapid_decline": 0.95,
         "default_quasi_ext_threshold": 50,
@@ -1070,7 +1075,7 @@
       "primary_script_r": "skills/population-viability-analysis/scripts/matrix_pva.R",
       "primary_script_py": "skills/population-viability-analysis/scripts/pva_analysis.py",
       "preferred_language": "R",
-      "preferred_language_reason": "R popbio and matrix models (lambda, stable stage distribution, sensitivity/elasticity) are the ecological standard for PVA; both scripts implemented"
+      "preferred_language_reason": "Both languages use the same methods and agree in tests; R also writes the elasticity heatmap and the table of variation"
     },
     {
       "skill_id": "spatial-prioritization",

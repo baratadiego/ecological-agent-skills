@@ -26,7 +26,7 @@ Invoke when the user wants to describe or compare species assemblages across sit
 ### Step 2 — biostatistics-workbench
 - Test assumptions for parametric diversity comparisons (normality, homogeneity)
 - Fit GLM/LMM for alpha diversity response to environmental gradients
-- Output: `diversity_model_results.csv`, `assumption_diagnostics/`
+- Output: `model_selection.csv`, `effect_sizes.csv`, `diagnostics.csv`
 
 ### Step 3 — community-ecology-ordination
 - Compute alpha diversity metrics (S, H', 1−D); rarefaction curves
@@ -35,7 +35,8 @@ Invoke when the user wants to describe or compare species assemblages across sit
 - PERMANOVA + PERMDISP for group comparisons
 - SIMPER for species contributions
 - Hierarchical clustering
-- Output: `ordination_plot.png`, `diversity_metrics.csv`, `permanova_results.txt`
+- Written by the scripts: `ordination_plot.png`, `diversity_metrics.csv`, `bray_curtis_matrix.csv`, `permanova_results.csv`, `permdisp_results.csv`, `cluster_dendrogram.png`
+- Rarefaction, turnover/nestedness and SIMPER have no script here: use `vegan` and `betapart`
 
 ### Step 4 — model-validation-and-uncertainty
 - Assess NMDS stress and convergence

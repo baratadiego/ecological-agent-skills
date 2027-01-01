@@ -12,7 +12,7 @@ Version: Unreleased
 | Skills | 17 |
 | Workflows | 14 |
 | R scripts | 36 |
-| Python scripts | 34 |
+| Python scripts | 35 |
 | Worked examples | 14 |
 | Resource documents | 54 |
 | Documentation files (docs/) | 8 |
@@ -40,6 +40,6 @@ Version: Unreleased
 | Test type | Count |
 |-----------|-------|
 | CI structural checks | 770 |
-| Python unit tests (pytest) | 29 files |
-| R unit tests (testthat) | 25 files |
+| Python unit tests (pytest) | 31 files |
+| R unit tests (testthat) | 26 files |
 | Agent smoke test cases | 15 |

@@ -15,7 +15,9 @@ Criterion E uses a PVA to assess extinction risk. All thresholds refer to the pr
 | Endangered (EN) | ≥ 20% | 20 years or 5 generations (whichever longer, max 100 years) |
 | Vulnerable (VU) | ≥ 10% | 100 years |
 
-**Quasi-extinction threshold (Ne):** IUCN recommends Ne = 1 (true extinction). Many studies use Ne = 2 or Ne = 50 to capture functional extinction (loss of genetic diversity/reproductive capacity). **Document and justify your chosen Ne.**
+**Threshold:** Criterion E is about extinction, when no individual is left. Use a threshold of 1 or 0 individuals with chance among individuals (`--demographic`). A quasi-extinction threshold (for example 50) is reached earlier and more often, so its probability is an upper limit of the extinction probability in the same model. It is a count N, not the effective size Ne. **Document and justify it.**
+
+**Generation time** is the mean age of the parents of the newborn. In a disturbed population use the value before the disturbance.
 
 ---
 
@@ -29,21 +31,16 @@ Criterion E uses a PVA to assess extinction risk. All thresholds refer to the pr
 
 **Example:** If Ne/N = 0.2, then MVP (census) = 500 / 0.2 = 2,500 individuals.
 
-**Caution:** The 50/500 rule is a heuristic. Modern genetic analyses suggest Ne > 1,000 for long-term viability of many taxa.
+**Caution:** The 50/500 rule is a heuristic about genetic effects. It is not an extinction threshold for Criterion E.
 
 ---
 
 ## Mean Time to Extinction (MTE) Interpretation
 
-| MTE (years) | Conservation interpretation |
-|-------------|---------------------------|
-| < 20 | Immediate crisis; emergency management required |
-| 20–100 | High risk; major population augmentation needed |
-| 100–500 | Elevated risk; monitor and manage habitat |
-| 500–1,000 | Moderate risk; status-quo management may suffice |
-| > 1,000 | Low risk under current conditions |
-
-**Note:** MTE is highly sensitive to initial population size and stochastic variation. Report confidence interval (2.5th–97.5th percentile across simulations), not just the mean.
+- A mean over the runs that went extinct within the simulated years is always shorter than those years, also for a safe population. Report it with the number of runs it uses.
+- The median over all runs (the year when the curve reaches 0.5) has no such problem, but may lie beyond the simulation.
+- The spread of the times among runs is not a confidence interval.
+- There are no agreed risk classes for MTE. For a category use the probabilities of Criterion E.
 
 ---
 
@@ -51,10 +48,12 @@ Criterion E uses a PVA to assess extinction risk. All thresholds refer to the pr
 
 | Condition | Recommendation |
 |-----------|---------------|
-| CV of vital rates < 0.10 | Deterministic model sufficient for λ estimation |
+| CV of vital rates < 0.10 | λ of the mean matrix is close to λ_s; extinction risk still needs a stochastic model |
 | CV of vital rates 0.10–0.30 | Stochastic PVA recommended |
-| CV of vital rates > 0.30 | Stochastic PVA mandatory; deterministic results misleading |
-| Catastrophic events possible | Include catastrophe module regardless of CV |
+| CV of vital rates > 0.30 | Report λ_s; λ of the mean matrix is misleading |
+| Catastrophic events possible | Include catastrophe years regardless of CV |
+
+The CV limits are rules of thumb of this skill.
 
 **CV calculation:**
 
@@ -72,14 +71,15 @@ cat(sprintf("CV(Sa) = %.3f\n", CV_Sa))
 | Type | Source | Effect on extinction risk | At large N |
 |------|--------|--------------------------|-----------|
 | Demographic stochasticity | Random individual fates (who dies, who reproduces) | Dominant at small N | Negligible |
-| Environmental stochasticity | Year-to-year variation in vital rates | Scales with N | Remains important |
+| Environmental stochasticity | Year-to-year variation in vital rates | The variance it adds to the growth rate is the same for every N; the risk still falls as N grows, but more slowly than with demographic stochasticity alone | Remains important |
 | Catastrophes | Rare events (disease, drought, fire) | Can override all other factors | Matters even at large N |
 
 **Incorporating environmental stochasticity:**
 
 ```r
 # Draw vital rates from Beta distribution each year
-# Beta parameterization: mean = a/(a+b), variance ≈ mean*(1-mean)/(a+b+1)
+# Beta parameterization: mean = a/(a+b), variance = mean*(1-mean)/(a+b+1)
+# The variance must be below mean*(1-mean)
 
 beta_params <- function(mu, sigma2) {
   # sigma2: inter-annual variance
@@ -101,21 +101,21 @@ A PVA submitted for IUCN Criterion E must document:
 
 1. **Model type:** deterministic/stochastic; software and version
 2. **Vital rates:** source, sample size, years of data, CV
-3. **Initial population size:** census N and Ne; Ne/N ratio assumed
-4. **Quasi-extinction threshold (Ne):** value and justification
-5. **Time horizon:** years; generation time used
+3. **Initial population size:** census N, and which individuals it counts
+4. **Threshold:** extinction or quasi-extinction, value and justification
+5. **Time horizon:** years; generation time used and its source
 6. **Uncertainty analysis:** sensitivity of P(ext) to ±20% vital rate changes
 7. **Assumptions:** density dependence (yes/no), carrying capacity K
-8. **Result:** P(extinction) ± bootstrapped 95% CI
+8. **Result:** P(extinction) as a range over plausible rates; simulation error alone is not its uncertainty
 
 ---
 
 ## Pitfalls
 
-- **Ignoring density dependence:** Populations near carrying capacity have density-dependent vital rate reductions that stabilise λ. Omitting this overestimates extinction risk.
+- **Ignoring density dependence:** The error can go both ways. Without a ceiling the population can grow without limit, which makes the risk too low. Without better rates at low density, the risk can be too high.
 - **Using mean vital rates for stochastic PVA:** Average rates remove the variance that drives extinction in stochastic models. Always use year-specific rates or CV estimates.
-- **Confusing P(quasi-extinction) with P(true extinction):** If Ne = 50, you are estimating probability of declining below 50, not reaching 0.
-- **Short time series inflating CV:** With only 2–3 years of vital rate data, sampling variance is large. Use informative Bayesian priors from related species.
+- **Confusing quasi-extinction with extinction:** With a threshold of 50 you estimate the probability of falling to 50, not to 0.
+- **Short time series inflating CV:** With only 2–3 years of vital rate data, sampling variance is large. The variance can be far too high or too low.
 - **Catastrophe specification without data:** Arbitrary catastrophe rates can dominate PVA results. Document the source of catastrophe frequency and severity parameters.
 
 ---

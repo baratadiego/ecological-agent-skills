@@ -33,3 +33,7 @@ Tracks when reference outputs were created or updated.
 | 2026-12-31 | ecological-data-foundation/clean_occurrences.py | Updated | qa_report.md is now written in UTF-8; same text (the old file was in Windows encoding) |
 | 2027-01-01 | ecological-impact-assessment/fragmentation_analysis.py | Updated | Two new rows, total edge and edge density; the other values are unchanged |
 | 2027-01-01 | model-validation-and-uncertainty/validate_model.py | Updated | New rows: Boyce index, calibration slope and intercept. The maximum TSS is now searched over the predicted values |
+| 2027-01-01 | biostatistics-workbench/glm_pipeline.py | Updated | AICc, n and logLik columns; weights now from AICc; new effect_sizes.csv, vif.csv and diagnostics.csv. AIC and deviance are unchanged |
+| 2027-01-01 | community-ecology-ordination/community_analysis.py | Added | First reference: the script no longer needs scikit-bio |
+| 2027-01-01 | population-viability-analysis/pva_analysis.py | Updated | Fixed seed; start size read from column N (240, was 1000); Criterion E horizons from the generation time; new rows and columns. Lambda is unchanged |
+| 2027-01-01 | predictive-modeling-best-practices/spatial_cv.py | Updated | Block width follows the latitude, and every fold holds presences and absences; new column cv_block |

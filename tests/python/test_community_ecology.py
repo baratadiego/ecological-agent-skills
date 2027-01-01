@@ -10,7 +10,6 @@ import sys
 import numpy as np
 import pandas as pd
 from pathlib import Path
-from scipy.spatial.distance import braycurtis
 
 DATA   = Path(__file__).parents[1] / "data"
 SCRIPT = Path(__file__).parents[2] / "skills" / "community-ecology-ordination" / "scripts" / "community_analysis.py"
@@ -55,14 +54,12 @@ class TestAlphaDiversity:
 
 class TestBrayCurtis:
     def test_identical_sites_distance_zero(self):
-        a = np.array([5.0, 3.0, 0.0, 2.0])
-        b = np.array([5.0, 3.0, 0.0, 2.0])
-        assert braycurtis(a, b) == pytest.approx(0.0, abs=1e-10)
+        dm = mod.bray_curtis_matrix(pd.DataFrame([[5.0, 3.0, 0.0, 2.0], [5.0, 3.0, 0.0, 2.0]]))
+        assert dm[0, 1] == pytest.approx(0.0, abs=1e-10)
 
     def test_non_overlapping_sites_distance_one(self):
-        a = np.array([5.0, 0.0, 0.0])
-        b = np.array([0.0, 3.0, 2.0])
-        assert braycurtis(a, b) == pytest.approx(1.0, abs=1e-10)
+        dm = mod.bray_curtis_matrix(pd.DataFrame([[5.0, 0.0, 0.0], [0.0, 3.0, 2.0]]))
+        assert dm[0, 1] == pytest.approx(1.0, abs=1e-10)
 
     def test_matrix_is_symmetric(self):
         sp = pd.read_csv(DATA / "species_site_matrix.csv", index_col=0).drop(columns=["group"])

@@ -1,11 +1,19 @@
 metric,value
 n_simulations,1000
-n_init,1000
+n_init,240
 quasi_ext_threshold,50.0
 t_max,100
 p_extinction,0.0
-mte_mean_yr,inf
-mte_CI_2.5,nan
-mte_CI_97.5,nan
+mte_mean_yr,NA
+mte_CI_2.5,NA
+mte_CI_97.5,NA
 lambda_s,1.0136
-iucn_category,LC/NT
+iucn_category,Not met
+mte_median_yr,NA
+mte_runs_used,0
+median_time_all_runs_yr,NA
+generation_time_yr,11.5
+seed,42
+method,draws
+demographic,False
+event,quasi-extinction (N <= 50): upper limit of the extinction risk in this model

@@ -165,7 +165,7 @@ Each entry lists:
 | **quasi-extinction threshold** | limiar de quase-extinção | umbral de cuasi-extinción | Population size below which a population is considered functionally extinct | population-viability-analysis |
 | **Leslie matrix** | matriz de Leslie | matriz de Leslie | Age-structured population projection matrix | population-viability-analysis |
 | **Lefkovitch matrix** | matriz de Lefkovitch | matriz de Lefkovitch | Stage-structured population projection matrix | population-viability-analysis |
-| **IUCN Criterion E** | Critério E da IUCN | Criterio E de la UICN | Quantitative extinction risk criterion using PVA; >= 20% probability of extinction in 20 yrs = EN | population-viability-analysis |
+| **IUCN Criterion E** | Critério E da IUCN | Criterio E de la UICN | Quantitative extinction risk criterion using PVA; EN = at least 20% probability of extinction within 20 years or 5 generations, whichever is longer (at most 100 years) | population-viability-analysis |
 
 ---
 

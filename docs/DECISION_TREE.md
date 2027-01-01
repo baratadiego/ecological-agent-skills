@@ -215,4 +215,4 @@ Apply exactly one rule when two skills seem applicable.
 | BACI mixed model | 5 control + 5 impact sites | >= 10 per group |
 | Community ordination | 5 sites | >= 10 sites |
 | GLM (single predictor) | 20 observations | >= 50 |
-| Stochastic PVA | 5 years of count data | >= 10 years |
+| Stochastic PVA | 5 years of vital rates | >= 10 years |

@@ -12,7 +12,7 @@ skill_id: population-viability-analysis
 | Sensitivity | S_ij | ∂λ/∂a_ij | λ per matrix element unit |
 | Elasticity | E_ij | (a_ij/λ) × ∂λ/∂a_ij | dimensionless proportion |
 | Lower-level sensitivity | ∂λ/∂θ | chain rule via vital rates | λ per vital rate unit |
-| LTRE contribution | c_ij | (ā_ij_treated - ā_ij_control) × s_ij | Change in λ per treatment |
+| LTRE contribution | c_ij | (a_ij treated − a_ij control) × s_ij of the midpoint matrix | Part of Δλ |
 
 ---
 
@@ -21,12 +21,13 @@ skill_id: population-viability-analysis
 LTRE partitions the observed difference in λ between two treatments (or populations) into contributions from each matrix element:
 
 ```r
+# lambda, sensitivity and elasticity: from popbio, or the base R lines in matrix-model-guide.md
 suppressPackageStartupMessages(library(popbio))
 
 # Two population matrices
-A_control <- matrix(c(0, 0, 1.2, 0.25, 0.55, 0, 0, 0.60, 0.85),
+A_control <- matrix(c(0, 0, 1.2, 0.25, 0.55, 0, 0, 0.30, 0.85),
                     nrow = 3, byrow = TRUE)
-A_treat   <- matrix(c(0, 0, 0.9, 0.20, 0.50, 0, 0, 0.55, 0.80),
+A_treat   <- matrix(c(0, 0, 0.9, 0.20, 0.50, 0, 0, 0.25, 0.80),
                     nrow = 3, byrow = TRUE)
 
 lambda_c <- lambda(A_control)
@@ -60,86 +61,65 @@ cat(sprintf("Sum of contributions: %.4f (should ≈ Δλ = %.4f)\n",
 
 ## Stochastic Sensitivity (Stochastic Elasticity)
 
-When vital rates vary stochastically, use stochastic sensitivity (Tuljapurkar's approach):
+When rates vary between years, change one element a little in every year and see how log λ_s changes. Use the same order of
+years for both runs; otherwise simulation error hides the small difference.
 
 ```r
-# Stochastic elasticity via simulation
-compute_stoch_elasticity <- function(A_list, n_sim = 10000, delta = 0.001) {
-  # A_list: list of annual matrices (environmental variation)
-  # Returns element-wise stochastic elasticity
-
-  log_lambda_s <- function(A_lst) {
-    N <- 100
-    n <- rep(1, nrow(A_lst[[1]]))
-    for (t in seq_len(N)) {
-      A_t <- A_lst[[sample(length(A_lst), 1)]]
-      n   <- A_t %*% n
+# A_list: one matrix per year. Returns the proportional change of λ_s per proportional change of each element.
+stoch_elasticity <- function(A_list, steps = 20000, burn = 200, delta = 1e-3) {
+  years <- sample(length(A_list), steps, replace = TRUE)       # the same years for all runs
+  log_lambda_s <- function(mats) {
+    n <- rep(1, nrow(mats[[1]])); logs <- numeric(steps)
+    for (t in seq_len(steps)) {
+      n <- mats[[years[t]]] %*% n
+      logs[t] <- log(sum(n)); n <- n / sum(n)                  # rescale each year: no overflow
     }
-    for (t in seq_len(n_sim)) {
-      A_t <- A_lst[[sample(length(A_lst), 1)]]
-      n   <- A_t %*% n
-    }
-    log(sum(n)) / n_sim
+    mean(logs[-seq_len(burn)])
   }
-
-  lls_base <- log_lambda_s(A_list)
-  nr <- nrow(A_list[[1]])
-  E_stoch <- matrix(0, nr, nr)
-
-  for (i in seq_len(nr)) {
-    for (j in seq_len(nr)) {
-      A_perturbed <- lapply(A_list, function(A) {
-        A_p <- A
-        A_p[i, j] <- A_p[i, j] + delta
-        A_p
-      })
-      lls_pert <- log_lambda_s(A_perturbed)
-      E_stoch[i, j] <- (lls_pert - lls_base) / delta *
-                        mean(sapply(A_list, function(A) A[i, j]))
-    }
+  base <- log_lambda_s(A_list)
+  E <- 0 * A_list[[1]]
+  for (k in which(Reduce(`+`, A_list) > 0)) {
+    E[k] <- (log_lambda_s(lapply(A_list, function(A) { A[k] <- A[k] * (1 + delta); A })) - base) / delta
   }
-  E_stoch
+  E                                                            # sums to about 1
 }
 ```
 
 ---
 
-## Common Elasticity Patterns by Taxon
+## Common Elasticity Patterns
 
-| Taxon group | Typical dominant elasticity | Implication |
-|-------------|---------------------------|-------------|
-| Annual plants | Seed survival, germination, seedling survival | Protect seedling stage |
-| Long-lived trees | Adult survival (Sa >> 0.95) | Any adult mortality has high λ cost |
-| Large mammals (elephant, rhino) | Adult female survival (e > 0.6) | Protect adult females absolutely |
-| Sea turtles | Juvenile/subadult survival | Bycatch reduction critical |
-| Songbirds | Adult survival + fecundity | Both vital rates important |
-| Amphibians | Egg/larval survival | Breeding habitat quality critical |
+- Long-lived species that breed slowly: adult survival usually has the highest elasticity.
+- Short-lived species that breed early: fecundity and juvenile survival have more weight.
+
+This is a tendency, not a rule. Compute the elasticities of the matrix at hand; do not take values from other species.
 
 ---
 
 ## Management Implications of Elasticity
 
 ```r
-E <- elasticity(A)
+E <- elasticity(A)   # A: the mean matrix
 
 # Which life stage should managers prioritise?
 stage_names <- c("Juvenile", "Subadult", "Adult")
 
-# Column sums of E = elasticity of λ to survival/growth from each stage
+# Column sums of E = elasticity of λ to all rates of each stage, fecundity included
 col_sums <- colSums(E)
 names(col_sums) <- stage_names
 cat("Elasticity to transitions FROM each stage:\n")
 print(round(col_sums, 4))
 
-# Row sums = elasticity of λ to transitions INTO each stage
+# Row sums = elasticity of λ to transitions INTO each stage; for every stage equal to the column sum
 row_sums <- rowSums(E)
 names(row_sums) <- stage_names
 cat("Elasticity to transitions INTO each stage:\n")
 print(round(row_sums, 4))
 
 # Fecundity vs survival tradeoff
-fec_el  <- sum(E[1, ])   # fecundity row
-surv_el <- sum(E[-1, ])  # survival rows
+fec <- row(A) == 1 & col(A) > 1   # set to your fecundity elements; a_1_1 is often stasis
+fec_el  <- sum(E[fec])
+surv_el <- sum(E[!fec])
 cat(sprintf("Fecundity elasticity total: %.3f\n", fec_el))
 cat(sprintf("Survival elasticity total: %.3f\n", surv_el))
 ```

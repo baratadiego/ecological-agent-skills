@@ -65,26 +65,25 @@ kde <- kde2d(occ_df$decimalLongitude, occ_df$decimalLatitude,
 
 # Convert to SpatRaster
 bias_rast <- rast(list(x = kde$x, y = kde$y, z = kde$z))
-plot(bias_rast, main = "Sampling density kernel (darker = more sampled)")
+plot(bias_rast, main = "Sampling density kernel (yellow = more sampled)")     # default palette of terra
 ```
 
 ### Environmental distribution comparison
 
-Compare environmental space of occurrences vs. background to detect bias:
+Compare the sites visited with what is available. Use records of the whole taxonomic group (target group), not only the
+focal species: occurrences of one species differ from the background because of its niche, so that difference is not
+evidence of bias.
 
 ```r
-# Extract env values at occurrence and background points
-occ_env <- extract(env_stack, occ_pts)
-bg_env  <- extract(env_stack, bg_pts)
+visited_env   <- extract(env_stack, target_group_pts, ID = FALSE)   # all records of the group
+available_env <- extract(env_stack, random_pts, ID = FALSE)         # random points of the study area
 
-# Kolmogorov-Smirnov test per variable
 for (v in names(env_stack)) {
-  ks_result <- ks.test(occ_env[[v]], bg_env[[v]])
-  cat(v, ": D =", round(ks_result$statistic, 3),
-      "p =", round(ks_result$p.value, 4), "\n")
+  ks_result <- ks.test(visited_env[[v]], available_env[[v]])
+  cat(v, ": D =", round(ks_result$statistic, 3), "\n")
 }
-# Significant D (p < 0.05) suggests occurrence records do NOT represent
-# the available environmental space — evidence of sampling bias
+# A large D means that sampling effort does not represent the environment. Judge by D and by plots:
+# with thousands of clustered records the p-value is always small.
 ```
 
 ---
@@ -128,41 +127,29 @@ bg_pts <- na.omit(bg_pts)
 
 ---
 
-### Method 2 — Kernel Density Weighting
+### Method 2 — Bias-Weighted Background
 
-**Concept:** Weight background points inversely proportional to sampling density.
-Areas that are densely sampled get low weight; areas rarely visited get high weight.
-
-**Formula:**
-
-```
-weight(bg_i) = 1 / KDE(bg_i)
-```
-
-where KDE is the kernel density estimate of occurrence records at the background point location.
+**Concept:** Draw background points with probability proportional to sampling density, so that background and occurrences
+share the same bias and it cancels out. Do not use the inverse: weights of 1 / density belong to the occurrences, and on
+the background they double the bias.
 
 ```r
 suppressPackageStartupMessages(library(MASS))
 suppressPackageStartupMessages(library(terra))
 
-# Compute KDE of occurrence points
-kde <- kde2d(occ_df$decimalLongitude, occ_df$decimalLatitude,
-             n = 200,
-             lims = c(range(occ_df$decimalLongitude) + c(-5, 5),
-                      range(occ_df$decimalLatitude)  + c(-5, 5)))
-
-# Interpolate KDE values at background point locations
+# Density of sampling effort: use records of the whole target group if available
+kde <- kde2d(effort_df$decimalLongitude, effort_df$decimalLatitude, n = 200,
+             lims = c(range(effort_df$decimalLongitude) + c(-5, 5),
+                      range(effort_df$decimalLatitude)  + c(-5, 5)))
 bias_rast <- rast(list(x = kde$x, y = kde$y, z = kde$z))
-bg_density <- extract(bias_rast, bg_pts)[[1]]
+crs(bias_rast) <- "EPSG:4326"
 
-# Invert density to get weights (add small constant to avoid division by zero)
-bg_weights <- 1 / (bg_density + 1e-6)
-bg_weights  <- bg_weights / sum(bg_weights, na.rm = TRUE)
-
-# Pass bg_weights to maxnet or ENMeval via:
-# ENMevaluate(..., bg = bg_pts, bg.grp = NULL)
-# maxnet::maxnet(p, data, bg.weights = bg_weights)
+# Background drawn in proportion to effort, inside the study area only
+bias_rast <- mask(resample(bias_rast, env_stack[[1]]), env_stack[[1]])
+bg_pts <- spatSample(bias_rast, 10000, method = "weights", replace = TRUE, na.rm = TRUE, xy = TRUE)[, c("x", "y")]
 ```
+
+With the density of the focal species itself, the correction also removes part of the true habitat signal.
 
 ---
 
@@ -194,14 +181,10 @@ occ_pca_df$cell_id <- paste(
   floor(occ_pca_df$PC2 / env_grid_size)
 )
 
-# Keep one record per environmental cell (random)
+# Keep one record per environmental cell (random); records without predictor values are left out
 set.seed(42)
-occ_thinned_idx <- occ_pca_df %>%
-  dplyr::group_by(cell_id) %>%
-  dplyr::slice_sample(n = 1) %>%
-  dplyr::pull(.I)
-
-occ_thinned <- occ_df[occ_thinned_idx, ]
+shuffled    <- sample(which(complete.cases(occ_pca)))
+occ_thinned <- occ_df[shuffled[!duplicated(occ_pca_df$cell_id[shuffled])], ]
 message("Environmental thinning: ", nrow(occ_df), " → ", nrow(occ_thinned), " records")
 ```
 
@@ -221,9 +204,9 @@ under spatially biased training.
 | Type of bias | Data available | Recommended method |
 |---|---|---|
 | Road/city proximity, known from KDE | Target-group records in GBIF | Target-group background |
-| General sampling density gradient | Any | Kernel density weighting |
+| General sampling density gradient | Any | Bias-weighted background |
 | Bioclimatic clustering (few env types over-sampled) | Environmental predictors | Environmental filtering |
-| All of the above | Any | Combine: KDE weighting + environmental filtering |
+| All of the above | Any | Combine: bias-weighted background + environmental filtering |
 | Bias unknown but suspicious | Any | Spatial thinning (1 record per grid cell) as minimum |
 
 ---
@@ -236,8 +219,8 @@ ODMAP field **O4 (Biases and sampling artefacts)** must state:
 3. Key parameters (target group taxon, KDE bandwidth, grid cell size)
 
 **Example ODMAP O4 text:**
-> "Sampling bias was detected by comparing the environmental distribution of occurrence
-> records vs. random background (KS test, p < 0.001 for bio1 and bio12). Bias was
+> "Sampling bias was detected by comparing the environment of all Mammalia records with
+> random points (KS statistic D = X for bio1 and Y for bio12). Bias was
 > corrected using target-group background (all Mammalia records from GBIF within the
 > study area, n = 12,450), excluding the focal species."
 
@@ -247,13 +230,13 @@ ODMAP field **O4 (Biases and sampling artefacts)** must state:
 
 - **Spatial thinning alone is not bias correction:** it reduces spatial clustering but
   does not address the underlying pattern of collector effort.
-- **KDE bandwidth selection is subjective:** use cross-validated bandwidth (`MASS::bandwidth.nrd`
-  or `ks::hpi`) rather than default.
+- **KDE bandwidth selection is subjective:** `kde2d` uses a rule of thumb (`MASS::bandwidth.nrd`);
+  compare with a data-driven one such as `ks::Hscv`, and report the value used.
 - **Target-group background can introduce new bias:** if all Carnivora records are
   also biased toward roads, the background will still be biased. Always visualise.
-- **Environmental filtering removes rare habitats:** if a unique habitat is represented
-  by only a few records, environmental filtering will preferentially discard it. Check
-  that important biomes are still represented after filtering.
+- **Environmental filtering gives rare environments more weight:** each cell keeps one record
+  however many it had, so a wrong coordinate in an odd environment also gains weight. Check the
+  isolated points, and check how many records are left.
 
 ---
 
@@ -263,5 +246,5 @@ ODMAP field **O4 (Biases and sampling artefacts)** must state:
 |---|---|
 | Phillips et al. 2009. Ecol. Apps. 19:181–197 | [10.1890/07-2153.1](https://doi.org/10.1890/07-2153.1) |
 | Fourcade et al. 2014. PLoS ONE 9:e97122 | [10.1371/journal.pone.0097122](https://doi.org/10.1371/journal.pone.0097122) |
-| Kramer-Schadt et al. 2013. Ecography 36:1044 | [10.1111/j.1600-0587.2013.00159.x](https://doi.org/10.1111/j.1600-0587.2013.00159.x) |
+| Kramer-Schadt et al. 2013. Diversity and Distributions 19:1366–1379 | [10.1111/ddi.12096](https://doi.org/10.1111/ddi.12096) |
 | Warton & Shepherd 2010. Ann. Appl. Stat. | [10.1214/10-AOAS331](https://doi.org/10.1214/10-AOAS331) |

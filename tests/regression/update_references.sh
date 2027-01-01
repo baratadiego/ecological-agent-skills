@@ -151,7 +151,7 @@ run_and_save \
   "__OUTPUT__"
 
 # --- biostatistics-workbench: glm_pipeline.py ---
-# Requires: pandas, numpy, statsmodels, scipy, matplotlib, seaborn
+# Requires: pandas, numpy, statsmodels, scipy, matplotlib
 # Inputs: points_with_env.csv, response variable name
 # Outputs: model comparison CSV, diagnostic plots
 run_and_save \
@@ -165,7 +165,7 @@ run_and_save \
   "__OUTPUT__"
 
 # --- community-ecology-ordination: community_analysis.py ---
-# Requires: pandas, numpy, scipy, skbio, matplotlib
+# Requires: pandas, numpy, scipy, matplotlib
 # Inputs: species_site_matrix.csv, site_metadata.csv
 # Outputs: beta diversity CSV, ordination CSV, plots
 run_and_save \
@@ -332,18 +332,19 @@ echo ""
 #   "__OUTPUT__"
 
 # --- biostatistics-workbench: glm_pipeline.R ---
-# Requires: MASS, lme4, DHARMa, MuMIn, ggplot2
+# Requires: MASS
 # run_and_save \
 #   "biostatistics-workbench/glm_pipeline.R" \
 #   "$R_CMD" \
 #   "skills/biostatistics-workbench/scripts/glm_pipeline.R" \
 #   "biostatistics-workbench-r" \
 #   "$TEST_DATA/points_with_env.csv" \
-#   "richness" \
+#   "pa" \
+#   "--predictors" "bio1,bio12,NDVI" \
 #   "__OUTPUT__"
 
 # --- community-ecology-ordination: community_analysis.R ---
-# Requires: vegan, ggplot2, ape
+# Requires: vegan, ggplot2
 # run_and_save \
 #   "community-ecology-ordination/community_analysis.R" \
 #   "$R_CMD" \
@@ -385,13 +386,13 @@ echo ""
 #   "__OUTPUT__"
 
 # --- population-viability-analysis: matrix_pva.R ---
-# Requires: popbio, ggplot2
+# Requires: ggplot2
 # run_and_save \
 #   "population-viability-analysis/matrix_pva.R" \
 #   "$R_CMD" \
 #   "skills/population-viability-analysis/scripts/matrix_pva.R" \
 #   "population-viability-analysis-r" \
-#   "$TEST_DATA/richness_data.csv" \
+#   "$TEST_DATA/vital_rates.csv" \
 #   "__OUTPUT__"
 
 # --- ecological-impact-assessment: baci_analysis.R ---

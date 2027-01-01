@@ -21,8 +21,10 @@ Response: bird_abundance (count)
 Fixed effects: period (before/after), treatment (control/impact), period:treatment interaction
 Random effects: site (repeated measures)
 Data: data/baci_birds.csv
-Report: BACI interaction coefficient, 95% CI, p-value, Cohen's d.
+Report: BACI interaction as a rate ratio with 95% CI and p-value.
 ```
+
+The scripts have no interactions: write the model in R with `glmmTMB`, or see `ecological-impact-assessment`.
 
 ## Assumption Checking
 

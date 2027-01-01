@@ -35,7 +35,7 @@ RUN install2.r --error --skipinstalled \
     CoordinateCleaner blockCV maxnet ENMeval dismo \
     camtrapR overlap circular \
     soundecology tuneR seewave \
-    popbio prioritizr highs \
+    prioritizr highs \
     gdistance \
     forecast strucchange changepoint \
     glmmTMB DHARMa betapart SPEI \

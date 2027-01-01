@@ -1,4 +1,4 @@
-category,threshold,time_horizon,p_extinction,qualifies
-CR,0.5,60,0.0,False
-EN,0.2,100,0.0,False
-VU,0.1,100,0.0,False
+category,threshold,time_horizon,p_extinction,qualifies,p_se,event
+CR,0.5,34,0.0,False,0.0,quasi-extinction (N <= 50): upper limit of the extinction risk in this model
+EN,0.2,57,0.0,False,0.0,quasi-extinction (N <= 50): upper limit of the extinction risk in this model
+VU,0.1,100,0.0,False,0.0,quasi-extinction (N <= 50): upper limit of the extinction risk in this model

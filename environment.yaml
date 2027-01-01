@@ -30,7 +30,6 @@ dependencies:
   # ── Statistics / ML Python ────────────────────────────────────────────
   - scikit-learn>=1.5
   - statsmodels>=0.14
-  - scikit-bio>=0.6       # from conda: pip has to compile h5py/biom-format on new Pythons
 
   # ── Acoustic monitoring Python ────────────────────────────────────────
   - librosa>=0.10
@@ -103,7 +102,7 @@ dependencies:
       # See renv.lock for: CoordinateCleaner, blockCV, maxnet, biomod2,
       #                    bfast, landscapemetrics, DHARMa, glmmTMB, betapart, SPEI,
       #                    camtrapR, overlap, circular, soundecology, tuneR,
-      #                    popbio, prioritizr, highs,
+      #                    prioritizr, highs,
       #                    rinat, auk, robis, rredlist, geodata
 
 variables:

@@ -154,3 +154,11 @@ test_that("shared helpers follow their definitions", {
   expect_true(all(tapply(pa, f, sum) > 0))
   expect_true(all(tapply(f, paste(x %/% 200, y %/% 200), function(v) length(unique(v))) == 1))
 })
+
+test_that("background is shared between folds when presences sit in one corner", {
+  h <- new.env(); sys.source(file.path(sdm_dir, "sdm_common.R"), h)
+  set.seed(1); x <- c(runif(100, 0, 900), runif(1000, 0, 3000)); y <- c(runif(100, 0, 900), runif(1000, 0, 3000))
+  pa <- rep(1:0, c(100, 1000))
+  n <- table(h$own_spatial_blocks(x, y, pa, 5, 300), pa)
+  expect_gt(min(n[, "0"]), 120); expect_lt(max(n[, "0"]), 280); expect_gte(min(n[, "1"]), 10)
+})

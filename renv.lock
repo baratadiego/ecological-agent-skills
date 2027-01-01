@@ -170,10 +170,6 @@
       "Package": "tuneR", "Version": "1.4.6", "Source": "Repository",
       "Repository": "CRAN", "Hash": "e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0"
     },
-    "popbio": {
-      "Package": "popbio", "Version": "2.7", "Source": "Repository",
-      "Repository": "CRAN", "Hash": "f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1"
-    },
     "prioritizr": {
       "Package": "prioritizr", "Version": "8.0.4", "Source": "Repository",
       "Repository": "CRAN", "Hash": "a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2"

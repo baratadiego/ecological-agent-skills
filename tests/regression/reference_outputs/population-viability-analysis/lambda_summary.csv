@@ -1,6 +1,9 @@
 metric,value
 lambda,1.01366
 log_lambda,0.013567
-doubling_time_yr,51.09
-halving_time_yr,Inf
+doubling_time_yr,51.089176
+halving_time_yr,NA
 sum_elasticity,1.0
+lambda_CI_2.5,1.008369
+lambda_CI_97.5,1.020682
+generation_time_yr,11.495631
