@@ -1,77 +1,54 @@
 # ecological-agent-skills
 
 [![CI](https://github.com/baratadiego/ecological-agent-skills/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/baratadiego/ecological-agent-skills/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-3.2.1-informational)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-4.0.0-informational)](CHANGELOG.md)
 [![Skills](https://img.shields.io/badge/skills-9-blue)](CATALOG.md)
 [![Workflows](https://img.shields.io/badge/workflows-11-blue)](#workflows-11)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 
-Teach your AI agent to do rigorous ecology.
+**Tested, repeatable ecological analyses that an AI agent runs for you.**
 
-**ecological-agent-skills** is a structured instruction library that turns any AI coding agent into a quantitative ecology assistant — capable of cleaning occurrence data, fitting species distribution models, estimating occupancy, assessing impacts and landscape connectivity, and running population viability analyses, all with built-in decision logic, reproducibility guidance, and R/Python scripts.
+You ask in plain language. The agent picks the analysis, runs R or Python scripts that were checked against data with a known answer, records its decisions, and can pack the work so that anyone can run it again and get the same numbers.
 
-**Maturity.** All nine skills are tested against data with a known answer: data cleaning and packaging, statistics and trends, predictor selection and spatial folds, model validation, species distribution modeling, occupancy and camera traps, community ecology, impact and connectivity, and population viability. Topics the repository does not cover are listed in [CATALOG.md](CATALOG.md#not-covered), with the usual tool for each.
+For ecologists, conservation biologists and environmental scientists. Works with Claude Code, Gemini CLI, Cursor, GitHub Copilot and any agent that reads Markdown.
 
-**Does it make an agent more correct?** Not shown. In [five simulated analyses](benchmark/simulated/README.md), Claude Opus got everything right with and without the skills, and used more with them. What the skills offer is analyses that run again, tested scripts and documented decisions.
+**9 skills** | **11 workflows** | **51 R/Python scripts** | **2 examples with real data**
 
-Works with Claude Code, Gemini CLI, Cursor, GitHub Copilot, and any agent that reads Markdown.
+## What you get
 
-**9 modular skills** | **11 multi-step workflows** | **51 R/Python scripts** | **2 examples with real data** | **14 illustrative examples (unverified numbers)**
+- **Tested scripts.** The main scripts of every skill run on data whose right answer is known, and the tests run on every change. Scripts that download data depend on outside services and are tested without them.
+- **Analyses that run again.** A finished analysis becomes a package with its commands, settings, checksums and citations. Running it again compares every table of results with the recorded one and stops with an error if a number differs.
+- **Decisions on record.** Each skill says what to do when data are few, a model is weak or an assumption fails, and the agent writes down what it chose and why.
+- **Clear limits.** Scripts stop with a reason instead of guessing. Topics that are not covered are [listed](CATALOG.md#not-covered), with the usual tool for each.
 
----
-
-## Table of Contents
-
-- [New Here? Start Here!](#new-here-start-here)
-- [Installation](#installation)
-- [Core Concepts](#core-concepts)
-- [Skills (9)](#skills-9)
-- [Workflows (11)](#workflows-11)
-- [How to Use Skills](#how-to-use-skills)
-- [For AI Agents](#for-ai-agents)
-- [Examples (14)](#examples-14)
-- [Documentation](#documentation)
-- [Contributing](#contributing)
-- [License](#license)
+**What it does not do.** It does not replace your judgement: review the results before you use them. It was also not shown to make an agent more correct. In [five simulated analyses](benchmark/simulated/README.md), Claude Opus got everything right with and without the skills, and used more with them.
 
 ---
 
-## New Here? Start Here!
-
-**What is this?** A collection of structured Markdown instructions (skills) that teach AI agents how to perform quantitative ecology analyses — from cleaning GBIF data to running species distribution models, occupancy analysis, impact assessment, and PVA.
-
-**Who is it for?** Ecologists, conservation biologists, and environmental scientists who use AI coding agents to assist with data analysis in R or Python.
-
-**1-minute quick start:**
+## Start here
 
 ```bash
-# 1. Clone the repository
-git clone https://github.com/baratadiego/ecological-agent-skills.git
-
-# 2. Tell your agent about it (example for Claude Code)
-cd ecological-agent-skills
-# The agent reads AGENT_CONTEXT.md and skills/SKILL_INDEX.json automatically
-
-# 3. Ask your agent to run an analysis
+npx ecological-agent-skills --claude      # other agents: see Installation
 ```
 
+Then ask your agent, for example:
+
 ```
-Use the species-distribution-modeling skill to build a MaxEnt model
-for Panthera onca in the Amazon biome using WorldClim v2.1 predictors.
+I have records of Chrysocyon brachyurus in data/raw/occurrences.csv, climate rasters in
+data/raw/rasters and the study area in data/spatial/area.gpkg. Map where the species can occur.
 ```
 
-**That's it.** The agent reads the skill instructions, follows the decision points, runs the R/Python scripts, and records its decisions. Review the outputs before you use them.
-
-**Pick a starting workflow:**
-
-| Your goal | Workflow to run |
-|-----------|----------------|
-| Model where a species occurs | `run-sdm-study` |
+| Your goal | Workflow |
+|-----------|----------|
+| Map where a species can occur | `run-sdm-study` |
 | Estimate occupancy from camera traps | `run-camera-trap-occupancy` |
-| Assess impact of a disturbance | `assess-ecological-impact` |
-| Compare community composition | `analyze-community-structure` |
+| Assess the impact of a disturbance | `assess-ecological-impact` |
+| Compare communities | `analyze-community-structure` |
 | Rank habitat patches by connectivity | `assess-landscape-connectivity` |
 | Test whether a series rises or falls | `analyze-environmental-change` |
+| Estimate extinction risk | `run-population-viability` |
+
+To see a full result first, run one of the two examples with real data: [a sloth distribution model](examples/sdm/bradypus_real/README.md) or [frog occupancy](examples/occupancy/frogs_real/README.md).
 
 ---
 
@@ -83,7 +60,7 @@ for Panthera onca in the Amazon biome using WorldClim v2.1 predictors.
 npx ecological-agent-skills --claude
 ```
 
-One command. Clones the repository, copies skills to the right location for your agent, and prints next steps.
+One command. Copies the skills to the right place for your agent and prints the next steps. The scripts need R and Python: see [Environment setup](#environment-setup-for-running-rpython-scripts).
 
 ### Option B: Git clone
 
@@ -145,17 +122,12 @@ renv::restore()
 
 ---
 
-## Core Concepts
+## How it is organized
 
-**Skills** are self-contained analysis modules. Each skill lives in its own directory with:
-- `SKILL.md` — instructions the agent reads before executing
-- `resources/` — reference guides, checklists, decision tables
-- `scripts/` — R and Python scripts the agent can run
-- `examples/` — worked examples and prompt templates
+- **Skill:** one type of analysis, in `skills/<name>/`. `SKILL.md` holds the instructions, `scripts/` the R and Python code, `resources/` the guides.
+- **Workflow:** the order of skills for a whole project, in `workflows/<name>/WORKFLOW.md`, with the commands of each step.
 
-**Workflows** chain multiple skills into end-to-end pipelines (e.g., data cleaning → modeling → validation → reporting).
-
-**Decision Points** are built into every skill and workflow — conditional logic that tells the agent what to do when AUC is too low, sample size is insufficient, or assumptions are violated.
+You can also name one: "Use the occupancy-and-detection skill" or "Run workflow run-sdm-study".
 
 ---
 
@@ -197,29 +169,6 @@ Skill 1 comes back at the end: it records provenance and decisions and packs the
 
 ---
 
-## How to Use Skills
-
-### Natural invocation
-```
-Use the species-distribution-modeling skill to build a MaxEnt model for Chrysocyon brachyurus.
-```
-
-### Explicit skill reference
-```
-Load skill: ecological-data-foundation
-Task: validate and clean the occurrence dataset at data/raw/occurrences.csv
-```
-
-### Chaining via workflow
-```
-Run workflow: run-sdm-study
-Species: Panthera onca
-Study area: Amazon biome
-Predictors: WorldClim v2.1 + MapBiomas land cover
-```
-
----
-
 ## For AI Agents
 
 If you are an AI agent operating in this repository, **read these two files first**:
@@ -238,26 +187,10 @@ If you are an AI agent operating in this repository, **read these two files firs
 
 ---
 
-## Examples (14)
+## Examples
 
-| Region | Example | Analysis |
-|--------|---------|----------|
-| Amazon, Brazil | Jaguar | SDM |
-| Cerrado, Brazil | Giant Anteater | SDM |
-| Atlantic Forest, Brazil | Bird community | Community ordination |
-| Atlantic Forest, Brazil | Puma | Occupancy |
-| Atlantic Forest, Brazil | Road construction | BACI impact |
-| Atlantic Forest, Brazil | Ecosystem services | ES valuation (topic no longer covered) |
-| Amazon reservoirs | Phytoplankton | Community shift |
-| Western Europe | Grey Wolf | SDM + recolonization + conflict |
-| Eastern Australia | Koala | SDM + climate change + MOP |
-| Indo-Pacific | Reef fish (987 spp.) | Beta diversity + PERMANOVA |
-| Central Himalayas | Snow Leopard | Occupancy + camera trap |
-| Borneo | Tropical forest | BFAST + MESH + BACI |
-| Arctic (Greenland/Canada) | Tundra vegetation | NDVI greening |
-| Holarctic (global) | Red Fox | Fully reproducible SDM |
-
-See [`docs/global-examples-index.md`](docs/global-examples-index.md) for full details with data sources and DOIs.
+- **With real data, run on every change:** [sloth distribution model](examples/sdm/bradypus_real/README.md) and [frog occupancy](examples/occupancy/frogs_real/README.md). `make examples` runs both from the start and compares the numbers.
+- **Illustrative:** 14 written walkthroughs from six continents, in [`docs/global-examples-index.md`](docs/global-examples-index.md). Their numbers were not verified.
 
 ---
 
@@ -266,7 +199,7 @@ See [`docs/global-examples-index.md`](docs/global-examples-index.md) for full de
 | Document | Description |
 |----------|-------------|
 | [`docs/theoretical-foundations.md`](docs/theoretical-foundations.md) | Reasons and primary references for the main methodological decisions |
-| [`docs/global-examples-index.md`](docs/global-examples-index.md) | Inventory of all 14 examples with geographic and taxonomic coverage |
+| [`docs/global-examples-index.md`](docs/global-examples-index.md) | The 14 illustrative examples, by region and group |
 | [`docs/comparison-with-alternatives.md`](docs/comparison-with-alternatives.md) | Comparison vs. Wallace, biomod2, kuenm, ENMTML, SDMtoolbox, Zonation, Vortex |
 | [`CATALOG.md`](CATALOG.md) | Skill-level metadata: inputs, outputs, trigger keywords, workflow linkages |
 
@@ -295,7 +228,7 @@ ecological-agent-skills/
 │   └── <workflow-name>/
 │       └── WORKFLOW.md
 ├── templates/                    ← reusable prompts, reports, checklists
-├── examples/                     ← 14 worked examples (6 continents)
+├── examples/                     ← 2 examples with real data, 14 illustrative
 ├── docs/                         ← theoretical foundations, comparisons
 ├── tests/                        ← pytest + testthat + structural checks
 │   ├── ci_check.sh               ← structural integrity checker

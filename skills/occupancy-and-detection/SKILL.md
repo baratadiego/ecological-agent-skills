@@ -1,7 +1,7 @@
 ---
 name: occupancy-and-detection
 description: "Fits single-season occupancy models that account for imperfect detection in wildlife survey data, and turns camera-trap records into detection histories, trap nights and relative abundance index (RAI). Use this skill when the user mentions occupancy estimation, detection probability, imperfect detection, detection histories, repeated visits, MacKenzie models, psi estimation, dynamic occupancy (colonization/extinction; guidance only, without a script), goodness-of-fit testing (c-hat), site occupancy, unmarked package analyses, camera traps, trap nights, independent photo events, or RAI."
-skill_version: 1.0.0
+skill_version: 2.0.0
 maturity: core
 ---
 

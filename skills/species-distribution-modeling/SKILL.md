@@ -1,7 +1,7 @@
 ---
 name: species-distribution-modeling
 description: "Runs the complete species distribution modeling (SDM/ENM) pipeline: occurrence preparation, predictor rasters (clip, align, stack, extract at points), model fitting (MaxEnt, ensemble), thresholding, projection under climate scenarios, and interpretation. Use this skill when the user mentions habitat suitability, niche modeling, MaxEnt, biomod2, potential distribution, range maps, suitable area mapping, climate projections, invasion risk, range shift analysis, suitability mapping, ENM, ecological niche model, calibration area definition, a predictor stack, WorldClim or CHELSA layers, raster clipping or resampling, or extraction of raster values at points."
-skill_version: 1.0.0
+skill_version: 2.0.0
 maturity: core
 ---
 
