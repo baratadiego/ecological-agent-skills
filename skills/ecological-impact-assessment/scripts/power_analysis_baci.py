@@ -260,7 +260,7 @@ Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
 ## Interpretation
 - The effect is the extra change in impact sites: {effect_size} units of the response.
 - The sites are the replicates. More surveys help only up to a point, which the variance between sites sets.
-- **Rule of thumb:** BACI studies should have >=5 control and >=5 impact sites, with >=3 survey occasions before and >=3 after the impact.
+- **Rule of thumb:** BACI studies should have >=5 control and >=5 impact sites, with >=3 survey occasions before and >=3 after the impact. This is the minimum to fit the model, not a guarantee of power.
 - If power is insufficient, prioritise adding **sites** (stronger than adding surveys) because the sites are the replicates.
 
 ## How to Obtain Variance Estimate

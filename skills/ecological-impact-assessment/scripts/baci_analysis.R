@@ -8,6 +8,8 @@
 # Writes: baci_results.csv, parallel_trends.csv (only with year), baci_plot.png
 # Surveys of one site in one period are repeated measures, not replicates: the model has random effects of
 # site and of site within period, and the tests have (sites - 2) degrees of freedom.
+# Values that are not counts are fitted by REML, so a balanced design gives the t-test on the changes of the sites.
+# Counts with no individuals in a whole period x treatment group have no finite effect: the row is NA, with a note.
 # Requires: glmmTMB, ggplot2, dplyr
 
 # ── Inline logger ─────────────────────────────────────────────────────────────
@@ -77,6 +79,13 @@ for (column in c("period", "treatment")) {
   }
   dat[[column]] <- factor(values, levels = levels_ok)
 }
+if (is.character(dat$site)) dat$site <- trimws(dat$site)
+no_site <- which(is.na(dat$site) | dat$site == "")
+if (length(no_site) > 0) {
+  log_error("Empty 'site' in data rows %s (header not counted). Each row needs the name of its site.\nPrevious skill: ecological-sampling-design.",
+            paste(no_site, collapse = ", "))
+  stop("Empty site in data rows ", paste(no_site, collapse = ", "))
+}
 if (!is.numeric(dat[[response_var]])) stop("Column '", response_var, "' is not numeric.")
 n_na <- sum(is.na(dat[[response_var]]))
 if (n_na > 0) {
@@ -106,7 +115,9 @@ fit_model <- function(data, fixed, random) {
   for (r in random) {
     f <- as.formula(paste(response_var, "~", fixed, "+", r))
     fits <- lapply(families, function(fam) tryCatch(
-      suppressWarnings(glmmTMB(f, data = data, family = fam)), error = function(e) NULL))
+      # Maximum likelihood gives standard errors that are too small with few sites. Counts need it for the AIC.
+      suppressWarnings(glmmTMB(f, data = data, family = fam, REML = identical(fam$family, "gaussian"))),
+      error = function(e) NULL))
     good <- Filter(function(m) !is.null(m) && isTRUE(m$sdr$pdHess) && all(is.finite(vcov(m)$cond)), fits)
     if (length(good) > 0) {
       best <- good[[which.min(sapply(good, AIC))]]
@@ -119,11 +130,16 @@ fit_model <- function(data, fixed, random) {
   stop("No BACI model could be fitted.")
 }
 
-interaction_row <- function(m, term) {
-  tab <- coef(summary(m))$cond
-  r <- tab[grep(":", rownames(tab), fixed = TRUE), , drop = FALSE]
-  est <- r[1, "Estimate"]; se <- r[1, "Std. Error"]; df <- sum(n_sites) - 2
-  if (min(n_sites) < 2) {
+# One row of results. Without a model (NULL), the estimate and its errors are NA and the note says why.
+interaction_row <- function(m, term, note = "") {
+  est <- se <- NA_real_; df <- sum(n_sites) - 2
+  if (!is.null(m)) {
+    tab <- coef(summary(m))$cond
+    r <- tab[grep(":", rownames(tab), fixed = TRUE), , drop = FALSE]
+    est <- r[1, "Estimate"]; se <- r[1, "Std. Error"]
+  }
+  if (!is.null(m) && min(n_sites) < 2) {
+    note <- "only one site in a treatment: no standard error or p-value"
     log_warn("Only one site in a treatment: the effect cannot be told from a difference between two sites. No standard error or p-value is given.")
     se <- NA_real_
   }
@@ -132,7 +148,8 @@ interaction_row <- function(m, term) {
   data.frame(term = term, estimate = est, std_error = se, statistic = est / se, df = df,
              p_value = if (df > 0) 2 * pt(-abs(est / se), df) else NA_real_,
              ci_low = est - half, ci_high = est + half, ratio = ratio[1], ratio_low = ratio[2], ratio_high = ratio[3],
-             family = family(m)$family, n_sites_control = n_sites[["control"]], n_sites_impact = n_sites[["impact"]])
+             family = if (is.null(m)) "not fitted" else family(m)$family,
+             n_sites_control = n_sites[["control"]], n_sites_impact = n_sites[["impact"]], note = note)
 }
 
 repeated <- any(table(dat$site, dat$period) > 1)
@@ -141,24 +158,46 @@ if (has_year && length(unique(dat$year)) >= 5) {
   dat$year_f <- factor(dat$year)
   random <- c(paste(random[1], "+ (1|year_f)"), random)
 }
-m <- fit_model(dat, "period * treatment", random)
-print(summary(m))
+# A log link has no finite effect when a whole group is zero: the model would give a huge standard error and p near 1
+totals <- aggregate(list(n = y), dat[c("treatment", "period")], sum)
+empty <- if (is_count) paste(totals$treatment, totals$period, sep = "/")[totals$n == 0] else character(0)
+m <- NULL; note <- ""
+if (length(empty) > 0) {
+  note <- paste0("no individuals in ", paste(empty, collapse = " and "), ": effect not estimable on the log scale")
+  log_warn("No individuals in %s: the effect cannot be estimated on the log scale. This is complete absence, not lack of effect. Report the counts: %s.",
+           paste(empty, collapse = " and "), paste0(totals$treatment, "/", totals$period, " = ", totals$n, collapse = ", "))
+} else {
+  m <- fit_model(dat, "period * treatment", random)
+  print(summary(m))
+}
 
 # ── Extract BACI interaction ───────────────────────────────────────────────────
 log_step(3, "Extract the BACI interaction and test the trends before the impact")
-baci <- interaction_row(m, "period:treatment (BACI interaction)")
+baci <- interaction_row(m, "period:treatment (BACI interaction)", note)
 write.csv(baci, file.path(output_dir, "baci_results.csv"), row.names = FALSE)
-log_info("BACI interaction: %.4f (95%% CI %.4f to %.4f), p = %.4g", baci$estimate, baci$ci_low, baci$ci_high, baci$p_value)
-if (is_count) log_info("Change in impact sites relative to control: x %.3f (%.3f to %.3f)", baci$ratio, baci$ratio_low, baci$ratio_high)
+if (!is.null(m)) {
+  log_info("BACI interaction: %.4f (95%% CI %.4f to %.4f), p = %.4g", baci$estimate, baci$ci_low, baci$ci_high, baci$p_value)
+  if (is_count) log_info("Change in impact sites relative to control: x %.3f (%.3f to %.3f)", baci$ratio, baci$ratio_low, baci$ratio_high)
+}
 
 before <- dat[dat$period == "before", ]
 if (has_year && length(unique(stats::na.omit(before$year))) > 1) {
   before <- before[!is.na(before$year), ]
   before$year_c <- before$year - mean(before$year)
-  trend <- interaction_row(fit_model(before, "year_c * treatment", c("(1 + year_c|site)", "(1|site)")),
-                           "year:treatment before the impact")
+  # The trend of a group is not finite either when its individuals are all in its first or all in its last year
+  no_trend <- Filter(function(g) {
+    b <- before[before$treatment == g, ]
+    with_animals <- unique(b$year[b[[response_var]] > 0])
+    is_count && (length(with_animals) == 0 || (length(with_animals) == 1 && with_animals %in% range(b$year)))
+  }, levels(before$treatment))
+  note <- if (length(no_trend) > 0) paste0("no individuals, or only in the first or last year, in ",
+                                           paste(no_trend, collapse = " and "), "/before: trend not estimable") else ""
+  trend_model <- if (length(no_trend) == 0) fit_model(before, "year_c * treatment", c("(1 + year_c|site)", "(1|site)"))
+  trend <- interaction_row(trend_model, "year:treatment before the impact", note)
   write.csv(trend, file.path(output_dir, "parallel_trends.csv"), row.names = FALSE)
-  if (isTRUE(trend$p_value < 0.05)) {
+  if (is.na(trend$p_value)) {
+    log_warn("Parallel trends not tested: %s.", trend$note)
+  } else if (trend$p_value < 0.05) {
     log_warn("The trends already differed before the impact (p = %.3g). Do not read the BACI interaction as the effect of the impact.", trend$p_value)
   } else {
     log_info("No difference between the trends was detected (p = %.3g). With few sites or years this is weak evidence that they were parallel.", trend$p_value)

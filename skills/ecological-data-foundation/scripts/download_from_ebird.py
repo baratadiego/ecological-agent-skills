@@ -28,6 +28,7 @@ Standard output schema:
     source, download_doi
 Extra eBird columns:
     effort_distance_km, duration_minutes, observer_id
+Exit code 1 when no species has records.
 """
 
 import logging
@@ -57,6 +58,9 @@ def log_decision(var: str, val, why: str) -> None:
     logger.info("DECISION | %s = %s | %s", var, val, why)
 
 
+import csv
+import itertools
+import warnings
 from datetime import date
 
 try:
@@ -109,7 +113,8 @@ def parse_ebd(ebd_path: Path, species_set: set, year_from: int, year_to: int,
             chunksize=CHUNK_SIZE,
             low_memory=False,
             encoding="utf-8",
-            on_bad_lines="skip",
+            quoting=csv.QUOTE_NONE,   # the EBD is not quoted: a quotation mark in a comment is plain text
+            on_bad_lines="warn",
         )
     except Exception as e:
         logger.error(
@@ -119,7 +124,15 @@ def parse_ebd(ebd_path: Path, species_set: set, year_from: int, year_to: int,
         raise
 
     n_total = 0
-    for i, chunk in enumerate(reader):
+    for i in itertools.count():
+        # pandas warns about the lines it cannot split into the columns of the header
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always", pd.errors.ParserWarning)
+            chunk = next(reader, None)
+        for w in caught:
+            logger.warning("EBD lines left out of the result: %s", str(w.message).strip())
+        if chunk is None:
+            break
         n_total += len(chunk)
         # Normalise column names
         chunk.columns = [c.upper() for c in chunk.columns]
@@ -323,14 +336,16 @@ def main():
     logger.info("Total records filtered from EBD: %d", len(ebd_df))
 
     if len(ebd_df) == 0:
-        logger.warning("No records found. Check species names and date range.")
-        return
+        logger.error("No records found. Check species names and date range.")
+        sys.exit(1)
 
     today_str = date.today().strftime("%Y%m%d")
 
     # Save per species
     log_step(4, "Standardise and write CSVs per species")
+    missing = []
     for sp in species_list:
+        done = False
         try:
             std = standardise_ebd(ebd_df, sp)
             n_sp = len(std)
@@ -338,6 +353,7 @@ def main():
 
             if n_sp == 0:
                 logger.warning("No records for '%s'.", sp)
+                missing.append(sp)
                 continue
             if n_sp < 30:
                 logger.warning(
@@ -350,14 +366,23 @@ def main():
             logger.info("Written: %s", csv_path)
 
             save_metadata(output_dir, sp, n_sp, year_from, year_to, country_code, ebd_path)
+            done = True
 
         except Exception as e:
             logger.error(
                 "Failed to processar especie '%s': %s\n  Previous skill: ecological-data-foundation",
                 sp, e,
             )
+        if not done:
+            missing.append(sp)
 
-    logger.info("All eBird processing completed. Check: %s", output_dir)
+    if missing:
+        logger.warning("No records downloaded for %d of %d species: %s",
+                       len(missing), len(species_list), ", ".join(missing))
+    if len(missing) == len(species_list):
+        logger.error("Nothing was downloaded.")
+        sys.exit(1)
+    logger.info("eBird processing completed. Check: %s", output_dir)
 
 
 if __name__ == "__main__":

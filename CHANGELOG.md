@@ -3,7 +3,7 @@
 All notable changes to this repository are documented here.
 Format: [version] — date — description
 
-## [4.0.0] — 2027-01-01 — Nine tested skills
+## [4.0.0] — 2027-01-02 — Nine tested skills
 
 **From 17 skills to 9, all tested against known answers.** Eight skills and three workflows were merged or removed (next section).
 **Some scripts now give different numbers**: the SDM scripts (R and Python), `occupancy_analysis.R`,
@@ -31,6 +31,21 @@ Each of the eight experimental skills was run on data with a known answer. None 
 | `spatial-prioritization` | removed | use prioritizr |
 
 Also removed: workflows `assess-ecosystem-services`, `run-acoustic-monitoring` and `run-conservation-prioritization`; climate layer download, Google Earth Engine, resistance surfaces, activity patterns, breakpoints and recovery time; `init_project.sh`, which erased the decision log of an existing project.
+
+### Fixed — Downloads, BACI, species files and the installer
+- **`download_from_gbif.{py,R}`** — **Dropped every record without a stated coordinate uncertainty** (for the jaguar in Brazil, 117 of 96,739 were left). They are now kept and marked in `coordinateUncertaintyStated`; only records above 10 km are removed, and the log gives the three counts. R failed with current `rgbif`; Python never reached the download with DOI and could save a partial file as complete. New `--doi` asks for a DOI at any size. Searches above 10,000 records are split by year and month. Misspelled names are skipped and synonyms give a warning.
+- **`download_from_inat.{py,R}`** — Returned no records. New column `obscured`.
+- **`download_from_obis.py`** — Did not remove flagged records, and asked for pages in a way that OBIS does not use.
+- **`download_from_ebird.py`** — Lost rows after a comment that starts with a quotation mark.
+- **All download scripts** — Exit with code 1 when nothing was downloaded. GBIF, iNaturalist and OBIS in Python say in the metadata whether the download is complete.
+- **`clean_occurrences.{py,R}`** — Python stopped on dates with a time zone and missed future dates in mixed formats. `qa_report.md` now gives the number of input rows, duplicates and unreadable dates. R works without `eventDate`.
+- **`run_ensemble_sdm.R`, `sdm_pipeline.py`, `tune_maxnet.R`** — **Modelled all species of a file as one.** A file with several species now needs `species` in `params.yaml`; without it the scripts stop and list them.
+- **`baci_analysis.{R,py}`** — When a whole group of counts was zero, R gave p near 1 and Python a falsely exact interval. Both now give NA and say why in the new column `note`. R fits models of values that are not counts by REML: **standard errors were too small with few sites** (11% with 5 + 5). An empty site name stops the script.
+- **`study-design-guide.md`** — The BACI power table was two to four times too high: 10 sites per group give 19% for d = 0.5, not 74%.
+- **`climate-scenario-preparation.md`, `glossary.md`, `threshold-selection-guide.md`, `pressure-index-template.md`, `baci-design-guide.md`, `fragmentation-metrics-reference.md`** — Corrected periods and scenarios of CHELSA, the definitions of TSS and MOP, the Max TSS code, a class left out of the map, and two wrong interpretations.
+- **`bin/install.mjs`** — `--gemini` now installs in `~/.gemini/skills`, where Gemini CLI looks. `--path` no longer replaces files of the user with the same names.
+- **`run_ensemble_sdm.R`, `tune_maxnet.R`, `sdm_pipeline.py`, `stack_and_extract.py`, `connectivity_metrics.R`** — No longer fetch datum grids from the internet, which `conda activate` and `terra` turn on. Without access to that server, points were lost or the script stopped.
+- **CI** — Runs the regression suite. GitHub Actions on current versions, with read-only permissions.
 
 ### Changed — Merged scripts
 - **`stack_and_extract.py`** — **Interpolated land-cover classes that do not exist** (18.6 instead of 33) and ignored scale and offset (2982 instead of 25.05 °C). R and Python now give the same values. New: `reference_layer` and `categorical_layers` align layers on different grids.

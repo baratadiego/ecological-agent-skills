@@ -32,6 +32,7 @@ dir.create("logs", recursive=TRUE, showWarnings=FALSE)
 #   source, download_doi
 # Extra OBIS columns:
 #   depth, marine
+# Exit code 1 when no species was downloaded.
 
 suppressPackageStartupMessages(library(robis))
 suppressPackageStartupMessages(library(dplyr))
@@ -143,6 +144,12 @@ download_obis_species <- function(sp_name) {
     log_info("Records after OBIS quality flags filter: %d", nrow(occ_raw))
   }
 
+  n_flagged <- n_raw - nrow(occ_raw)
+  if (nrow(occ_raw) == 0) {
+    log_warn("All the records of '%s' have OBIS quality flags.", sp_name)
+    return(invisible(NULL))
+  }
+
   # ── Standardise to output schema ──────────────────────────────────────────
   get_col <- function(df, ...) {
     cols <- c(...)
@@ -182,6 +189,7 @@ download_obis_species <- function(sp_name) {
 
   n_final <- nrow(std)
   log_info("Records with valid coordinates: %d", n_final)
+  if (n_final == 0) return(invisible(NULL))
 
   if (n_final < 30) {
     log_warn(
@@ -210,6 +218,7 @@ download_obis_species <- function(sp_name) {
     paste("API endpoint: https://api.obis.org/v3/occurrence"),
     paste("Absence records excluded: TRUE"),
     paste("OBIS quality flags applied: TRUE (NO_COORD, ZERO_COORD, ON_LAND, DEPTH_EXCEEDS_BATH removed)"),
+    paste("n_flagged_removed:", n_flagged),
     paste("Year range:", year_from, "-", year_to),
     paste("WKT geometry:", ifelse(is.null(wkt_geometry), "none (global)", wkt_geometry)),
     paste("n_records:", n_final),
@@ -233,16 +242,27 @@ download_obis_species <- function(sp_name) {
 
 # ── 5. Run for all species ───────────────────────────────────────────────────
 log_step(4, "Run OBIS download for all species")
+missing_species <- character(0)
 for (sp in species_list) {
-  tryCatch(
+  csv_written <- tryCatch(
     download_obis_species(sp),
     error = function(e) {
       log_error(
         "Failed to download '%s' from OBIS: %s\nProbable cause: network error or species not found.\nPrevious skill: ecological-data-foundation",
         sp, conditionMessage(e)
       )
+      NULL
     }
   )
+  if (is.null(csv_written)) missing_species <- c(missing_species, sp)
 }
 
-log_info("All OBIS downloads completed. Check: %s", output_dir)
+if (length(missing_species) > 0) {
+  log_warn("No records downloaded for %d of %d species: %s",
+           length(missing_species), length(species_list), paste(missing_species, collapse = ", "))
+}
+if (length(missing_species) == length(species_list)) {
+  log_error("Nothing was downloaded.")
+  quit(status = 1)
+}
+log_info("OBIS downloads completed. Check: %s", output_dir)

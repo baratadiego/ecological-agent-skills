@@ -122,6 +122,82 @@ def test_table_input_uses_spatial_folds_and_cv_fold_column(sim):
     assert cv["n_test"].tolist() == [(t["decimalLongitude"] < -51).sum(), (t["decimalLongitude"] >= -51).sum()]
 
 
+@pytest.fixture(scope="module")
+def two_species(sim):
+    """The records of sim plus 40 of another species, in one file, as clean_occurrences may write it."""
+    d = sim["dir"]
+    a = pd.read_csv(d / "occ.csv").assign(species="Aa bb", scientificName="Aa bb (Author, 1900)")
+    b = pd.read_csv(d / "bg.csv").head(40).assign(species="Cc dd", scientificName="Cc dd Author, 1900")
+    pd.concat([a, b]).to_csv(d / "two.csv", index=False)
+    pd.concat([a, b]).drop(columns="species").to_csv(d / "two_sci.csv", index=False)
+    a.to_csv(d / "one.csv", index=False)
+    t = pd.read_csv(d / "table.csv")
+    pres = t[t["pa"] == 1].assign(species="Aa bb")
+    pd.concat([pres, pres.head(40).assign(species="Cc dd"), t[t["pa"] == 0]]).to_csv(d / "two_table.csv", index=False)
+    return d
+
+
+def fit_species(sim, occurrences, species=None, **data):
+    p = {**sim["params"], "data": data or {**sim["params"]["data"], "occurrences": occurrences},
+         "modeling": {**sim["params"]["modeling"], "algorithms": ["random_forest"]}}
+    p.pop("species", None)
+    if species is not None:
+        p["species"] = species
+    (sim["dir"] / "sp.yaml").write_text(yaml.safe_dump(p))
+    return run("sdm_pipeline.py", "sp.yaml", "sp", cwd=sim["dir"])
+
+
+@pytest.mark.parametrize("occurrences,species", [("two.csv", "Aa bb"), ("two.csv", "aa_bb"), ("two_sci.csv", "Aa bb")])
+def test_only_the_species_of_params_is_used(sim, two_species, occurrences, species):
+    r = fit_species(sim, occurrences, species)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "Presences: 150 |" in r.stdout and "150 rows used, 40 ignored" in r.stdout
+
+
+def test_several_species_without_a_valid_choice_stop_the_script(sim, two_species):
+    for species in (None, "Ee ff", ["Aa bb", "Cc dd"]):
+        r = fit_species(sim, "two.csv", species)
+        assert r.returncode == 1 and "Aa bb" in r.stdout and "Cc dd" in r.stdout, r.stdout
+
+
+def test_one_species_needs_no_key_and_another_name_gives_a_warning(sim, two_species):
+    r = fit_species(sim, "one.csv")
+    assert r.returncode == 0 and "Presences: 150 |" in r.stdout, r.stdout
+    r = fit_species(sim, "one.csv", "Ee ff")
+    assert r.returncode == 0 and "Presences: 150 |" in r.stdout and "is not the species of the file" in r.stdout
+
+
+def test_table_keeps_its_background_when_the_species_is_chosen(sim, two_species):
+    r = fit_species(sim, None, "Aa bb", points_with_env="two_table.csv", selected_predictors="sel.txt")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "Presences: 150 | Background: 600" in r.stdout
+    assert fit_species(sim, None, points_with_env="two_table.csv", selected_predictors="sel.txt").returncode == 1
+
+
+def test_species_choice_rules():
+    def rows(names, wanted=None, column="species", presence=None):
+        return sdm_common.select_species(pd.DataFrame({column: names}), wanted, presence)[0].tolist()
+
+    # Authorship and subspecies do not make another species; unnamed taxa do
+    sci = ["Aa bb (L., 1758)", "Aa bb cc Author, 1900", "Aa bb", None]
+    assert rows(sci, column="scientificName") == [True] * 4
+    assert rows(sci, "Aa bb cc", "scientificName") == [False, True, False, False]
+    with pytest.raises(ValueError, match="Aa sp. A"):
+        rows(["Aa sp. A", "Aa sp. B"], column="scientificName")
+    assert rows(["Aa sp A", "Aa sp B"], "Aa sp A") == [True, False]
+    assert rows(["Aa bb", "Aa bbc"], "Aa bb") == [True, False]
+    # A genus alone would pool its species; a list of one name is one name
+    with pytest.raises(ValueError, match="not found"):
+        rows(["Aa bb", "Aa cc"], "Aa")
+    assert rows(["Aa", "Aa bb"], "Aa") == [True, False]
+    assert rows(["Aa bb", "Cc dd"], ["Aa bb"]) == [True, False]
+    for column in ("Species", "scientific_name"):
+        assert rows(["Aa bb", "Cc dd"], "Aa bb", column) == [True, False]
+    # In a table of several species, the absences of the others are left out
+    assert rows(["Aa bb", "Cc dd", "Cc dd", "Aa bb", None], "Aa bb", presence=[1, 1, 0, 0, 0]) == \
+        [True, False, False, True, True]
+
+
 def test_unknown_threshold_is_rejected(sim):
     r, _ = fit(sim, "bogus", threshold_method="bogus")
     assert r.returncode == 1 and "Unknown modeling.threshold_method" in r.stdout

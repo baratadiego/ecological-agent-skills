@@ -93,6 +93,8 @@ The BACI estimator is only valid if Control and Impact groups had parallel traje
 - The interaction term (`period:treatment`) is the BACI effect
 - Report coefficient, 95% CI, and p-value for the interaction
 - Effect size: for counts, the ratio of change (`ratio`, with its CI); otherwise the estimate in units of the indicator
+- If a whole group of counts is zero (e.g. no individuals in impact/after), the effect has no finite value on the log scale:
+  the scripts write NA, a `note` and a warning. Report the counts as complete absence, never as "no effect"
 - If the effect is not significant, discuss the CI. Do not compute power from the observed effect
 
 ### 4. Landscape Fragmentation (if applicable)
@@ -111,7 +113,7 @@ The BACI estimator is only valid if Control and Impact groups had parallel traje
 
 ### 5. Pressure Index (if applicable)
 - Identify pressure layers: road density, agricultural intensity, human footprint, fire frequency
-- Normalise each layer (0–1)
+- Normalise each layer and limit it to 0–1
 - Compute weighted sum (document weights and rationale)
 - Classify pressure zones (low / moderate / high / critical)
 
@@ -131,10 +133,10 @@ are written by the agent, not by a script.
 
 | Command | What it does | Writes in `<output_dir>` |
 |---|---|---|
-| `Rscript scripts/baci_analysis.R <data_csv> <response_var> <output_dir>`<br>`python scripts/baci_analysis.py <data_csv> <response_var> <output_dir>` | BACI model with the sites as replicates, and the test of the trends before the impact. Columns: `site`, `period` (before/after), `treatment` (control/impact), optional `year`. The R version is a mixed model, the Python version a GEE; expect close, not equal, values | `baci_results.csv`, `parallel_trends.csv`, `baci_plot.png` |
+| `Rscript scripts/baci_analysis.R <data_csv> <response_var> <output_dir>`<br>`python scripts/baci_analysis.py <data_csv> <response_var> <output_dir>` | BACI model with the sites as replicates, and the test of the trends before the impact. Columns: `site`, `period` (before/after), `treatment` (control/impact), optional `year`. The R version is a mixed model, the Python version a GEE; expect close, not equal, values. With few sites the Python errors are larger: for a balanced design that is not counts, by sqrt(n / (n - 1)) with n sites per group | `baci_results.csv`, `parallel_trends.csv`, `baci_plot.png` |
 | `python scripts/fragmentation_analysis.py <landcover_tif> <habitat_class> <output_dir>` | Patch and edge metrics of one land-cover class | `fragmentation_metrics.csv` |
 | `Rscript scripts/connectivity_metrics.R <patches_gpkg> <output_dir> --distance <m> [--probability 0.5] [--landscape_area_ha <ha>]` | Connectivity of a set of patches and importance of each one, from edge-to-edge distances. `--distance`: metres, also the link threshold of IIC. `--probability`: probability of dispersal at that distance. Areas come from `area_ha` or from the polygons | `connectivity_metrics.csv`, `patch_importance.csv` |
-| `Rscript scripts/power_analysis_baci.R <output_dir> [effect_size] [n_sites] [n_surveys] [alpha] [variance_estimate] [change_variance]`<br>`python scripts/power_analysis_baci.py <output_dir> [effect_size] [n_sites] [n_surveys] [alpha] [variance_estimate] [change_variance]` | Power and minimum number of sites per group. `variance_estimate`: between surveys of a site. `change_variance`: between sites, of the true change; 0 (default) is optimistic | `power_curves.png`, `power_summary.csv`, `minimum_n_recommendation.md` |
+| `Rscript scripts/power_analysis_baci.R <output_dir> [effect_size] [n_sites] [n_surveys] [alpha] [variance_estimate] [change_variance]`<br>`python scripts/power_analysis_baci.py <output_dir> [effect_size] [n_sites] [n_surveys] [alpha] [variance_estimate] [change_variance]` | Power and minimum number of sites per group. `variance_estimate`: between surveys of a site. `change_variance`: between sites, of the true change; 0 (default) is optimistic. The power is that of the t-test on the changes of the sites, which the R model of values that are not counts reproduces; with few sites the Python one has less power | `power_curves.png`, `power_summary.csv`, `minimum_n_recommendation.md` |
 
 ---
 

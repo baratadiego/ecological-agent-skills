@@ -133,6 +133,50 @@ test_that("cv_blocks decides who makes the folds, whatever is installed", {
   }
 })
 
+test_that("only one species is modelled when the file has several", {
+  need_sdm_packages()
+  sim <- simulate_species()
+  occ <- read.csv(file.path(sim$dir, "occ.csv")); other <- read.csv(file.path(sim$dir, "bg.csv"))[1:40, ]
+  write.csv(rbind(cbind(occ, species = "Aa bb"), cbind(other, species = "Cc dd")), file.path(sim$dir, "two.csv"), row.names = FALSE)
+  with_species <- function(name) function(p) {
+    p$data$occurrences <- file.path(sim$dir, "two.csv"); p$species <- name
+    p$modeling$algorithms <- list("random_forest"); p }
+  res <- fit(sim, with_species("Aa bb"))
+  expect_success(res$log)
+  expect_true(any(grepl("150 rows used, 40 ignored", res$log)))
+  report <- readLines(file.path(res$out, "sdm_report.md"), encoding = "UTF-8")
+  expect_true(any(grepl("Occurrence records \\| 150 ", report)))
+  for (name in list(NULL, "Ee ff")) {
+    res <- fit(sim, with_species(name))
+    expect_false(is.null(attr(res$log, "status")))
+    expect_true(any(grepl("Aa bb.*Cc dd", res$log)))
+  }
+})
+
+test_that("the species is chosen by the same rules as in Python", {
+  h <- new.env(); sys.source(file.path(sdm_dir, "sdm_common.R"), h)
+  h$log_info <- h$log_warn <- function(...) invisible(said <<- sprintf(...))
+  rows <- function(names, wanted = NULL, column = "species") {
+    d <- setNames(data.frame(names, seq_along(names)), c(column, "row"))
+    h$select_species(d, wanted)$row
+  }
+  said <- ""
+  sci <- c("Aa bb (L., 1758)", "Aa bb cc Author, 1900", "Aa bb", NA)
+  expect_equal(rows(sci, column = "scientificName"), 1:4)
+  expect_equal(rows(sci, "Aa bb cc", "scientificName"), 2)
+  expect_error(rows(c("Aa sp. A", "Aa sp. B"), column = "scientificName"), "Aa sp. A")
+  expect_equal(rows(c("Aa sp A", "Aa sp B"), "Aa sp A"), 1)
+  expect_equal(rows(c("Aa bb", "Aa bbc"), "aa_bb"), 1)
+  expect_error(rows(c("Aa bb", "Cc dd"), c("Aa bb", "Cc dd")), "one species")
+  expect_error(rows(c("Aa bb", "Aa cc"), "Aa"), "not found")             # a genus would pool its species
+  expect_equal(rows(c("Aa", "Aa bb"), "Aa"), 1)
+  expect_equal(rows(c("Aa bb", "Cc dd"), list("Aa bb")), 1)
+  for (column in c("Species", "scientific_name")) expect_equal(rows(c("Aa bb", "Cc dd"), "Aa bb", column), 1)
+  expect_equal(rows(c("Aa bb", "Aa bb"), "Ee ff"), 1:2)                 # one species: used, with a warning
+  expect_match(said, "is not the species of the file")
+  expect_equal(nrow(h$select_species(data.frame(x = 1:3, y = 1), "Aa bb")), 3)   # no species column
+})
+
 test_that("an unknown threshold method stops the script", {
   need_sdm_packages()
   res <- fit(simulate_species(), function(p) { p$modeling$threshold_method <- "bogus"; p })

@@ -17,7 +17,7 @@ opt_thresh <- optimal.thresholds(
   DATA = data.frame(plotID = 1:nrow(val), obs = val$observed, pred = val$predicted),
   threshold = 101,
   which.model = 1,
-  opt.methods = "MaxKappa"  # or "MaxTSS"
+  opt.methods = "MaxSens+Spec"  # same threshold as the maximum TSS
 )
 ```
 

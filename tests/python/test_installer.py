@@ -1,7 +1,7 @@
 # ecological-agent-skills / Copyright (C) 2026 Francisco Diego Barros Barata
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""bin/install.mjs --claude must put each skill where Claude Code looks for it."""
+"""bin/install.mjs must put each skill where the agent looks for it, and must leave the files of the user alone."""
 import json
 import os
 import re
@@ -17,8 +17,9 @@ pytestmark = pytest.mark.skipif(NODE is None, reason="node is not installed")
 
 
 def install(cwd, *args):
+    home = {"HOME": str(cwd), "USERPROFILE": str(cwd)}              # never the real home folder
     return subprocess.run([NODE, str(ROOT / "bin/install.mjs"), *args], cwd=cwd, capture_output=True,
-                          text=True, encoding="utf-8")
+                          text=True, encoding="utf-8", env=os.environ | home)
 
 
 def test_version_is_the_one_of_the_package(tmp_path):
@@ -117,3 +118,76 @@ def test_custom_path_loses_only_what_an_older_version_left(tmp_path):
     assert r.returncode == 0, r.stderr
     assert {p.name for p in (tmp_path / "b" / "skills").iterdir() if p.is_dir()} == {p.parent.name for p in ROOT.glob("skills/*/SKILL.md")}
     assert changed.exists() and str(changed.parent) in r.stderr
+
+
+def test_gemini_install_puts_the_skills_where_gemini_looks(tmp_path):
+    skills, shared = tmp_path / ".gemini" / "skills", tmp_path / ".gemini" / "ecological-agent-skills"
+    mine = skills / "occupancy-and-detection" / "SKILL.md"
+    mine.parent.mkdir(parents=True)
+    mine.write_text("mine", encoding="utf-8")
+    r = install(tmp_path, "--gemini")
+    assert r.returncode == 0, r.stderr
+    assert {p.parent.name for p in skills.glob("*/SKILL.md")} == {p.parent.name for p in ROOT.glob("skills/*/SKILL.md")}
+    assert mine.read_text(encoding="utf-8") == "mine" and "occupancy-and-detection" in r.stderr
+    assert (shared / "AGENT_CONTEXT.md").exists() and (shared / "workflows").is_dir()
+    assert "Claude" not in r.stdout + r.stderr
+
+
+@pytest.mark.parametrize("state", ["untouched", "edited", "clone"])
+def test_gemini_install_cleans_the_folder_of_older_versions(tmp_path, state):
+    shared = tmp_path / ".gemini" / "ecological-agent-skills"
+    nested = shared / "skills"                                      # versions up to 3.2.1 copied everything in here
+    old_installation(nested)
+    for name in ("docs/glossary.md", "CATALOG.md", "renv.lock"):
+        (nested / name).parent.mkdir(exist_ok=True)
+        (nested / name).write_text("old", encoding="utf-8")
+        then = nested.stat().st_mtime - 40                          # renv.lock was the last file of the copy
+        os.utime(nested / name, (then, then))
+    for name in ("my_notes.md", "requirements.txt"):                # those versions did not copy requirements.txt
+        (nested / name).write_text("mine", encoding="utf-8")
+        os.utime(nested / name, (then, then))
+    if state == "edited":
+        (nested / "docs" / "glossary.md").write_text("mine", encoding="utf-8")
+        if os.name != "nt":
+            (nested / "workflows" / "broken_link").symlink_to("nowhere")
+    if state == "clone":
+        (nested / ".git").mkdir()
+    r = install(tmp_path, "--gemini")
+    assert r.returncode == 0, r.stderr
+    ids = {p.parent.name for p in ROOT.glob("skills/*/SKILL.md")}
+    left = {p.name for p in nested.iterdir()} - ids - {"SKILL_INDEX.json", "my_notes.md", "requirements.txt"}
+    assert (nested / "my_notes.md").exists() and (nested / "requirements.txt").exists()
+    if state == "clone":
+        assert {".git", "skills", "workflows", "docs", "renv.lock"} <= left
+    else:
+        assert left - {"workflows"} == ({"docs"} if state == "edited" else set())
+        assert ("workflows" in left) == (state == "edited" and os.name != "nt")
+        assert (str(nested / "docs") in r.stderr) == (state == "edited")
+
+
+def test_custom_path_does_not_replace_files_of_the_user(tmp_path):
+    (tmp_path / "docs").mkdir()
+    mine = [tmp_path / f for f in ("requirements.txt", "renv.lock", "docs/glossary.md")]
+    for f in mine:
+        f.write_text("mine", encoding="utf-8")
+    before = {p for p in tmp_path.rglob("*")}
+    r = install(tmp_path, "--path", ".")
+    assert r.returncode == 1
+    assert all(str(f) in r.stderr for f in mine)
+    assert {p for p in tmp_path.rglob("*")} == before and {f.read_text(encoding="utf-8") for f in mine} == {"mine"}
+
+    for f in mine:                                                  # other files are no obstacle
+        f.rename(f.with_suffix(".bak"))
+    assert install(tmp_path, "--path", ".").returncode == 0
+    (tmp_path / "CATALOG.md").write_text("old version", encoding="utf-8")
+    assert install(tmp_path, "--path", ".").returncode == 0         # an update of its own files goes on
+    assert (tmp_path / "CATALOG.md").read_text(encoding="utf-8") == (ROOT / "CATALOG.md").read_text(encoding="utf-8")
+
+
+def test_custom_path_update_keeps_a_file_that_older_versions_did_not_copy(tmp_path):
+    old_installation(tmp_path)
+    mine = tmp_path / "requirements.txt"
+    mine.write_text("flask", encoding="utf-8")
+    r = install(tmp_path, "--path", ".")
+    assert r.returncode == 1 and str(mine) in r.stderr
+    assert mine.read_text(encoding="utf-8") == "flask"

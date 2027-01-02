@@ -33,7 +33,7 @@ Guides the agent through the complete species distribution / ecological niche mo
 
 | Input | Format | Required |
 |-------|--------|----------|
-| Occurrence records (cleaned) | CSV UTF-8 with `decimalLongitude`, `decimalLatitude` (WGS84) | Yes |
+| Occurrence records (cleaned) | CSV UTF-8 with `decimalLongitude`, `decimalLatitude` (WGS84). One species per model: if the file has several in `species` or `scientificName`, set `species` in `params.yaml` | Yes |
 | Environmental predictors | Folder of GeoTIFF layers, or a stack already made | Yes |
 | Study area / calibration area | SHP, GPKG: polygons with CRS | Yes, used to clip the predictors |
 | Future/alternative scenario rasters | GeoTIFF | Optional |
@@ -122,7 +122,7 @@ are written by the agent, not by a script.
 | `Rscript scripts/stack_and_extract.R <raster_dir> <points_csv> <study_area_shp> <output_dir> [reference_layer] [categorical_layers]`<br>`python scripts/stack_and_extract.py <raster_dir> <points_csv> <study_area_shp> <output_dir> [reference_layer] [categorical_layers]` | Clips every layer of a folder to the study area, stacks them and reads the cell values at the points. Give a layer name as `reference_layer` to align layers on different grids. Same values in R and Python | `predictors_stack.tif`, `points_with_env.csv`, `env_matrix.csv` |
 | `Rscript scripts/run_ensemble_sdm.R <params_yaml> <output_dir>` | Fits MaxEnt, BRT and random forest with spatial cross-validation, builds the ensemble and maps current suitability | `suitability_current.tif`, `suitability_binary.tif`, `ensemble_sd.tif`, `cv_performance.csv`, `cv_predictions.csv`, `variable_importance.csv`, `response_curves.png`, `prediction_summary.csv`, `ensemble_models.rds`, `sdm_report.md`, `run_metadata.json` |
 | `python scripts/sdm_pipeline.py <params_yaml> <output_dir>` | Same in Python, without response curves. MaxEnt needs `elapid` | `suitability_current.tif`, `suitability_binary.tif`, `ensemble_sd.tif`, `cv_performance.csv`, `cv_predictions.csv`, `variable_importance.csv`, `prediction_summary.csv`, `ensemble_models.pkl`, `sdm_report.md`, `run_metadata.json` |
-| `Rscript scripts/tune_maxnet.R <occurrences_csv> <predictor_stack_tif> <output_dir> [rm_values] [fc_values] [selected_predictors_txt]` | Compares MaxEnt settings (regularisation x feature classes) with spatial blocks; copy the best into `params.yaml` | `calibration_results.csv`, `best_model_params.csv`, `calibration_plot.png` |
+| `Rscript scripts/tune_maxnet.R <occurrences_csv> <predictor_stack_tif> <output_dir> [rm_values] [fc_values] [selected_predictors_txt] [--species="Genus epithet"]` | Compares MaxEnt settings (regularisation x feature classes) with spatial blocks; copy the best into `params.yaml`. `--species` only for a file with several species | `calibration_results.csv`, `best_model_params.csv`, `calibration_plot.png` |
 | `Rscript scripts/predict_distribution.R <model_rds> <predictor_stack_tif> <output_dir> [threshold_method] [scenario_label]` | Projects a fitted ensemble to other layers, with MESS | `suitability_{label}.tif`, `binary_{label}.tif`, `uncertainty_{label}.tif`, `mess_{label}.tif`, `prediction_summary.csv` |
 | `python scripts/predict_distribution.py <model_pkl> <predictor_tif> <output_dir> [--threshold P10] [--scenario current]` | Same for the `.pkl` of sdm_pipeline.py | `suitability_{label}.tif`, `binary_{label}.tif`, `uncertainty_{label}.tif`, `mess_{label}.tif`, `prediction_summary.csv` |
 | `Rscript scripts/prepare_future_layers.R <current_stack_tif> <future_layers_dir> <study_area_shp> <output_dir> [ssp_label] [year_label] [categorical_layers]` | Aligns future layers to the current stack, by the same rule as `stack_and_extract`. Name class layers (land cover, soil) in `categorical_layers`, as they are named in the current stack; otherwise they are interpolated | `future_stack_{ssp}_{year}.tif` |
@@ -136,6 +136,7 @@ are written by the agent, not by a script.
 |-----------|-----------|-------------------|
 | `stack_and_extract` stops: layers with another CRS, extent or resolution | Layers from different sources | Give `reference_layer` (usually the coarsest important layer) and name class layers in `categorical_layers` |
 | A predictor holds class codes (land cover, soil type) | The models read every layer as a number | Use the proportion of each class in the cell, one layer per class |
+| A script stops: "no species was chosen in a file with several" | The occurrence file holds more than one species | Set `species` in `params.yaml` (`--species=` in `tune_maxnet.R`) and run each species separately; never pool them |
 | Points without a value, "in an edge cell" | The cell centre is outside the study area | Widen the area by one cell if these records matter; otherwise report how many were lost |
 | n_occurrences < 10 | Insufficient data for reliable model fitting | Do not fit model; use literature-based range map with explicit caveat |
 | 10 ≤ n_occurrences < 30 | Low sample size — model may be unreliable | Proceed with caution; apply high regularisation (RM ≥ 2); report uncertainty |

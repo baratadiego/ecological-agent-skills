@@ -22,12 +22,12 @@ A composite pressure index aggregates multiple threatening processes into a sing
 
 For each pressure layer P_i:
 
-P_norm = (P_i − P_min) / (P_max − P_min)
+P_norm = (P_i − P_min) / (P_max − P_min), limited to 0–1
 
-where P_min and P_max are the 1st and 99th percentiles of values within the study area (use percentiles to reduce outlier influence).
+where P_min and P_max are the 1st and 99th percentiles of values within the study area (use percentiles to reduce outlier influence). Cells beyond the percentiles fall outside 0–1: set them to 0 or 1.
 
-For distance-based layers (e.g., distance to roads), invert after normalisation:
-P_norm = 1 − [(dist − dist_min) / (dist_max − dist_min)]
+For layers where high values mean low pressure (e.g., distance to roads, % natural habitat remaining), invert after normalisation:
+P_norm = 1 − [(dist − dist_min) / (dist_max − dist_min)], limited to 0–1
 
 ## Weighted Combination
 
@@ -59,6 +59,7 @@ layers <- rast(c("road_proximity_norm.tif",
                  "fire_frequency_norm.tif",
                  "deforestation_norm.tif",
                  "habitat_loss_norm.tif"))
+layers <- clamp(layers, 0, 1)   # cells beyond the 1st and 99th percentiles
 
 # Equal weights
 weights <- rep(1, nlyr(layers))
@@ -69,7 +70,7 @@ m <- matrix(c(0, 0.25, 1,
               0.25, 0.50, 2,
               0.50, 0.75, 3,
               0.75, 1.00, 4), ncol = 3, byrow = TRUE)
-pressure_class <- classify(pressure_index, m)
+pressure_class <- classify(pressure_index, m, include.lowest = TRUE)   # an index of exactly 0 is Low
 levels(pressure_class) <- data.frame(id = 1:4,
   class = c("Low", "Moderate", "High", "Critical"))
 

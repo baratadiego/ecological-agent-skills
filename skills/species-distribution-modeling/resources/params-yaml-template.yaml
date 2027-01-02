@@ -9,6 +9,10 @@ project:
   author: "Your Name"
   repository: "https://github.com/yourrepo/yourproject"
 
+# Species to model, as written in the occurrence file. Needed if the file has more than one;
+# otherwise it is only the name in the report.
+species:                            # e.g. "Bradypus variegatus"
+
 random_seeds:
   global: 42
   spatial_cv: 42

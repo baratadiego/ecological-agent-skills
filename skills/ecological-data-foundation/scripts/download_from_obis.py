@@ -23,6 +23,7 @@ Standard output schema:
     source, download_doi
 Extra OBIS columns:
     depth, marine
+Exit code 1 when no species was downloaded.
 """
 
 import logging
@@ -74,10 +75,12 @@ BAD_FLAGS     = {"NO_COORD", "ZERO_COORD", "ON_LAND", "DEPTH_EXCEEDS_BATH"}
 # ── Helper functions ──────────────────────────────────────────────────────────
 
 def fetch_obis(scientificname: str, year_from: int, year_to: int,
-               wkt_geometry: str | None) -> list[dict]:
-    """Fetch all OBIS records for a species, handling pagination."""
-    url    = f"{OBIS_API_BASE}/occurrence"
-    offset = 0
+               wkt_geometry: str | None) -> tuple[list[dict], int]:
+    """Fetch the OBIS records of a species page by page, and the total that OBIS reports."""
+    url   = f"{OBIS_API_BASE}/occurrence"
+    after = "-1"   # then the id of the last record received: OBIS has no offset
+    total = None
+    seen: set = set()
     all_results: list[dict] = []
 
     while True:
@@ -87,7 +90,7 @@ def fetch_obis(scientificname: str, year_from: int, year_to: int,
             "startdate":      f"{year_from}-01-01",
             "enddate":        f"{year_to}-12-31",
             "size":           PAGE_SIZE,
-            "offset":         offset,
+            "after":          after,
         }
         if wkt_geometry:
             params["geometry"] = wkt_geometry
@@ -98,8 +101,8 @@ def fetch_obis(scientificname: str, year_from: int, year_to: int,
             data = resp.json()
         except requests.RequestException as e:
             logger.error(
-                "OBIS request failed (offset=%d, especie='%s'): %s\n  Probable cause: no internet connection or OBIS API unavailable.\n  Check: https://api.obis.org/\n  Previous skill: ecological-data-foundation",
-                offset, scientificname, e,
+                "OBIS request failed (after=%s, especie='%s'): %s\n  Probable cause: no internet connection or OBIS API unavailable.\n  Check: https://api.obis.org/\n  Previous skill: ecological-data-foundation",
+                after, scientificname, e,
             )
             raise
 
@@ -107,18 +110,20 @@ def fetch_obis(scientificname: str, year_from: int, year_to: int,
         if not results:
             break
 
+        ids = {rec["id"] for rec in results}
+        if len(ids) < len(results) or ids & seen:
+            raise RuntimeError("OBIS sent the same records twice; the download would have duplicates")
+        seen |= ids
         all_results.extend(results)
-        logger.info("Pagina offset=%d: %d registros recuperados (total: %d)",
-                    offset, len(results), len(all_results))
-
-        total = data.get("total", 0)
-        if len(all_results) >= total:
+        if total is None:
+            total = data.get("total") or 0
+        logger.info("Page after=%s: %d records (%d of %d)",
+                    after, len(results), len(all_results), total)
+        if total and len(all_results) >= total:
             break
-        if len(results) < PAGE_SIZE:
-            break
-        offset += PAGE_SIZE
+        after = results[-1]["id"]
 
-    return all_results
+    return all_results, total or len(all_results)
 
 
 def apply_quality_flags(records: list[dict]) -> list[dict]:
@@ -126,8 +131,8 @@ def apply_quality_flags(records: list[dict]) -> list[dict]:
     filtered = []
     n_flagged = 0
     for rec in records:
-        flags_raw = rec.get("flags", "") or ""
-        flags = set(str(flags_raw).upper().split(","))
+        raw = rec.get("flags") or []   # the API sends a list
+        flags = {str(f).strip().upper() for f in (raw.split(",") if isinstance(raw, str) else raw)}
         if flags & BAD_FLAGS:
             n_flagged += 1
             continue
@@ -165,7 +170,8 @@ def standardise_records(records: list[dict], species_name: str) -> "pd.DataFrame
 
 
 def save_metadata(output_dir: Path, species_name: str, n_records: int,
-                  year_from: int, year_to: int, wkt_geometry: str | None) -> None:
+                  year_from: int, year_to: int, wkt_geometry: str | None,
+                  n_flagged: int = 0, partial: str | None = None) -> None:
     safe_name = species_name.replace(" ", "_")
     today = date.today().isoformat()
     year  = date.today().year
@@ -175,9 +181,11 @@ def save_metadata(output_dir: Path, species_name: str, n_records: int,
         f"API endpoint: {OBIS_API_BASE}/occurrence",
         f"Absence records excluded: True",
         f"OBIS quality flags applied: True (NO_COORD, ZERO_COORD, ON_LAND, DEPTH_EXCEEDS_BATH removed)",
+        f"n_flagged_removed: {n_flagged}",
         f"Year range: {year_from} - {year_to}",
         f"WKT geometry: {wkt_geometry or 'none (global)'}",
         f"n_records: {n_records}",
+        f"completeness: {partial or 'all the records found'}",
         f"Download date: {today}",
         (f"Citation: OBIS ({year}) Ocean Biodiversity Information System. "
          "Intergovernmental Oceanographic Commission of UNESCO. "
@@ -199,27 +207,39 @@ def save_metadata(output_dir: Path, species_name: str, n_records: int,
 
 def download_species(species_name: str, output_dir: Path,
                      year_from: int, year_to: int,
-                     wkt_geometry: str | None) -> None:
+                     wkt_geometry: str | None) -> bool:
+    """Download one species. Returns True if a file with records was written."""
     logger.info("--- Iniciando download OBIS: %s ---", species_name)
     today_str = date.today().strftime("%Y%m%d")
     safe_name = species_name.replace(" ", "_")
 
     log_step(1, f"Fetch OBIS records for '{species_name}'")
-    records = fetch_obis(species_name, year_from, year_to, wkt_geometry)
-    logger.info("Raw records recuperados: %d", len(records))
+    records, n_found = fetch_obis(species_name, year_from, year_to, wkt_geometry)
+    n_raw = len(records)
+    logger.info("Raw records recuperados: %d", n_raw)
+    partial = None
+    if n_raw < n_found:
+        partial = f"PARTIAL: {n_raw} of {n_found} records"
+        logger.warning("%s. Try again, or split the download by years.", partial)
 
     if not records:
         logger.warning("No OBIS records found for '%s'.", species_name)
-        return
+        return False
 
     log_step(2, "Apply OBIS quality filters")
     records = apply_quality_flags(records)
+    n_flagged = n_raw - len(records)
     logger.info("Records after OBIS filters: %d", len(records))
+    if not records:
+        logger.warning("All the records of '%s' have OBIS quality flags.", species_name)
+        return False
 
     log_step(3, "Standardise records to output schema")
     df = standardise_records(records, species_name)
     n_final = len(df)
     logger.info("Records with valid coordinates: %d", n_final)
+    if n_final == 0:
+        return False
 
     if n_final < 30:
         logger.warning(
@@ -239,7 +259,9 @@ def download_species(species_name: str, output_dir: Path,
         raise
 
     log_step(5, "Save download metadata")
-    save_metadata(output_dir, species_name, n_final, year_from, year_to, wkt_geometry)
+    save_metadata(output_dir, species_name, n_final, year_from, year_to, wkt_geometry,
+                  n_flagged, partial)
+    return True
 
 
 # ── Entry point ────────────────────────────────────────────────────────────────
@@ -297,9 +319,11 @@ def main():
         species_list = [species_input.strip()]
         logger.info("Modo especie unica: %s", species_list[0])
 
+    missing = []
     for sp in species_list:
+        done = False
         try:
-            download_species(sp, output_dir, year_from, year_to, wkt_geometry)
+            done = download_species(sp, output_dir, year_from, year_to, wkt_geometry)
         except FileNotFoundError as e:
             logger.error(
                 "Input file not found ao processar '%s': %s\n  Previous skill: ecological-data-foundation",
@@ -310,8 +334,16 @@ def main():
                 "Failed to download '%s' from OBIS: %s\n  Probable cause: network error or species not found.\n  Previous skill: ecological-data-foundation",
                 sp, e,
             )
+        if not done:
+            missing.append(sp)
 
-    logger.info("All OBIS downloads completed. Check: %s", output_dir)
+    if missing:
+        logger.warning("No records downloaded for %d of %d species: %s",
+                       len(missing), len(species_list), ", ".join(missing))
+    if len(missing) == len(species_list):
+        logger.error("Nothing was downloaded.")
+        sys.exit(1)
+    logger.info("OBIS downloads completed. Check: %s", output_dir)
 
 
 if __name__ == "__main__":

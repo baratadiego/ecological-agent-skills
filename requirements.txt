@@ -31,5 +31,5 @@ elapid>=1.0            # MaxEnt; optional, sdm_pipeline.py runs the other models
 # ── Parameters and occurrence data download ───────────────────────────────────
 pyyaml>=6.0
 requests>=2.32
-pygbif>=0.6.3          # GBIF API — must be >= 0.6.3 to avoid name_backbone bug
+pygbif>=0.6.6          # GBIF API — 0.6.3 does not import with the current requests_cache
 pyinaturalist>=0.19

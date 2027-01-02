@@ -85,4 +85,4 @@ where Ai = area of patch i, A_total = total landscape area.
 - **Low MESH** = landscape cut into many small patches → high fragmentation
 - MESH is the **most recommended single metric** for summarising fragmentation because it is sensitive to both patch size and patch number and is interpretable in area units (ha).
 
-Example: MESH drops from 5,000 ha to 800 ha → a person starting at a random point is now 6× more likely to be confined to a smaller patch.
+Example: MESH drops from 5,000 ha to 800 ha in the same landscape → two random points are now about 6 times less likely to lie in the same habitat patch.

@@ -13,11 +13,12 @@
 #   baci_results.csv         - BACI interaction: estimate, SE, 95% CI, p-value and, for counts, ratio of change
 #   parallel_trends.csv      - Difference between the trends before the impact (only with year)
 #   baci_plot.png            - Control vs Impact, Before vs After (means of the sites)
-#   residual_diagnostics.png - Residual diagnostic plots
+#   residual_diagnostics.png - Residual diagnostic plots (only if the model was fitted)
 #
 # Model: generalized estimating equations grouped by site. Surveys of one site are repeated measures, not
 # replicates, so the standard errors come from the variation between sites (Mancl & DeRouen 2001) and the
 # tests have (sites - 2) degrees of freedom. Counts: Poisson mean with a log link; other values: Gaussian.
+# Counts with no individuals in a whole period x treatment group have no finite effect: the row is NA, with a note.
 #
 # Requires: numpy, pandas, scipy, statsmodels, matplotlib
 
@@ -66,6 +67,12 @@ def load(data_file, response):
         unknown = sorted(set(dat[column]) - set(levels))
         if unknown:
             fail(f"Unknown values in '{column}': {', '.join(unknown)}. Use {' or '.join(levels)}.")
+    no_site = np.flatnonzero(dat["site"].isna() | (dat["site"].astype(str).str.strip() == "")) + 1
+    if len(no_site):
+        fail(f"Empty 'site' in data rows {', '.join(map(str, no_site))} (header not counted). "
+             "Each row needs the name of its site.")
+    if not pd.api.types.is_numeric_dtype(dat["site"]):
+        dat["site"] = dat["site"].astype(str).str.strip()
     if not pd.api.types.is_numeric_dtype(dat[response]):
         fail(f"Column '{response}' is not numeric.")
     n_na = int(dat[response].isna().sum())
@@ -83,6 +90,26 @@ def load(data_file, response):
     return dat.sort_values("site", kind="stable").reset_index(drop=True)
 
 
+def not_estimable(dat, note):
+    """Row of results for an effect that has no finite estimate. The note says why."""
+    sites = dat.groupby("treatment")["site"].nunique()
+    row = dict.fromkeys(("estimate", "std_error", "statistic", "df", "p_value", "ci_low", "ci_high", "ratio", "ratio_low",
+                         "ratio_high"), np.nan)
+    row.update(df=int(sites.sum()) - 2, family="not fitted", n_sites_control=int(sites["control"]),
+               n_sites_impact=int(sites["impact"]), note=note)
+    return row
+
+
+def groups_without_trend(before, response):
+    """Treatments whose counts have no finite trend: no individuals, or all in the first or all in the last year."""
+    found = []
+    for treatment, group in before.groupby("treatment"):
+        years = group.loc[group[response] > 0, "year"].unique()
+        if len(years) == 0 or (len(years) == 1 and years[0] in (group["year"].min(), group["year"].max())):
+            found.append(treatment)
+    return found
+
+
 def fit_interaction(dat, response, a, b, count):
     """Estimate of a:b in response ~ a * b, with errors from the variation between sites."""
     X = pd.DataFrame({"const": 1.0, "a": a, "b": b, "ab": a * b}, index=dat.index).astype(float)
@@ -90,18 +117,18 @@ def fit_interaction(dat, response, a, b, count):
                     family=sm.families.Poisson() if count else sm.families.Gaussian()).fit(cov_type="bias_reduced")
     sites = dat.groupby("treatment")["site"].nunique()
     df = int(sites.sum()) - 2
-    est, se = float(result.params["ab"]), float(result.bse["ab"])
+    est, se, note = float(result.params["ab"]), float(result.bse["ab"]), ""
     if sites.min() < 2:
         logger.warning("Only one site in a treatment: the effect cannot be told from a difference between "
                        "two sites. No standard error or p-value is given.")
-        se = np.nan
+        se, note = np.nan, "only one site in a treatment: no standard error or p-value"
     half = stats.t.ppf(0.975, df) * se if df > 0 else np.nan
     row = {"estimate": est, "std_error": se, "statistic": est / se, "df": df,
            "p_value": 2 * stats.t.sf(abs(est / se), df) if df > 0 else np.nan, "ci_low": est - half, "ci_high": est + half}
     for name, value in (("ratio", est), ("ratio_low", est - half), ("ratio_high", est + half)):
         row[name] = np.exp(value) if count else np.nan
     row.update(family="poisson (log)" if count else "gaussian", n_sites_control=int(sites["control"]),
-               n_sites_impact=int(sites["impact"]))
+               n_sites_impact=int(sites["impact"]), note=note)
     return row, result
 
 
@@ -122,15 +149,26 @@ def main():
 
     logger.info("-- STEP 2: Fit the BACI model")
     after, impact = (dat["period"] == "after").astype(float), (dat["treatment"] == "impact").astype(float)
-    try:
-        row, result = fit_interaction(dat, response, after, impact, count)
-    except Exception as e:
-        fail(f"The model could not be fitted: {e}")
+    # A log link has no finite effect when a whole group is zero: the estimate would be where the iterations stopped
+    totals = dat.groupby(["treatment", "period"])[response].sum()
+    empty = ["/".join(group) for group in totals.index[totals == 0]] if count else []
+    if empty:
+        result = None
+        row = not_estimable(dat, f"no individuals in {' and '.join(empty)}: effect not estimable on the log scale")
+        logger.warning("No individuals in %s: the effect cannot be estimated on the log scale. This is complete absence, "
+                       "not lack of effect. Report the counts: %s.", " and ".join(empty),
+                       ", ".join(f"{'/'.join(group)} = {n:.0f}" for group, n in totals.items()))
+    else:
+        try:
+            row, result = fit_interaction(dat, response, after, impact, count)
+        except Exception as e:
+            fail(f"The model could not be fitted: {e}")
     pd.DataFrame([{"term": "period:treatment (BACI interaction)", **row}]).to_csv(
         os.path.join(output_dir, "baci_results.csv"), index=False)
-    logger.info("BACI interaction: %.4f (95%% CI %.4f to %.4f), p = %.4g", row["estimate"], row["ci_low"],
-                row["ci_high"], row["p_value"])
-    if count:
+    if result is not None:
+        logger.info("BACI interaction: %.4f (95%% CI %.4f to %.4f), p = %.4g", row["estimate"], row["ci_low"],
+                    row["ci_high"], row["p_value"])
+    if result is not None and count:
         logger.info("Change in impact sites relative to control: x %.3f (%.3f to %.3f)", row["ratio"],
                     row["ratio_low"], row["ratio_high"])
 
@@ -138,11 +176,18 @@ def main():
     before = dat[dat["period"] == "before"]
     if "year" in dat.columns and pd.api.types.is_numeric_dtype(dat["year"]) and before["year"].nunique() > 1:
         before = before[before["year"].notna()]
-        trend, _ = fit_interaction(before, response, before["year"] - before["year"].mean(),
-                                   (before["treatment"] == "impact").astype(float), count)
+        no_trend = groups_without_trend(before, response) if count else []
+        if no_trend:
+            trend = not_estimable(before, "no individuals, or only in the first or last year, in "
+                                          f"{' and '.join(no_trend)}/before: trend not estimable")
+        else:
+            trend, _ = fit_interaction(before, response, before["year"] - before["year"].mean(),
+                                       (before["treatment"] == "impact").astype(float), count)
         pd.DataFrame([{"term": "year:treatment before the impact", **trend}]).to_csv(
             os.path.join(output_dir, "parallel_trends.csv"), index=False)
-        if trend["p_value"] < 0.05:
+        if np.isnan(trend["p_value"]):
+            logger.warning("Parallel trends not tested: %s.", trend["note"])
+        elif trend["p_value"] < 0.05:
             logger.warning("The trends already differed before the impact (p = %.3g). Do not read the BACI "
                            "interaction as the effect of the impact.", trend["p_value"])
         else:
@@ -164,6 +209,9 @@ def main():
     fig.savefig(os.path.join(output_dir, "baci_plot.png"))
     plt.close(fig)
 
+    if result is None:
+        logger.info("BACI analysis completed without a model. Outputs in: %s", output_dir)
+        return
     fitted = np.asarray(result.fittedvalues)
     residuals = (np.asarray(y) - fitted) / (np.sqrt(fitted) if count else 1)
     fig, axes = plt.subplots(1, 3, figsize=(15, 5), dpi=100)

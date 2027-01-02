@@ -151,7 +151,6 @@ anova(m_mesh, type = "III")
 | Residual | 12.84 | 44 | --- | --- |
 
 **Effect size (Cohen's d):** 2.1 (very large)
-**Observed statistical power (post hoc):** 0.99 for NDVI interaction; 0.97 for MESH interaction
 
 ---
 
@@ -214,7 +213,7 @@ Peak conversion occurred 2009--2011, accounting for 62.8% of total forest loss w
 
 3. **Riparian compliance as standard metric.** Riparian buffer compliance should be included as a routine metric in environmental impact assessments for plantation development. The high violation rate observed here (43--75%) suggests current enforcement is insufficient.
 
-4. **Statistical power.** The 12-site-pair design provided observed power >= 0.97 for the detected effect sizes. For smaller effect sizes (Cohen's d >= 0.8), a minimum of 20 site pairs is recommended.
+4. **Statistical power.** Plan the number of sites before the study with `power_analysis_baci`. Power computed from the observed effect adds nothing to the p-value.
 
 5. **Temporal buffer.** Excluding the transition period (2008--2012) from both Before and After groups avoids ambiguity in assignment and strengthens causal inference under the BACI framework.
 

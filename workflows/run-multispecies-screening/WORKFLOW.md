@@ -66,7 +66,7 @@ for raw in data/raw/gbif/occurrences_raw_GBIF_*.csv; do
   python skills/ecological-data-foundation/scripts/clean_occurrences.py "$raw" "outputs/$sp/records" --thin-km 10
   n=$(Rscript -e 'cat(nrow(read.csv(commandArgs(TRUE)[1])))' "outputs/$sp/records/data_clean.csv")
   if [ "$n" -lt 30 ]; then echo "$sp: $n records, not modelled"; continue; fi
-  sed "s#^\( *occurrences:\).*#\1 outputs/$sp/records/data_clean.csv#" params.yaml > "data/processed/params_$sp.yaml"
+  sed -e "s#^\( *occurrences:\).*#\1 outputs/$sp/records/data_clean.csv#" -e "s#^species:.*#species: ${sp//_/ }#" params.yaml > "data/processed/params_$sp.yaml"
   Rscript skills/species-distribution-modeling/scripts/run_ensemble_sdm.R "data/processed/params_$sp.yaml" "outputs/$sp/sdm"
   Rscript skills/model-validation-and-uncertainty/scripts/validate_sdm.R "outputs/$sp/sdm/cv_predictions.csv" "outputs/$sp/validation"
 done

@@ -142,14 +142,14 @@ that no tested script of this repository supports it.
 
 ## 5. Minimum Sample Size Requirements
 
-If the available n is below the minimum absolute threshold, do not proceed with modelling.
-State the limitation, explain why modelling is unreliable, and suggest alternatives.
+Below the minimum, follow the last column. For SDM and occupancy do not fit a model: explain why and suggest
+alternatives. For the others, state the limitation together with the result.
 
 | Analysis Type | n minimum (absolute) | n recommended | Action if below minimum |
 |---|---|---|---|
 | SDM (MaxEnt/ensemble) | 10 occurrences | ≥ 30 | Do not fit model; suggest literature-based range map |
 | Occupancy model (single-season) | 15 sites | ≥ 30 sites, ≥ 3 visits | Do not fit model; use naive occupancy with explicit caveat |
-| BACI (mixed model) | 5 control + 5 impact sites, ≥ 3 time periods | ≥ 10 per group | Report power deficit; fit model with explicit uncertainty caveat |
+| BACI (mixed model) | 5 control + 5 impact sites, ≥ 3 time periods | From `power_analysis_baci`. With 4 surveys: 17 per group for d = 1, 64 for d = 0.5 | Report power deficit; fit model with explicit uncertainty caveat |
 | Community ordination (NMDS/PERMANOVA) | 5 sites | ≥ 10 sites | Reduce dimensionality; note low power |
 | GLM (single predictor) | 20 observations | ≥ 50 | Fit with caution; report wide CIs explicitly |
 | PVA (population viability) | 2 years of vital rates | ≥ 5, better 10 years | 1 year: matrix analysis only, no extinction risk. 2 to 4 years: report a range over plausible rates, not one probability |

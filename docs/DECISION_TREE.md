@@ -187,11 +187,13 @@ Apply exactly one rule when two skills seem applicable.
 
 ## Minimum Records Quick Reference
 
-| Analysis | Do NOT proceed below | Recommended |
-|----------|----------------------|-------------|
+Below the minimum, do what the table in Section 5 of `AGENT_CONTEXT.md` says: some analyses stop, others go on with a caveat.
+
+| Analysis | Minimum | Recommended |
+|----------|---------|-------------|
 | SDM (any algorithm) | 10 occurrences | >= 30 |
 | Occupancy model | 15 sites | >= 30 sites, >= 3 visits |
-| BACI mixed model | 5 control + 5 impact sites | >= 10 per group |
+| BACI mixed model | 5 control + 5 impact sites | From `power_analysis_baci` |
 | Community ordination | 5 sites | >= 10 sites |
 | GLM (single predictor) | 20 observations | >= 50 |
 | Stochastic PVA | 2 years of vital rates | >= 5, better 10 years |

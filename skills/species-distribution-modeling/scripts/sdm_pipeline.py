@@ -16,9 +16,13 @@ Requires: pandas, numpy, scikit-learn, pyyaml; rasterio for maps; elapid optiona
 """
 
 import logging
+import os
 import sys
 from datetime import datetime
 from pathlib import Path
+
+# No datum grids from the internet: the coordinates would depend on the connection
+os.environ["PROJ_NETWORK"] = "OFF"
 
 SKILL_NAME = "species-distribution-modeling"
 _LOG_DIR   = Path("logs")
@@ -53,8 +57,8 @@ from sklearn.metrics import roc_auc_score
 from sklearn.model_selection import StratifiedKFold
 
 from sdm_common import (THRESHOLD_METHODS, max_tss, predict_algo, predict_ensemble,
-                        presence_thresholds, spatial_blocks, suitable_area, to_km,
-                        usable_block_size, write_run_metadata)
+                        presence_thresholds, select_species, spatial_blocks, suitable_area,
+                        to_km, usable_block_size, write_run_metadata)
 
 try:
     import elapid
@@ -124,6 +128,17 @@ def read_predictor_list(path):
     return None
 
 
+def rows_of_species(table, species, path, presence=None):
+    """Keep the rows of one species, so that several are never modelled as one."""
+    try:
+        keep, note, warn = select_species(table, species, presence)
+    except ValueError as e:
+        fail("%s: %s\n  Set 'species' in params.yaml to one of the names in the file.", path, e)
+    if note:
+        (logger.warning if warn else logger.info)("%s", note)
+    return table[keep]
+
+
 def sample_background(cube, transform, crs, n, seed) -> pd.DataFrame:
     """n random raster cells with data, in proportion to their true area (as in R)."""
     rng = np.random.default_rng(seed)
@@ -137,7 +152,7 @@ def sample_background(cube, transform, crs, n, seed) -> pd.DataFrame:
     return pd.DataFrame({"x": x, "y": y})
 
 
-def load_from_raster(d: dict, selected, background_n, seed, output_dir):
+def load_from_raster(d: dict, selected, background_n, seed, output_dir, species=None):
     """Extract predictors at the points. Returns X, y, names, lon, lat, folds, raster."""
     import rasterio
     from rasterio.warp import transform as warp
@@ -158,6 +173,8 @@ def load_from_raster(d: dict, selected, background_n, seed, output_dir):
                 pts.to_csv(output_dir / "background.csv", index=False)
             else:
                 pts = read_table(path)
+                if pa == 1:
+                    pts = rows_of_species(pts, species, path)
             lon, lat = find_col(pts, LON_NAMES), find_col(pts, LAT_NAMES)
             if lon is None or lat is None:
                 fail("Coordinate columns not found in %s. Columns: %s", path, list(pts.columns))
@@ -181,7 +198,7 @@ def load_from_raster(d: dict, selected, background_n, seed, output_dir):
             dat["_lon"].to_numpy(), dat["_lat"].to_numpy(), None, raster)
 
 
-def load_from_table(path, selected, selected_path):
+def load_from_table(path, selected, selected_path, species=None):
     dat = read_table(path)
     response = find_col(dat, ("pa", "presence"))
     if response is None:
@@ -191,6 +208,7 @@ def load_from_table(path, selected, selected_path):
     keep = [c for c in selected if c in dat.columns]
     if not keep:
         fail("No predictor in '%s' matches the columns of '%s'.", selected_path, path)
+    dat = rows_of_species(dat, species, path, dat[response])
     n = len(dat)
     dat = dat.dropna(subset=keep + [response])
     if len(dat) < n:
@@ -213,10 +231,10 @@ def load_data(p: dict, output_dir):
         log_decision("input", "points + raster stack", "occurrences and predictors_stack exist")
         seeds = p.get("random_seeds") or {}
         return load_from_raster(d, selected, int((p.get("modeling") or {}).get("background_n", 10000)),
-                                int(seeds.get("background_sampling", seeds.get("global", 42))), output_dir)
+                                int(seeds.get("background_sampling", seeds.get("global", 42))), output_dir, p.get("species"))
     table = d.get("points_with_env") or "data/processed/points_with_env.csv"
     log_decision("input", table, "raster inputs incomplete; using the table of points with predictors, so no maps")
-    return load_from_table(table, selected, sel_path)
+    return load_from_table(table, selected, sel_path, p.get("species"))
 
 
 def make_folds(p, y, lon, lat, cv_fold, seed):

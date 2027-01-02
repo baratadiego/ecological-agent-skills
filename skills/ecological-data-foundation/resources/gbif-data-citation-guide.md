@@ -16,6 +16,9 @@ GBIF provides two download mechanisms with fundamentally different citability:
 **Rule:** If your analysis will appear in a publication or technical report, always
 use the download API (`occ_download` / `occurrences.download`) to obtain a citable DOI.
 
+`scripts/download_from_gbif.R` and `scripts/download_from_gbif.py` do this by themselves only above
+50,000 records. Add `--doi` to have a DOI for any number of records (needs the GBIF credentials).
+
 ---
 
 ## 2. How to Cite GBIF Data Correctly
@@ -54,13 +57,12 @@ suppressPackageStartupMessages(library(rgbif))
 
 # Initiate download (runs asynchronously on GBIF servers)
 download_key <- occ_download(
-  pred("taxonKey", 2435098),           # GBIF taxon key for your species
+  pred("taxonKey", 5219426),           # GBIF taxon key for your species
   pred("hasCoordinate", TRUE),
   pred("occurrenceStatus", "PRESENT"),
   pred_in("basisOfRecord", c("HUMAN_OBSERVATION",
                               "MACHINE_OBSERVATION",
                               "PRESERVED_SPECIMEN")),
-  pred_lt("coordinateUncertaintyInMeters", 10000),
   format = "SIMPLE_CSV"
 )
 
@@ -88,6 +90,11 @@ writeLines(
 
 # Import the data
 occ_data <- occ_download_get(download_key) |> occ_download_import()
+
+# Remove the records above 10 km. Do it here: as a filter of the request, it would also
+# remove every record that does not state its uncertainty, often most of them
+uncertainty <- occ_data$coordinateUncertaintyInMeters
+occ_data <- occ_data[is.na(uncertainty) | uncertainty <= 10000, ]
 ```
 
 ---
@@ -101,13 +108,14 @@ from pathlib import Path
 from datetime import date
 
 # Initiate download
-download_key = occ.download(
-    "taxonKey = 2435098",       # replace with actual taxon key
+download_key = occ.download([
+    "taxonKey = 5219426",       # replace with actual taxon key
     "hasCoordinate = TRUE",
     "occurrenceStatus = PRESENT",
-    "basisOfRecord in HUMAN_OBSERVATION,MACHINE_OBSERVATION,PRESERVED_SPECIMEN",
-    "coordinateUncertaintyInMeters <= 10000"
-)
+    'basisOfRecord in ["HUMAN_OBSERVATION", "MACHINE_OBSERVATION", "PRESERVED_SPECIMEN"]',
+])
+# Remove the records above 10 km after the download: as a filter of the request, it would
+# also remove every record that does not state its uncertainty
 
 # Poll until complete
 while True:
@@ -148,8 +156,8 @@ Add an entry like:
 
 | Species | GBIF Taxon Key | Download Key | DOI | Download Date | Filters Applied |
 |---|---|---|---|---|---|
-| *Panthera onca* | 2435098 | 0001234-240101 | [10.15468/dl.abc123](https://doi.org/10.15468/dl.abc123) | 2024-03-15 | hasCoordinate, PRESENT, uncertainty < 10 km |
-| *Chrysocyon brachyurus* | 2441050 | 0001235-240101 | [10.15468/dl.def456](https://doi.org/10.15468/dl.def456) | 2024-03-15 | hasCoordinate, PRESENT, uncertainty < 10 km |
+| *Panthera onca* | 5219426 | 0001234-240101 | [10.15468/dl.abc123](https://doi.org/10.15468/dl.abc123) | 2024-03-15 | hasCoordinate, PRESENT; uncertainty > 10 km removed after |
+| *Chrysocyon brachyurus* | 2434450 | 0001235-240101 | [10.15468/dl.def456](https://doi.org/10.15468/dl.def456) | 2024-03-15 | hasCoordinate, PRESENT; uncertainty > 10 km removed after |
 ```
 
 ---
@@ -161,7 +169,7 @@ Add an entry like:
 | Exploring data availability, checking record counts | `occ_search` (no DOI needed) |
 | Pilot/exploratory analysis not for publication | `occ_search` acceptable |
 | Analysis to be included in a paper, report, or thesis | **`occ_download` required** |
-| Dataset with > 100,000 records | **`occ_download` required** (occ_search limited to 100k) |
+| Dataset with > 100,000 records | **`occ_download` required** (the search API stops at 100,000) |
 | Reproducible analysis shared with collaborators | **`occ_download` required** |
 | Training an SDM for conservation planning | **`occ_download` required** |
 
@@ -180,6 +188,8 @@ Add an entry like:
   backbone taxon key (`occ_search(scientificName=...)$key`) for unambiguous queries.
 - **Not filtering `coordinateUncertaintyInMeters`:** records with large uncertainty
   (> 10 km) should be excluded or handled explicitly.
+- **Filtering `coordinateUncertaintyInMeters` in the request:** GBIF then also leaves out the records
+  that do not state it. Filter after the download and report how many records state nothing.
 
 ---
 

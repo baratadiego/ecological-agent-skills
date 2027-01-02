@@ -3,6 +3,7 @@
 
 """Runs the scripts of ecological-impact-assessment on data with a known answer."""
 import importlib.util
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -105,6 +106,47 @@ def test_baci_with_one_impact_site_gives_no_p_value(tmp_path):
     assert "Only one site" in log
 
 
+def test_baci_without_individuals_in_a_group_gives_no_estimate(tmp_path):
+    dat = simulate(np.random.default_rng(7))
+    lost = (dat["treatment"] == "impact") & (dat["period"] == "after")
+    dat.loc[lost, "abundance"] = 0
+    row, log = baci(tmp_path, dat)
+    assert row[["estimate", "std_error", "ci_low", "ci_high", "p_value", "ratio", "ratio_low", "ratio_high"]].isna().all()
+    assert "impact/after" in row["note"]
+    assert "[WARNING] No individuals in impact/after" in log and "complete absence" in log
+    assert np.isfinite(pd.read_csv(tmp_path / "out/parallel_trends.csv").loc[0, "p_value"])
+    dat.loc[dat.index[lost][0], "abundance"] = 1       # one individual is enough for a finite effect
+    assert baci(tmp_path, dat)[0]["p_value"] < 0.05
+
+
+@pytest.mark.parametrize("last_year_with_animals", [None, 2010])
+def test_trend_without_individuals_in_two_years_is_not_tested(tmp_path, last_year_with_animals):
+    dat = simulate(np.random.default_rng(8))
+    empty = (dat["treatment"] == "impact") & (dat["period"] == "before")
+    dat.loc[empty & (dat["year"] > (last_year_with_animals or 0)), "abundance"] = 0
+    row, log = baci(tmp_path, dat)
+    trend = pd.read_csv(tmp_path / "out/parallel_trends.csv").iloc[0]
+    assert np.isnan(trend["estimate"]) and np.isnan(trend["p_value"])
+    assert "Parallel trends not tested" in log and "impact/before" in log
+    assert np.isnan(row["p_value"]) == (last_year_with_animals is None)
+
+
+def test_baci_site_names(tmp_path):
+    dat = pd.read_csv(ROOT / "tests/data/baci_data.csv")
+    clean, _ = baci(tmp_path, dat)
+    padded = dat.copy()
+    padded.loc[1, "site"] += " "
+    assert baci(tmp_path, padded)[0]["std_error"] == clean["std_error"]
+    numbers = dat.assign(site=pd.factorize(dat["site"])[0].astype(float))
+    numbers.loc[2, "site"] = np.nan
+    dat.loc[2, "site"], dat.loc[6, "site"] = "", "  "
+    for bad, rows in ((dat, "data rows 3, 7"), (numbers, "data rows 3")):
+        bad.to_csv(tmp_path / "bad.csv", index=False)
+        done = run(tmp_path, "baci_analysis", "bad.csv", "abundance", "bad")
+        assert done.returncode != 0 and rows in done.stderr
+        assert not (tmp_path / "bad/baci_results.csv").exists()
+
+
 @pytest.mark.parametrize("trend, differ", [(0.0, False), (-0.4, True)])
 def test_trends_before_the_impact(tmp_path, trend, differ):
     _, log = baci(tmp_path, simulate(np.random.default_rng(5), trend=trend, years=4, site_change=0.05))
@@ -138,6 +180,17 @@ def test_power_script(tmp_path):
     power = load("power_analysis_baci").baci_power
     assert power(10, 4, 1e-9, 1, 0.05) == pytest.approx(0.05, abs=1e-6)
     assert np.isnan(power(10, 1, 0.5, 1, 0.05))
+
+
+def test_power_table_of_the_guide():
+    guide = (SCRIPTS.parent / "resources/study-design-guide.md").read_text(encoding="utf-8")
+    table = re.findall(r"^\| (\d+) +\| ([>\d.]+) +\| ([>\d.]+) +\|", guide, re.M)
+    assert [int(row[0]) for row in table] == [3, 5, 10, 15, 20, 64]
+    power = load("power_analysis_baci").baci_power
+    for n, *values in table:
+        for effect, value in zip((0.5, 1.0), values):
+            true = power(int(n), 4, effect, 1, 0.05)
+            assert true > float(value[1:]) if value[0] == ">" else true == pytest.approx(float(value), abs=0.0051)
 
 
 # -- Fragmentation ------------------------------------------------------------

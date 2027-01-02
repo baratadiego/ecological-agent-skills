@@ -147,9 +147,19 @@ def check_temporal(df: pd.DataFrame, date_col="eventDate") -> pd.DataFrame:
     if date_col not in df.columns:
         logger.warning("Column '%s' missing -- temporal check skipped.", date_col)
         return df
-    dates = pd.to_datetime(df[date_col], errors="coerce")
-    future = dates > pd.Timestamp.now()
+    # Text, with years read as numbers ("2001.0") restored; an interval counts from its start
+    text = (df[date_col].astype("string").str.strip().str.replace(r"^(\d{4})\.0$", r"\1", regex=True)
+            .str.split("/").str[0].replace("", pd.NA))
+    now = pd.Timestamp.now(tz="UTC")
+    dates = pd.to_datetime(text, format="ISO8601", utc=True, errors="coerce")
+    # pandas cannot hold dates after 2262, so the year is checked too
+    late_year = pd.to_numeric(text.str.extract(r"^(\d{4})(?:-|$)")[0], errors="coerce") > now.year
+    future = ((dates > now) | late_year).fillna(False).astype(bool)
     n_future = int(future.sum())
+    n_unread = int((text.notna() & dates.isna() & ~future).sum())
+    df.attrs["unreadable_dates"] = n_unread
+    if n_unread > 0:
+        logger.warning("Dates that could not be read, so not checked: %d. Write them as YYYY-MM-DD.", n_unread)
     df.loc[future & (df["QA_status"] == "OK"), "QA_status"] = "DATE_FUTURE"
     if n_future > 0:
         logger.warning("Records with future dates flagged: %d", n_future)
@@ -158,7 +168,8 @@ def check_temporal(df: pd.DataFrame, date_col="eventDate") -> pd.DataFrame:
     return df
 
 
-def write_outputs(df: pd.DataFrame, output_dir: Path, thinned=None, thin_km=None) -> None:
+def write_outputs(df: pd.DataFrame, output_dir: Path, thinned=None, thin_km=None,
+                  n_duplicates=0, n_unreadable=None) -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
     clean   = df[df["QA_status"] == "OK"]
     flagged = df[df["QA_status"] != "OK"]
@@ -182,10 +193,12 @@ def write_outputs(df: pd.DataFrame, output_dir: Path, thinned=None, thin_km=None
     flag_counts = flagged["QA_status"].value_counts().to_dict()
     lines = [
         "# QA Report — Occurrence Cleaning",
-        f"- Raw records: {len(df) + (0 if thinned is None else len(thinned)):,}",
+        f"- Raw records: {len(df) + n_duplicates + (0 if thinned is None else len(thinned)):,}",
+        f"- Exact duplicates removed: {n_duplicates:,}",
         f"- Clean records: {len(clean):,}",
         f"- Flagged records: {len(flagged):,}",
         *([] if thinned is None else [f"- Removed by thinning to {thin_km:g} km: {len(thinned):,}"]),
+        *([] if n_unreadable is None else [f"- Dates that could not be read: {n_unreadable:,}"]),
         "",
         "## Flag Counts",
     ] + [f"- `{k}`: {v}" for k, v in flag_counts.items()]
@@ -314,6 +327,7 @@ def main():
         raise
 
     log_step(4, "Remove exact duplicates")
+    n_raw = len(df)
     try:
         df = remove_exact_duplicates(df)
     except Exception as e:
@@ -322,6 +336,8 @@ def main():
             e,
         )
         raise
+
+    n_duplicates = n_raw - len(df)
 
     log_step(5, "Check future dates")
     try:
@@ -333,6 +349,7 @@ def main():
         )
         raise
 
+    n_unreadable = df.attrs.pop("unreadable_dates", None)
     thinned = None
     if thin_km:
         log_step(6, f"Spatial thinning ({thin_km:g} km, best of {args.thin_reps} repetitions, seed {args.seed})")
@@ -343,7 +360,7 @@ def main():
         logger.info("Spatial thinning: %d -> %d clean records", len(ok), len(kept))
 
     log_step(7, "Write output files and QA report")
-    write_outputs(df, output_dir, thinned, thin_km)
+    write_outputs(df, output_dir, thinned, thin_km, n_duplicates, n_unreadable)
 
 
 if __name__ == "__main__":

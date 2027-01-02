@@ -31,7 +31,8 @@ dir.create("logs", recursive=TRUE, showWarnings=FALSE)
 suppressPackageStartupMessages(library(terra))
 suppressPackageStartupMessages(library(sf))
 # No datum grids from the internet: the coordinates would depend on the connection
-if ("projNetwork" %in% getNamespaceExports("terra")) suppressMessages(projNetwork(FALSE))
+if ("projNetwork" %in% getNamespaceExports("terra")) suppressMessages(projNetwork(FALSE)) else
+  invisible(terra:::.PROJ_network(FALSE, ""))   # older terra
 
 fail <- function(...) {
   log_error(...)
@@ -145,7 +146,7 @@ args <- commandArgs(trailingOnly = TRUE)
 if (length(args) < 4) {
   log_warn("Fewer than 4 arguments. Using default paths for testing.")
   current_tif      <- "data/predictors/env_train.tif"
-  future_dir       <- "data/chelsa_future/ssp245_2050/"
+  future_dir       <- "data/raw/ssp245_2050/"
   study_area_path  <- "data/study_area/g_area.shp"
   output_dir       <- "output/future_layers"
   ssp_label        <- "ssp245"

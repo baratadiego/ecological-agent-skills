@@ -21,6 +21,10 @@ suppressPackageStartupMessages({
   library(maxnet); library(gbm); library(randomForest)
   library(yaml); library(ggplot2)
 })
+# No datum grids from the internet: the coordinates would depend on the connection
+if ("projNetwork" %in% getNamespaceExports("terra")) suppressMessages(projNetwork(FALSE)) else
+  invisible(terra:::.PROJ_network(FALSE, ""))   # older terra
+invisible(sf_proj_network(FALSE))
 
 this_file <- sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1])
 source(file.path(dirname(gsub("~+~", " ", this_file, fixed = TRUE)), "sdm_common.R"))
@@ -96,7 +100,10 @@ for (f in c(occ_path, bg_path, pred_tif)) {
   }
 }
 
-occ_df <- read.csv(occ_path)
+occ_df <- tryCatch(select_species(read.csv(occ_path), p$species), error = function(e) {
+  log_error("%s: %s\nSet 'species' in params.yaml to one of the names in the file.", occ_path, conditionMessage(e))
+  stop(e)
+})
 bg_df  <- if (is.null(bg_path)) NULL else read.csv(bg_path)
 stack  <- terra::rast(pred_tif)
 

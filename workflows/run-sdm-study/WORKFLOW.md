@@ -64,7 +64,9 @@ written by a command of `commands.sh`, or the new run of Step 6 uses the origina
 
 ### Step 4 — species-distribution-modeling: models
 Copy `skills/species-distribution-modeling/resources/params-yaml-template.yaml` to `params.yaml` and set
-`data.occurrences`, `data.predictors_stack` and `data.selected_predictors` to the files above.
+`data.occurrences`, `data.predictors_stack` and `data.selected_predictors` to the files above, and `species` to the name
+in the file. If the file has more than one species, each model takes only that one: run this step once per species,
+with its own output folder, and add `--species="Genus epithet"` to `tune_maxnet.R`.
 ```bash
 # optional: choose the MaxEnt settings, then copy the best into params.yaml
 Rscript skills/species-distribution-modeling/scripts/tune_maxnet.R data/processed/data_clean.csv data/processed/predictors_stack.tif outputs/tuning 0.5,1,2,3,4 L,LQ,LQH outputs/selected_predictors.txt

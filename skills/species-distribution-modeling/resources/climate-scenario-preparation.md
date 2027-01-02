@@ -8,10 +8,13 @@ Preparing future climate layers for SDM projection: sources, SSPs, time horizons
 
 | Source | Resolution | SSPs available | Temporal coverage | Recommended for |
 |---|---|---|---|---|
-| **CHELSA-Future** | ~1 km (30 arc-sec) | SSP1-2.6, SSP3-7.0, SSP5-8.5 | 2041–2060, 2061–2080 | **Primary recommendation** — high resolution, bias-corrected |
-| **WorldClim v2.1 future** | ~18 km (10 arc-min) | SSP1-2.6, SSP2-4.5, SSP3-7.0, SSP5-8.5 | 2021–2040, 2041–2060, 2061–2080, 2081–2100 | Regional studies where 10-min resolution is acceptable |
+| **CHELSA-Future** | ~1 km (30 arc-sec) | SSP1-2.6, SSP3-7.0, SSP5-8.5; **no SSP2-4.5** | 2041–2070, 2071–2100; for others see the provider page | High resolution, bias-corrected; studies that do not need SSP2-4.5 |
+| **WorldClim v2.1 future** | 30 arc-sec (~1 km), 2.5, 5 and 10 arc-min (~18 km) | SSP1-2.6, SSP2-4.5, SSP3-7.0, SSP5-8.5 | 2021–2040, 2041–2060, 2061–2080, 2081–2100 | **First choice when SSP2-4.5 is needed** |
 | **CMIP6 raw** | ~100 km (1°) | All SSPs from each GCM | Monthly, 1850–2100 | Research requiring specific GCM; requires statistical downscaling |
 | **TerraClimate** | ~4 km | N/A (historical only) | 1958–present | Historical baseline calibration |
+
+The sources differ in scenarios and periods, and both change with time. Before you choose, check on the provider page
+which scenarios, periods, GCMs and resolutions exist. Take the current layers from the same source and version.
 
 **Key reference:** Karger et al. 2017 (CHELSA v1). DOI: [10.1038/sdata.2017.122](https://doi.org/10.1038/sdata.2017.122)
 
@@ -26,24 +29,30 @@ Preparing future climate layers for SDM projection: sources, SSPs, time horizons
 | SSP | Common name | Radiative forcing (2100) | Temperature anomaly (°C, 2100) | When to use |
 |---|---|---|---|---|
 | **SSP1-2.6** | Optimistic / sustainability | 2.6 W/m² | ~1.8°C | Show "best case" scenario |
-| **SSP2-4.5** | Intermediate | 4.5 W/m² | ~2.7°C | **Always include** — most likely trajectory |
+| **SSP2-4.5** | Intermediate | 4.5 W/m² | ~2.7°C | Include if the source has it (WorldClim) — intermediate trajectory |
 | **SSP3-7.0** | Regional rivalry | 7.0 W/m² | ~3.6°C | Regional fragmentation scenarios |
 | **SSP5-8.5** | High emissions / fossil fuel | 8.5 W/m² | ~4.4°C | **Always include** — worst-case bound |
 
-**Minimum reporting standard:** Always include at least **SSP2-4.5** and **SSP5-8.5** to capture intermediate and worst-case trajectories. Including SSP1-2.6 (optimistic) is recommended to illustrate the conservation value of mitigation.
+**Minimum reporting standard:** at least two scenarios, one lower and one worst-case:
+- WorldClim: **SSP2-4.5** and **SSP5-8.5**
+- CHELSA, which has no SSP2-4.5: **SSP1-2.6** or **SSP3-7.0**, and **SSP5-8.5**. Say in the report that the intermediate scenario is missing
+
+Including SSP1-2.6 (optimistic) is recommended to illustrate the conservation value of mitigation.
 
 ---
 
 ## 3. Standard Time Horizons
 
-| Label | Period | Commonly called |
+| Label | WorldClim period | Commonly called |
 |---|---|---|
 | Near future | 2021–2040 | "2030" |
 | Mid-century | 2041–2060 | **"2050"** (most used) |
 | Late-century | 2061–2080 | **"2070"** (most used) |
 | End-of-century | 2081–2100 | "2100" |
 
-**Recommendation:** Report at minimum **2050** and **2070** for each SSP. This yields 4 projection scenarios minimum (SSP2-4.5 × 2050, SSP2-4.5 × 2070, SSP5-8.5 × 2050, SSP5-8.5 × 2070).
+CHELSA uses periods of 30 years: 2041–2070 for mid-century and 2071–2100 for the end of the century.
+
+**Recommendation:** Report at minimum two periods for each SSP, as the source defines them: 2041–2060 and 2061–2080 with WorldClim, 2041–2070 and 2071–2100 with CHELSA. Two SSPs then give 4 projections. Name the full period in the report: "2050" means different years in each source.
 
 ---
 
@@ -67,8 +76,8 @@ during calibration. **Never add or remove variables between current and future.*
 
 ```r
 # Example: listing CHELSA-Future files for a specific SSP and GCM
-# Files follow naming convention: CHELSA_{var}_2041-2060_{ssp}_{gcm}_V.2.1.tif
-chelsa_files <- list.files("data/chelsa_future/ssp585_2050/", pattern = "\\.tif$",
+# Usual file name: CHELSA_{var}_2041-2070_{gcm}_{ssp}_V.2.1.tif (compare with the files you downloaded)
+chelsa_files <- list.files("data/chelsa_future/ssp585_2041-2070/", pattern = "\\.tif$",
                             full.names = TRUE)
 ```
 
@@ -165,7 +174,7 @@ message("Layer names verified and ordered.")
 - **Not clipping to G area:** projecting to a wider area than intended inflates apparent suitable area and may increase extrapolation.
 - **Silent CRS incompatibilities:** `terra::project()` will reproject, but if you skip this step and the CRS differs by even the datum, predictions will be geographically offset.
 - **Using a different GCM for each SSP:** GCMs have different temperature sensitivities; using different GCMs per SSP conflates SSP and GCM effects. Use the same GCM(s) across all SSPs.
-- **Layer name mismatch after renaming:** CHELSA uses long names like `CHELSA_bio1_2041-2060_ssp585_MPI-ESM1-2-HR_V.2.1`; rename layers to match short names (`bio1`, `bio2`, …) immediately after loading.
+- **Layer name mismatch after renaming:** CHELSA uses long names like `CHELSA_bio1_2041-2070_mpi-esm1-2-hr_ssp585_V.2.1`; rename layers to match short names (`bio1`, `bio2`, …) immediately after loading.
 
 ---
 

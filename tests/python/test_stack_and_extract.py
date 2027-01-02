@@ -268,3 +268,16 @@ def test_unusable_input_stops_with_a_reason(d):
     (d / "rasters/b.tif").unlink()
     (d / "rasters/code.tif").unlink()
     stops("No .tif file in rasters")
+
+
+@BOTH
+def test_coordinates_do_not_depend_on_the_internet_connection(tmp_path, monkeypatch, language):
+    """conda turns PROJ_NETWORK on; North Carolina has a datum grid to download."""
+    raster(tmp_path, "a.tif", CODE, from_origin(1398000, 554000, 1000, 1000), crs="EPSG:2264")
+    polygons(tmp_path, box(-81.01, 35.23, -80.99, 35.25))
+    points(tmp_path, [-81.0], [35.24])
+    monkeypatch.setenv("PROJ_NETWORK", "ON")
+    monkeypatch.setenv("PROJ_NETWORK_ENDPOINT", "http://127.0.0.1:9")
+    code, log = run(tmp_path, language)
+    assert code == 0, log
+    assert pd.read_csv(tmp_path / "out/env_matrix.csv")["a"].notna().all()

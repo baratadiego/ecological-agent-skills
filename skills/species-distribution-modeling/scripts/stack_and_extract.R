@@ -20,7 +20,8 @@ log_decision <- function(v, val, why) log_info("DECISION | %s = %s | %s", v, val
 
 suppressPackageStartupMessages(library(terra))
 # No datum grids from the internet: the coordinates would depend on the connection
-if ("projNetwork" %in% getNamespaceExports("terra")) suppressMessages(projNetwork(FALSE))
+if ("projNetwork" %in% getNamespaceExports("terra")) suppressMessages(projNetwork(FALSE)) else
+  invisible(terra:::.PROJ_network(FALSE, ""))   # older terra
 
 fail <- function(...) {
   log_error(...)

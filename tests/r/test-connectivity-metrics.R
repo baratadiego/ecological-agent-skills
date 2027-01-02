@@ -3,6 +3,7 @@
 
 # Runs the real connectivity_metrics.R. The expected values come from listing every path between every pair of patches.
 library(testthat)
+if (requireNamespace("sf", quietly = TRUE)) invisible(sf::sf_proj_network(FALSE))   # terra turns it on for the whole session
 
 connectivity_root <- normalizePath(if (dir.exists("tests/data")) getwd() else file.path(getwd(), "..", ".."))
 run_connectivity <- function(patches, ..., name = "p.gpkg") {
@@ -133,6 +134,16 @@ test_that("degrees, Web Mercator and feet give the same result as metres", {
   same(south, 4326)
   same(south, 3857)
   same(squares(x, side, y = 3900000, crs = 32617), 2264)                         # North Carolina, in feet
+})
+
+test_that("coordinates do not depend on the internet connection", {
+  skip_if_not_installed("sf")
+  p <- sf::st_transform(squares(c(0, 600), 300, y = 3900000, crs = 32617), 2264)   # has a datum grid to download
+  old <- Sys.getenv(c("PROJ_NETWORK", "PROJ_NETWORK_ENDPOINT"), NA)
+  on.exit(for (v in names(old)) if (is.na(old[[v]])) Sys.unsetenv(v) else do.call(Sys.setenv, as.list(old[v])))
+  Sys.setenv(PROJ_NETWORK = "ON", PROJ_NETWORK_ENDPOINT = "http://127.0.0.1:9")    # as conda sets it, with no access
+  out <- run_connectivity(p, "--distance", "400")
+  expect_false(out$failed, info = out$log)
 })
 
 test_that("input that cannot be used stops with the reason", {

@@ -42,7 +42,7 @@ dependencies:
 
   - pip:
       - elapid>=1.0         # MaxEnt; optional
-      - pygbif>=0.6.3       # must be >=0.6.3 (earlier versions have API bug)
+      - pygbif>=0.6.6       # 0.6.3 does not import with the current requests_cache
       - pyinaturalist>=0.19
 
 variables:

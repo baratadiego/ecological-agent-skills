@@ -1,10 +1,19 @@
 # GBIF Credentials Setup
 
-GBIF credentials are **optional** but enable async downloads with a citable DOI,
-which is required for reproducible publications and for datasets > 100,000 records.
+GBIF credentials are **optional**. With them, `download_from_gbif.py` and `download_from_gbif.R`
+can use the asynchronous download, which has a citable DOI. A publication needs that DOI.
 
-Without credentials, `download_from_gbif.py` falls back to `occ.search`
-(no DOI, max ~100,000 records, still functional for most studies).
+The scripts use the asynchronous download for species with more than **50,000 records** (counted
+with the filters of the script). For smaller species they use the occurrence search, which has
+**no DOI**, unless you add `--doi`:
+
+```bash
+python skills/ecological-data-foundation/scripts/download_from_gbif.py "Panthera onca" data/raw/gbif BR --doi
+Rscript skills/ecological-data-foundation/scripts/download_from_gbif.R "Panthera onca" data/raw/gbif BR --doi
+```
+
+Without credentials, the scripts use the occurrence search for every species (no DOI, at most
+100,000 records) and stop if `--doi` was given.
 
 ---
 
@@ -61,16 +70,31 @@ Should print your GBIF username.
 
 | Scenario | Method used | DOI | Max records |
 |----------|-------------|-----|-------------|
-| Credentials set + dataset > 100k records | Async download | Yes | Unlimited |
-| Credentials set + dataset <= 100k records | `occ.search` | No | ~100k |
-| No credentials | `occ.search` fallback | No | ~100k |
+| Credentials set, `--doi` given | Asynchronous download | Yes | No limit |
+| Credentials set, more than 50,000 records | Asynchronous download | Yes | No limit |
+| Credentials set, 50,000 records or fewer | Occurrence search | No | 50,000 |
+| No credentials | Occurrence search | No | 100,000 |
+| No credentials, `--doi` given | None: the script stops | - | - |
+
+When the script gets fewer records than GBIF has, it warns and writes `completeness: PARTIAL: n of N records`
+in the metadata file. Those records are not a random sample: split the download by country or years,
+or use `--doi`.
+
+GBIF sends the results after the first 10,000 of a search very slowly (minutes for each page). For
+larger species the scripts make one search for each group of years, newest first, and one for each
+month of a year with more than 10,000 records. 100,000 records take about 10 to 20 minutes. In such
+a year, a month is cut at 10,000 records and records without a month are left out: both count as
+`PARTIAL`.
+
+Every method treats coordinate uncertainty in the same way: records above 10 km are removed, and
+records that do not state it are kept, with `False` in the column `coordinateUncertaintyStated`.
+The metadata file has the three counts (within the limit, not stated, above the limit).
 
 ---
 
 ## Citing GBIF downloads
 
-When credentials are set and an async download completes, the script saves a
-`download_metadata_*.txt` file containing the DOI. Cite it in publications as:
+After an asynchronous download, the `download_metadata_*.txt` file has the DOI. Cite it in publications as:
 
 > GBIF.org (YYYY) GBIF Occurrence Download https://doi.org/10.15468/dl.XXXXXX
 
@@ -78,11 +102,13 @@ When credentials are set and an async download completes, the script saves a
 
 ## Troubleshooting
 
-**"GBIF async download requires env vars"** — credentials not set; see Step 2 above.
+**"GBIF async download requires environment variables"** or **"GBIF credentials not set"** —
+see Step 2 above.
 
-**"occ.count returned 400"** — `hasCoordinate` is not supported by the count endpoint;
-this is a known GBIF API limitation. The script handles this silently.
+**"GBIF has no species '...', only the KINGDOM Animalia"** — the name is misspelled or not in
+the GBIF taxonomy. The species is skipped.
 
-**pygbif TypeError on Python 3.14** — `pygbif` has an API incompatibility with
-Python 3.14's `requests` session. The script automatically falls back to direct
-HTTP calls to the GBIF REST API. No action needed.
+**Exit code 1** — no species was downloaded. With a list, the log names the species without records.
+
+**"name_backbone() raised TypeError"** — recent versions of `pygbif` changed the arguments of this
+function. The script then asks the GBIF API directly. No action needed.

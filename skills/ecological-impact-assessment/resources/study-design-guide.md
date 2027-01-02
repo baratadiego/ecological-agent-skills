@@ -10,13 +10,21 @@ A well-designed BACI (Before-After Control-Impact) study requires careful decisi
 
 ### Recommendation: ≥ 5 control + ≥ 5 impact sites
 
-| Sites per group | Approx. power (d=0.5, 4 surveys, α=0.05) | Notes |
-|----------------|------------------------------------------|-------|
-| 3               | ~0.29                                    | Severely underpowered; only detect large effects |
-| 5               | ~0.46                                    | Minimum acceptable for preliminary screening |
-| 10              | ~0.74                                    | Adequate for medium-large effects |
-| 15              | ~0.89                                    | Recommended for publication |
-| 20+             | ~0.95+                                   | Required for small effects (d < 0.3) |
+This is the minimum to have replicates and fit the model. It is not a design with adequate power.
+
+| Sites per group | Power, d=0.5 | Power, d=1.0 | Notes |
+|----------------|--------------|--------------|-------|
+| 3               | 0.08         | 0.16         | Misses most effects, even large ones |
+| 5               | 0.11         | 0.29         | Minimum to fit the model; low power for both effects |
+| 10              | 0.19         | 0.56         | Low power for d=0.5; about one in two for d=1.0 |
+| 15              | 0.26         | 0.75         | Low power for d=0.5; close to 80% for d=1.0 (17 sites reach it) |
+| 20              | 0.34         | 0.87         | Low power for d=0.5; adequate for d=1.0 |
+| 64              | 0.80         | >0.99        | Adequate for d=0.5 |
+
+Values from `power_analysis_baci` with 4 surveys per site (2 before + 2 after), α=0.05, `variance_estimate` 1 and
+`change_variance` 0. This is the optimistic case: when the true change differs between sites, power is lower. With few
+surveys, adding some also helps: with 6 (3 + 3), 80% power needs 43 sites per group for d=0.5 and 12 for d=1.0. Run the
+script with the variances of your own data.
 
 **Why spatial replication matters more than temporal:** Adding sites reduces pseudo-replication and provides genuine spatial independence. Multiple survey occasions at the same site are not independent — they increase precision within a site but cannot substitute for spatial replication.
 
@@ -31,7 +39,7 @@ A well-designed BACI (Before-After Control-Impact) study requires careful decisi
 | Survey design | Notes |
 |--------------|-------|
 | 1 before + 1 after | Inadequate — cannot estimate background variance |
-| 2 before + 2 after | Marginal — acceptable only with many sites (n ≥ 15) |
+| 2 before + 2 after | Marginal — 80% power needs 17 sites per group for d=1.0 and 64 for d=0.5 |
 | **3 before + 3 after** | **Minimum recommended** |
 | 4 before + 4 after | Preferred for publication; allows seasonal coverage |
 | 6+ before + 6+ after | Required for detecting gradual, delayed, or cyclical impacts |

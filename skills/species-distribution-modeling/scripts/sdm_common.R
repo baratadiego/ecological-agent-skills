@@ -8,6 +8,50 @@
 
 THRESHOLD_METHODS <- c("P10", "MTP", "MaxTSS")
 
+# 'Panthera_onca' and, without authorship, 'Panthera onca (Linnaeus, 1758)' -> 'panthera onca'
+species_key <- function(name, authorship = TRUE) {
+  name <- trimws(gsub("[_[:space:]]+", " ", ifelse(is.na(name), "", as.character(name))))
+  if (authorship) name <- sub("^(\\S+ [^.]+?) (?:\\(|[A-Z][\\w.'-]).*$", "\\1", name, perl = TRUE)
+  tolower(name)
+}
+
+# Rows of the species to model. Uses the column species, or else scientificName (also as
+# scientific_name, in any case). If it has more than one species, keeps `wanted` with its subspecies,
+# and stops if that is absent or not found. A genus alone does not select its species.
+# Same rule as select_species() in sdm_common.py.
+select_species <- function(occ, wanted = NULL) {
+  wanted <- unlist(wanted)
+  if (length(wanted) > 1) stop("only one species per run, not: ", paste(wanted, collapse = ", "), call. = FALSE)
+  if (length(wanted) == 1 && (is.na(wanted) || wanted == "")) wanted <- NULL
+  plain <- tolower(gsub("_", "", names(occ)))
+  cols <- names(occ)[c(which(plain == "species"), which(plain == "scientificname"))]
+  col <- Filter(function(v) any(!is.na(occ[[v]])), cols)[1]
+  if (is.na(col)) return(occ)
+  keys <- species_key(occ[[col]], tolower(col) != "species")
+  found <- setdiff(unique(keys), ""); found <- found[order(nchar(found))]
+  rows_of <- function(key) keys == key | (grepl(" ", key) & startsWith(keys, paste0(key, " ")))
+  asked <- if (is.null(wanted)) character(0) else c(species_key(wanted, FALSE), species_key(wanted))
+  chosen <- Filter(function(k) any(rows_of(k)), asked)
+  if (length(found) < 2) {
+    if (length(found) == 1 && length(asked) > 0 && length(chosen) == 0) {
+      log_warn("'%s' in the parameters is not the species of the file ('%s')", wanted, occ[[col]][match(found, keys)])
+    }
+    return(occ)
+  }
+  if (length(chosen) == 0) {
+    # One species and its subspecies need no choice
+    if (is.null(wanted) && grepl(" ", found[1]) && all(rows_of(found[1]) | keys == "")) return(occ)
+    listed <- sort(unique(as.character(occ[[col]][keys != ""])))
+    msg <- sprintf("%s in a file with several: %s%s",
+                   if (is.null(wanted)) "no species was chosen" else sprintf("'%s' was not found", wanted),
+                   paste(utils::head(listed, 20), collapse = ", "), if (length(listed) > 20) ", ..." else "")
+    stop(msg, call. = FALSE)
+  }
+  keep <- rows_of(chosen[1])
+  log_info("species '%s': %d rows used, %d ignored (other species or no name)", wanted, sum(keep), sum(!keep))
+  occ[keep, , drop = FALSE]
+}
+
 compute_auc <- function(pred_1, pred_0) {
   n1 <- length(pred_1); n0 <- length(pred_0)
   if (n1 == 0 || n0 == 0) return(NA_real_)

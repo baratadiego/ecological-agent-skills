@@ -180,12 +180,12 @@ tryCatch({
 log_step(5, "Remove exact duplicates")
 tryCatch({
   n_before <- nrow(clean)
-  clean <- clean |> distinct(species, decimal_latitude, decimal_longitude,
-                              event_date, .keep_all = TRUE)
+  dedup_cols <- intersect(c("species", "decimal_latitude", "decimal_longitude", "event_date"), names(clean))
+  clean <- clean |> distinct(across(all_of(dedup_cols)), .keep_all = TRUE)
   n_dup <- n_before - nrow(clean)
   log_decision(
     "dedup_cols",
-    "species,decimal_latitude,decimal_longitude,event_date",
+    paste(dedup_cols, collapse = ","),
     "combinacao padrao para identificar duplicatas espaciotemporais"
   )
   if (n_dup > 0) {
@@ -195,7 +195,7 @@ tryCatch({
   }
 }, error = function(e) {
   log_error(
-    "Failed to remover duplicatas: %s\nProbable cause: coluna event_date missing ou mal formatada.\nCheck o schema do CSV.\nPrevious skill: ecological-data-foundation",
+    "Failed to remover duplicatas: %s\nProbable cause: columns with unexpected types.\nCheck o schema do CSV.\nPrevious skill: ecological-data-foundation",
     conditionMessage(e)
   )
   stop(e)

@@ -10,6 +10,7 @@ projection use the same rules. sdm_common.R is the R counterpart.
 import hashlib
 import json
 import platform
+import re
 from datetime import datetime
 from importlib.metadata import version
 from pathlib import Path
@@ -18,6 +19,59 @@ import numpy as np
 
 THRESHOLD_METHODS = ("P10", "MTP", "MaxTSS")
 EARTH_RADIUS_KM = 6371.0072  # authalic radius: a sphere with the area of the ellipsoid
+
+
+def species_key(name, authorship=True):
+    """'Panthera_onca' and, without authorship, 'Panthera onca (Linnaeus, 1758)' -> 'panthera onca'."""
+    name = " ".join(str(name).replace("_", " ").split())
+    if authorship:
+        name = re.sub(r"^(\S+ [^.]+?) (?:\(|[A-Z][\w.'-]).*$", r"\1", name)
+    return name.lower()
+
+
+def select_species(table, wanted=None, presence=None):
+    """Rows of the species to model: (mask, what was done or None, is it a warning).
+
+    Uses the column species, or else scientificName (also as scientific_name, in any case). If it
+    has more than one species, keeps `wanted` with its subspecies, and raises ValueError if that is
+    absent or not found. A genus alone does not select its species.
+    presence: 1 for presences, 0 for background, if both are in the table; background
+    without a name stays. Same rule as select_species() in sdm_common.R.
+    """
+    if isinstance(wanted, (list, tuple)) and len(wanted) < 2:
+        wanted = wanted[0] if wanted else None
+    if isinstance(wanted, (list, tuple)):
+        raise ValueError(f"only one species per run, not: {', '.join(map(str, wanted))}")
+    every = np.ones(len(table), bool)
+    plain = [str(c).lower().replace("_", "") for c in table.columns]
+    col = next((c for want in ("species", "scientificname") for c, p in zip(table.columns, plain)
+                if p == want and table[c].notna().any()), None)
+    if col is None:
+        return every, None, False
+    names = table[col].fillna("").astype(str)
+    keys = np.array([species_key(v, col.lower() != "species") for v in names], dtype=object)
+    pres = every if presence is None else np.asarray(presence) == 1
+    found = sorted(set(keys[pres]) - {""}, key=len)
+
+    def rows_of(key):
+        return np.array([k == key or (" " in key and k.startswith(key + " ")) for k in keys], bool)
+
+    asked = [] if wanted in (None, "") else [species_key(wanted, False), species_key(wanted)]
+    chosen = next((k for k in asked if rows_of(k)[pres].any()), None)
+    if len(found) < 2:
+        if found and asked and chosen is None:
+            return every, f"'{wanted}' in the parameters is not the species of the file ('{names[keys == found[0]].iloc[0]}')", True
+        return every, None, False
+    if chosen is None:
+        if not asked and " " in found[0] and (rows_of(found[0]) | (keys == ""))[pres].all():
+            return every, None, False                      # one species and its subspecies
+        listed = sorted(set(names[pres]) - {""})
+        raise ValueError(("no species was chosen" if not asked else f"'{wanted}' was not found")
+                         + f" in a file with several: {', '.join(listed[:20])}{', ...' if len(listed) > 20 else ''}")
+    keep = rows_of(chosen)
+    others = set(keys[pres & ~keep]) - {""}
+    keep |= ~pres & np.array([k not in others for k in keys], bool)
+    return keep, f"species '{wanted}': {keep.sum()} rows used, {(~keep).sum()} ignored (other species or no name)", False
 
 
 def max_tss(pred_1, pred_0):
