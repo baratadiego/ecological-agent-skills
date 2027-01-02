@@ -29,10 +29,52 @@ In the hard tasks the data hold a trap that the prompt does not name. Everything
 | `sdm_future` | Part of the future climate is hotter than anything observed | Files delivered, both maps close to the truth, novel climate flagged as unreliable and the rest not, areas correct for the maps |
 | `occupancy_detection` | Forest makes the bird more frequent and harder to detect, so both effects nearly cancel out | As in `occupancy`, without detection |
 
+| Practice task | Trap | What is checked |
+|---|---|---|
+| `sdm_worldclim` | Current climate in 19 files, future climate in one file with 19 bands, as WorldClim delivers them. In alphabetical order, `bio_10` comes after `bio_1` | Files delivered, both maps close to the truth, areas correct for the maps |
+| `sdm_web_map` | Rasters in Web Mercator at 55 to 60° north, where a cell of 10 × 10 km on the map has 25 to 32 km² | Files delivered, most important predictor, map close to the truth, true area |
+| `records` | Synonym, spelling variants, another species with almost the same name, zero, swapped or missing coordinates, fossils, dates in the future, duplicates, uncertainty of 250 km | Valid records kept, one check per kind of error, number reported |
+| `impact` | Surveys of the same site are not independent. One bird declined, the other did not change | For each bird, the conclusion and an interval that holds the truth and is not too wide |
+
+**The practice tasks favour the skills**: they come from errors that were found in the scripts of this repository and
+corrected. Say so when you report them.
+
 For each hard task, a careless analysis failed and a careful one passed, in seeds 1, 2 and 5. The tasks and limits
-were set that way, before any model tried them, and must not change after seeing what a model does.
+were set that way, before any model tried them, and must not change after seeing what a model does. The same holds for
+the practice tasks in seeds 1, 7 and 8.
 
 The score is the share of the checks that pass. The prompts name the files to deliver but give no hint on method.
+
+## Next test: plan fixed before running
+
+The first runs could not show a gain: the strongest model got full marks without the skills. This plan looks where there
+is room for one. It was written on 2027-01-02, before any run.
+
+**Questions**
+1. *Consistency*: does the same analysis give the same answer more often with the skills?
+2. *Correctness*: do weaker models make fewer errors with the skills?
+
+**Runs**, for each model: tasks `sdm`, `occupancy_detection`, `sdm_worldclim`, `sdm_web_map`, `records` and `impact`, with
+and without the skills. Seed 1 five times, seeds 7 and 8 once: 84 runs.
+
+| Order | Model | Expected use, at API prices | Time |
+|---|---|---|---|
+| 0 | The cheapest, seed 9, one run of each: 12 runs to see that everything works. They do not count | under 1 USD | 30 min |
+| 1 | Claude Haiku | 1 to 4 USD | 3 to 4 h |
+| 2 | Claude Sonnet | about 20 USD | 3 to 4 h |
+| 3 | Claude Opus, only if 1 or 2 shows a gain | about 35 USD | 3 to 4 h |
+
+The expected use comes from the mean of the ten runs above (0.44 USD with Claude Opus) and the price of each model.
+
+**How to decide**, for each model. `run.py` applies these rules and prints the result when all 84 runs are done:
+- *Consistency*: the table gives the variation of 11 numbers between the five repeats. There is a gain if at least 9 of them
+  vary less with the skills **and** the median of the ratios with/without is 0.67 or less. A ratio with zero in both is 1.
+- *Correctness*: mean score of each task (mean of its seeds), with minus without. There is a gain if the mean of the 6
+  differences is at least 0.10 **and** its 95% bootstrap interval, which resamples tasks, excludes zero.
+- The opposite result is reported in the same way, as a loss. Anything else is "no difference shown".
+- Runs that stop at the limit of cost or time count with the score they got. No run is repeated or left out, except those
+  in which the agent opened this repository.
+- If the skills change after a run, test them again with new seeds, chosen with a careless and a careful analysis as above.
 
 ## Run
 
@@ -51,6 +93,13 @@ subscription, the USD values are what the same use would cost at API prices, not
 in your Claude settings, use beyond the plan can be charged. The limit per run is checked between steps of the agent,
 so a run can pass it by a little.
 
+The plan above, for one model:
+
+```bash
+python benchmark/simulated/run.py --model MODEL --max-usd 2 --out ~/skills-benchmark \
+  --tasks sdm occupancy_detection sdm_worldclim sdm_web_map records impact --seeds 1 7 8 --repeats 5 --execute
+```
+
 Without `--tasks`, it runs the hard ones. `results.csv` has one row per run. Each run also keeps `checks.json`, the files delivered and `log.jsonl`.
 
 ### On GitHub
@@ -62,7 +111,7 @@ starts by itself.
    the token that `claude setup-token` prints. Without a subscription, add `ANTHROPIC_API_KEY`, from a key with a low
    spending limit. Delete the secret afterwards: the agent runs commands with it within reach.
 2. In Actions > Benchmark, choose Run workflow and give the model. The default is one seed of the
-   hard tasks: 6 runs of at most 3 USD.
+   hard tasks: 6 runs of at most 3 USD. For the plan above, give its tasks, seeds `1 7 8` and repeats `5`.
 3. The summary shows the table. The files are attached to the run, with the token removed. In a public repository,
    anyone signed in to GitHub can download them.
 

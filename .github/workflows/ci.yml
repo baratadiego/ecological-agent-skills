@@ -78,7 +78,7 @@ jobs:
           pip install pandas numpy scipy scikit-learn statsmodels
           pip install 'pygbif>=0.6.6' requests pyyaml
           # geospatial — wheels available on GH Actions ubuntu (no system libs needed)
-          pip install geopandas rasterio shapely matplotlib
+          pip install geopandas rasterio shapely pyproj matplotlib
           # optional — skip if the build fails (e.g. elapid on Python 3.12+)
           pip install elapid || true
 
