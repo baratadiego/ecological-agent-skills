@@ -84,7 +84,8 @@ Guides the agent through the design and analysis of occupancy studies that accou
 - Include a null model (ψ(.), p(.)) as baseline
 - Typical covariate hypotheses for ψ: habitat quality, elevation, disturbance index
 - Typical covariate hypotheses for p: observer, time of day, weather, survey effort
-- Avoid all-subsets model selection; limit to ≤ K candidates (K = sample size / 10)
+- Avoid all-subsets model selection: keep a small set, chosen before seeing the results. Number of sites / 10 limits the
+  parameters of one model, not the number of models
 
 ### 4. Fit Models
 - Use maximum likelihood (unmarked package) or Bayesian (JAGS/Stan) estimation
@@ -127,7 +128,7 @@ are written by the agent, not by a script.
 ## Decision Points
 
 - Camera traps, occasion length: short occasions give many zeros and low p; long ones leave few occasions. Days are grouped by calendar date for all stations
-- Camera traps, independence: minutes and rule (`last_event` or `last_photo`) change events and RAI, hardly the 1/0 history
+- Camera traps, independence: minutes and rule (`last_event` or `last_photo`) change events and RAI, not the 1/0 history
 - Camera traps, effort: if trap nights differ between occasions, include `~effort` for p among the candidates
 - Closure assumption justification
 - Candidate model set rationale
@@ -145,7 +146,7 @@ are written by the agent, not by a script.
 
 ## Resources
 
-- `resources/occupancy-study-design.md` — required replicates for target power
+- `resources/occupancy-study-design.md` — sites and surveys for a target precision
 - `resources/detection-history-format.md` — how to format the input matrix
 - `resources/camera-trap-events.md` — independence rules, trap nights and the limits of RAI
 - `examples/example-prompts.md` — example requests. With real data: `examples/occupancy/frogs_real/`, in the repository
@@ -155,6 +156,6 @@ are written by the agent, not by a script.
 ## Notes
 
 - At least 3 repeat surveys per site are recommended for reliable p estimation
-- Spatial replication (many sites) is more important than temporal replication per site
+- For a rare species add sites; for a common species with low p add visits
 - Dynamic models require careful closure assumption per season
 - Not covered: identification of species in photos or sound recordings, and daily activity patterns (use the R packages `activity` and `overlap`)

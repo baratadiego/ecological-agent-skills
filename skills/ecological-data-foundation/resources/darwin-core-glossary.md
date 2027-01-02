@@ -25,7 +25,7 @@ Essential fields for biodiversity occurrence data following the [Darwin Core sta
 | `specificEpithet` | string | Species epithet only | `onca` |
 | `taxonRank` | string | Lowest rank of the name | `species` |
 | `vernacularName` | string | Common name | `jaguar` |
-| `taxonID` | string | Taxon identifier in a reference system | `gbif:5219243` |
+| `taxonID` | string | Taxon identifier in a reference system | `gbif:5219426` |
 
 ## Occurrence Fields
 

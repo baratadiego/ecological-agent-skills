@@ -54,3 +54,20 @@ def test_report_counts_the_records_of_the_input_and_the_duplicates(tmp_path):
     assert "Raw records: 7" in report
     assert "Exact duplicates removed: 2" in report
     assert "Clean records: 5" in report
+
+
+def test_future_dates_written_with_slashes_are_found(tmp_path):
+    soon = (pd.Timestamp.now() + pd.Timedelta(days=3)).strftime("%Y/%m/%d")      # the year alone would not tell
+    future, report, _ = clean(tmp_path, [soon, "2020/01/31", f"{soon} 10:00:00", "2001-01-01/2001-02-01"])
+    assert future == [soon, f"{soon} 10:00:00"]
+    assert "Dates that could not be read: 0" in report
+
+
+def test_records_without_coordinates_are_not_duplicates_and_missing_names_give_a_warning(tmp_path):
+    pd.DataFrame({"species": ["Aa bb", "Aa bb", None, "Aa bb", "Aa bb"], "decimalLatitude": [None, None, -10.5, -11.5, -11.5],
+                  "decimalLongitude": [None, None, -50.5, -50.5, -50.5], "eventDate": "2020-01-01"}).to_csv(tmp_path / "raw.csv", index=False)
+    r = subprocess.run([sys.executable, str(SCRIPT), "raw.csv", "out"], cwd=tmp_path, capture_output=True,
+                       text=True, encoding="utf-8", env={**os.environ, "PYTHONUTF8": "1"})
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "Exact duplicates removed: 1" in (tmp_path / "out/qa_report.md").read_text(encoding="utf-8")
+    assert "without a name in the column species: 1 of 5" in r.stdout + r.stderr

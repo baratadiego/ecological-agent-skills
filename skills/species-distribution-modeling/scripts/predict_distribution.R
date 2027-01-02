@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 # Usage: Rscript predict_distribution.R <model_rds> <predictor_stack_tif> <output_dir> [threshold_method] [scenario_label]
-# Predict suitability from a fitted SDM (maxnet, gbm, randomForest, or ensemble list).
+# Predict suitability from the ensemble_models.rds of run_ensemble_sdm.R.
 # Applies MaxTSS / P10 / MTP thresholding, computes MESS, and saves all rasters.
 
 # ── Inline logger ─────────────────────────────────────────────────────────────
@@ -52,20 +52,19 @@ predictors <- tryCatch(rast(predictor_tif), error = function(e) {
   log_error("Failed to read raster stack: %s\nProbable cause: invalid GeoTIFF or incorrect path.\nCheck: predictor_tif exists and has multiple layers.", conditionMessage(e))
   stop(e)
 })
+if (is.null(model_obj$models)) stop("model_rds must be the ensemble_models.rds written by run_ensemble_sdm.R")
+names(predictors) <- valid_names(names(predictors))
 log_info("Model loaded: class = %s", class(model_obj)[1])
 log_info("Predictor stack: %d layers, CRS = %s", nlyr(predictors), crs(predictors, describe = TRUE)$name)
 
-# run_ensemble_sdm.R saves a list with $models; a single fitted model also works
-is_ensemble <- !is.null(model_obj$models)
-models  <- if (is_ensemble) model_obj$models else list(model = model_obj)
-weights <- (if (is_ensemble) model_obj$auc_weights else NULL) %||%
-           setNames(rep(1 / length(models), length(models)), names(models))
+models  <- model_obj$models
+weights <- model_obj$auc_weights %||% setNames(rep(1 / length(models), length(models)), names(models))
 log_decision("ensemble_weights", paste(sprintf("%s = %.3f", names(weights), weights), collapse = ", "),
              "weights saved with the model; equal if none were saved")
 
 # ── Step 2: Check predictors ──────────────────────────────────────────────────
 log_step(2, "Checking predictor layers")
-needed <- if (is_ensemble) model_obj$predictors %||% names(model_obj$training_data) else NULL
+needed <- model_obj$predictors %||% names(model_obj$training_data)
 absent <- setdiff(needed, names(predictors))
 if (length(absent) > 0) {
   log_error("Predictor stack lacks layers used by the model: %s\nCheck: layer names of %s\nPrevious skill: species-distribution-modeling (stack_and_extract)",
@@ -92,9 +91,9 @@ log_info("Suitability raster saved: %s", suit_file)
 
 # ── Step 4: Threshold to binary map ───────────────────────────────────────────
 log_step(4, "Applying threshold")
-tv <- if (is_ensemble) model_obj$threshold_values else NULL
+tv <- model_obj$threshold_values
 if (is.null(tv)) {
-  log_error("The model file has no thresholds from the training presences, so no binary map can be made.\nCheck: refit with the current run_ensemble_sdm.R.\nPrevious skill: species-distribution-modeling")
+  log_error("The model file has no thresholds, so no binary map can be made.\nCheck: refit with the current run_ensemble_sdm.R.\nPrevious skill: species-distribution-modeling")
   stop("No threshold_values in model file.")
 }
 if (is.na(threshold_method)) threshold_method <- model_obj$threshold_method %||% "P10"
@@ -103,7 +102,7 @@ if (!threshold_method %in% names(tv)) {
   stop("Unknown threshold method: ", threshold_method)
 }
 threshold_val <- unname(tv[threshold_method])
-log_decision("threshold", sprintf("%.4f", threshold_val), paste(threshold_method, "from the training presences"))
+log_decision("threshold", sprintf("%.4f", threshold_val), paste(threshold_method, "saved with the model"))
 
 binary_map <- ifel(suit_mean >= threshold_val, 1L, 0L)
 bin_file   <- file.path(output_dir, paste0("binary_", scenario_label, ".tif"))
@@ -112,7 +111,7 @@ log_info("Binary map saved: %s (threshold = %.4f)", bin_file, threshold_val)
 
 # ── Step 5: MESS analysis ──────────────────────────────────────────────────────
 log_step(5, "Computing MESS (multivariate environmental similarity surface)")
-mess_map <- if (is_ensemble && !is.null(model_obj$training_data)) {
+mess_map <- if (!is.null(model_obj$training_data)) {
   mess_raster(predictors, model_obj$training_data)
 } else {
   log_warn("No training_data in model file; MESS not computed."); NULL
@@ -122,7 +121,7 @@ if (!is.null(mess_map)) {
   mess_file <- file.path(output_dir, paste0("mess_", scenario_label, ".tif"))
   writeRaster(mess_map, mess_file, overwrite = TRUE)
 
-  pct_novel <- mean(values(mess_map) < 0, na.rm = TRUE) * 100
+  pct_novel <- suitable_area(mess_map, mess_map < 0)$pct
   if (pct_novel > 20) {
     log_warn("%.1f%% of the prediction area is in novel climate space (MESS < 0). Predictions in those areas are unreliable.", pct_novel)
   } else {

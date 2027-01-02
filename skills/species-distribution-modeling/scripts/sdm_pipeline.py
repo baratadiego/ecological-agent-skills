@@ -56,7 +56,7 @@ from sklearn.inspection import permutation_importance
 from sklearn.metrics import roc_auc_score
 from sklearn.model_selection import StratifiedKFold
 
-from sdm_common import (THRESHOLD_METHODS, max_tss, predict_algo, predict_ensemble,
+from sdm_common import (THRESHOLD_METHODS, cell_areas_km2, max_tss, predict_algo, predict_ensemble,
                         presence_thresholds, select_species, spatial_blocks, suitable_area,
                         to_km, usable_block_size, write_run_metadata)
 
@@ -144,8 +144,7 @@ def sample_background(cube, transform, crs, n, seed) -> pd.DataFrame:
     rng = np.random.default_rng(seed)
     r, c = np.nonzero(np.isfinite(cube).all(axis=0))
     if len(r) > n:
-        # On a longitude/latitude grid the cell area falls with the cosine of the latitude
-        w = np.cos(np.radians(transform.f + (r + 0.5) * transform.e)) if crs and crs.is_geographic else np.ones(len(r))
+        w = cell_areas_km2(transform, crs, cube.shape[1:])[r, c]
         pick = rng.choice(len(r), n, replace=False, p=w / w.sum())
         r, c = r[pick], c[pick]
     x, y = transform * (c + 0.5, r + 0.5)
@@ -163,26 +162,32 @@ def load_from_raster(d: dict, selected, background_n, seed, output_dir, species=
         if not keep:
             fail("No predictor in the selection list matches the raster layers: %s", names)
         cube = src.read([names.index(n) + 1 for n in keep], masked=True).astype("float64").filled(np.nan)
-        raster = {"cube": cube, "profile": src.profile, "transform": src.transform, "crs": src.crs}
+        occ = rows_of_species(read_table(d["occurrences"]), species, d["occurrences"])
+        raster_crs = src.crs
+        if raster_crs is None:
+            known = d.get("points_crs") or ("EPSG:4326" if find_col(occ, LON_NAMES) in LON_NAMES[:3] else None)
+            if known is None:
+                fail("Neither the raster nor the points have a CRS. Set data.points_crs in params.yaml.")
+            logger.warning("Predictor stack has no CRS. Assuming the CRS of the points (%s).", known)
+            raster_crs = rasterio.CRS.from_user_input(known)
+        raster = {"cube": cube, "profile": {**src.profile, "crs": raster_crs}, "transform": src.transform, "crs": raster_crs}
         frames = []
         for path, pa in ((d["occurrences"], 1), (d.get("background"), 0)):
             if path is None:
                 log_decision("background", background_n,
                              "no background file in params.yaml: random cells of the predictor stack, by area")
-                pts = sample_background(cube, src.transform, src.crs, background_n, seed)
+                pts = sample_background(cube, src.transform, raster_crs, background_n, seed)
                 pts.to_csv(output_dir / "background.csv", index=False)
             else:
-                pts = read_table(path)
-                if pa == 1:
-                    pts = rows_of_species(pts, species, path)
+                pts = occ if pa == 1 else read_table(path)
             lon, lat = find_col(pts, LON_NAMES), find_col(pts, LAT_NAMES)
             if lon is None or lat is None:
                 fail("Coordinate columns not found in %s. Columns: %s", path, list(pts.columns))
-            default = "EPSG:4326" if lon != "x" else src.crs
-            crs = src.crs if path is None else d.get("points_crs") or default
+            default = "EPSG:4326" if lon != "x" else raster_crs
+            crs = raster_crs if path is None else d.get("points_crs") or default
             x, y = pts[lon].to_numpy(float), pts[lat].to_numpy(float)
-            px, py = (x, y) if src.crs is None or crs is None else map(np.asarray, warp(crs, src.crs, x, y))
-            glon, glat = (x, y) if crs is None else map(np.asarray, warp(crs, "EPSG:4326", x, y))
+            px, py = map(np.asarray, warp(crs, raster_crs, x, y))
+            glon, glat = map(np.asarray, warp(crs, "EPSG:4326", x, y))
             c, r = ~src.transform * (px, py)
             r, c = np.floor(r).astype(int), np.floor(c).astype(int)
             inside = (r >= 0) & (r < src.height) & (c >= 0) & (c < src.width)
@@ -384,7 +389,8 @@ def main():
     if cv["auc_ensemble"].isna().all():
         fail("No fold could be evaluated. Check cv_folds and the number of presences.")
     # Input for validate_sdm (skill model-validation-and-uncertainty)
-    pd.concat(held_out).to_csv(output_dir / "cv_predictions.csv", index=False)
+    held_out = pd.concat(held_out)
+    held_out.to_csv(output_dir / "cv_predictions.csv", index=False)
     logger.info("CV performance:\n%s", cv.round(3).to_string(index=False))
     auc_mean, tss_mean = cv["auc_ensemble"].mean(), cv["tss_ensemble"].mean()
     if auc_mean < 0.7:
@@ -394,10 +400,10 @@ def main():
     models = {a: fit_algo(a, X, y, p, seed) for a in algorithms}
     weights = weights_from(np.ones(len(fold_ids), bool))
     log_decision("ensemble_method", ensemble_method, ", ".join(f"{a} = {w:.3f}" for a, w in weights.items()))
-    fitted, _ = predict_ensemble(models, weights, X)
-    thresholds = presence_thresholds(fitted[y == 1], fitted[y == 0])
+    left_out = [held_out.loc[held_out["observed"] == v, "predicted"].to_numpy() for v in (1, 0)]
+    thresholds = presence_thresholds(*left_out)
     threshold = thresholds[threshold_method]
-    log_decision("threshold", f"{threshold:.4f}", f"{threshold_method} at the training presences")
+    log_decision("threshold", f"{threshold:.4f}", f"{threshold_method} at the presences left out of each fold")
     with open(output_dir / "ensemble_models.pkl", "wb") as f:
         pickle.dump({"models": models, "weights": weights, "threshold_values": thresholds,
                      "threshold_method": threshold_method, "training_data": X, "feature_names": predictors}, f)
@@ -441,7 +447,7 @@ def main():
         f"- **Cross-validation:** {cv_label}",
         f"- **AUC:** {auc_mean:.3f} (SD {cv['auc_ensemble'].std():.3f})",
         f"- **TSS:** {tss_mean:.3f} (SD {cv['tss_ensemble'].std():.3f})",
-        f"- **Threshold:** {threshold_method} = {threshold:.4f}",
+        f"- **Threshold:** {threshold_method} = {threshold:.4f} (from the points left out of each fold)",
         *area_lines, ""]), encoding="utf-8")
 
     d, seeds = p.get("data") or {}, p.get("random_seeds") or {}

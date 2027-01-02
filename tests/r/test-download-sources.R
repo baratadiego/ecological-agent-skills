@@ -353,6 +353,7 @@ fake_rgbif <- function(key = "'4CGXQ'", n = 20) c(
 name_backbone <- function(name, rank) {
   if (name == "Felis onca") return(data.frame(usageKey = KEY, scientificName = "Felis onca Linnaeus, 1758", rank = "SPECIES",
     matchType = "EXACT", status = "SYNONYM", species = "Panthera onca"))
+  if (name == "Panthera oncca") return(data.frame(usageKey = KEY, canonicalName = "Panthera onca", rank = "SPECIES", matchType = "VARIANT"))
   if (name != "Panthera onca") return(data.frame(usageKey = 1, scientificName = "Animalia", rank = "KINGDOM", matchType = "HIGHERRANK"))
   data.frame(usageKey = KEY, scientificName = "Panthera onca (Linnaeus, 1758)", rank = "SPECIES", matchType = "EXACT")
 }
@@ -386,6 +387,17 @@ occ_download_meta <- function(key) list(status = "SUCCEEDED", doi = "10.15468/dl
 occ_download_get <- function(key, path) key
 occ_download_import <- function(x) records(10)
 ')
+# rgbif 3.9 and later: the Catalogue of Life is the default, and with it the column species is often empty
+newer_rgbif <- c(fake_rgbif(), '
+BACKBONE_KEY <- "d7dddbf4-2cf0-4f39-9b2a-bb099caae36c"
+old_backbone <- name_backbone; old_search <- occ_search; old_download <- occ_download
+name_backbone <- function(name, rank, checklistKey = "col") { stopifnot(checklistKey == BACKBONE_KEY); old_backbone(name, rank) }
+occ_download <- function(..., format = "DWCA", checklistKey = "col") { stopifnot(checklistKey == BACKBONE_KEY); old_download(..., format = format) }
+occ_search <- function(..., checklistKey = "col") {
+  r <- old_search(...)
+  if (checklistKey != BACKBONE_KEY && !is.null(r$data$species)) r$data$species <- NA_character_
+  r
+}')
 credentials <- c("GBIF_USER=x", "GBIF_PWD=x", "GBIF_EMAIL=x")
 n_uncertainty <- function(meta) as.integer(sub(".*: ", "", grep("^n_uncertainty", meta, value = TRUE)))
 
@@ -488,3 +500,19 @@ read_ebd <- function(x) data.frame(scientific_name = 'Jabiru mycteria', common_n
 })
 
 cat("\n✓ All download-sources tests completed.\n")
+
+test_that("GBIF records come with the species name, whatever taxonomy rgbif uses by default", {
+  for (env in list(character(), credentials)) {
+    r <- run_download("download_from_gbif.R", newer_rgbif, c("Panthera onca", "out", "br", if (length(env)) c("1950", "2024", "--doi")), env)
+    expect_equal(r$status, 0L, info = r$log)
+    expect_false(anyNA(r$csv$species))
+    expect_true("country_filter: BR" %in% r$meta || any(grepl("BR", r$meta)))
+  }
+})
+
+test_that("GBIF: a name with a spelling error is downloaded with a warning, under the correct name", {
+  r <- run_download("download_from_gbif.R", fake_rgbif(), c("Panthera oncca", "out"))
+  expect_equal(r$status, 0L, info = r$log)
+  expect_match(r$log, "GBIF has no 'Panthera oncca'. Downloading the closest name, Panthera onca")
+  expect_true("Name in GBIF: Panthera onca (match: VARIANT)" %in% r$meta)
+})

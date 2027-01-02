@@ -25,33 +25,38 @@ For `scripts/trend_analysis.py`. It answers one question: does the series of a s
 The correction differs from the published one: the autocorrelation at each lag is not estimated separately, which is
 unstable in short series. One AR(1) coefficient is estimated from lags 1 and 2 of the residuals (without season and
 straight line), after turning them into normal scores so that outliers and skewed data do not hide it, and corrected for its
-bias with the expected value for the same dates. Negative autocorrelation counts as zero.
+bias with the expected value for the same dates. Negative autocorrelation counts as zero. The inflation also allows for how
+little a persistent series varies inside the period (without that, it falls to 1 near 0.99). In simulated series it is
+5 to 20% larger than the true one, so the corrected test is a little cautious when the AR(1) coefficient is known.
 
 ## How often it finds a trend that does not exist
 
-Simulated series without trend, test at 5%, 500 to 2000 series per cell. The Monte Carlo error is up to 3 points, or 4 in
-the raw rates near 50%. The AR(1) columns are Gaussian. "AR + noise" is AR(1) 0.8 plus white noise
+Simulated series without trend, test at 5%, 2000 series per cell: the Monte Carlo error is up to 2 points. The AR(1) columns
+are Gaussian. A random walk has no trend, but each value starts from the last one. "AR + noise" is AR(1) 0.8 plus white noise
 with the same variance, as in a persistent process measured with error. "Skewed" is exp(1.5 x), with x an AR(1) of 0.8.
 
-| Series | n | AR(1) = 0: raw / corrected | 0.4: raw / corrected | 0.8: raw / corrected | AR + noise: corrected | Skewed: corrected |
-|---|---|---|---|---|---|---|
-| Annual | 20 | 5% / 3% | 15% / 5% | 45% / **24%** | 11% | **24%** |
-| Annual | 30 | 4% / 2% | 18% / 6% | 47% / **15%** | 12% | **16%** |
-| Annual | 40 | 4% / 2% | 18% / 5% | 48% / 11% | 12% | 12% |
-| Annual | 60 | 5% / 2% | 19% / 5% | 49% / 9% | 12% | 12% |
-| Annual | 120 | 5% / 3% | 19% / 6% | 50% / 8% | 10% | 9% |
-| Annual | 240 | 6% / 4% | 15% / 4% | 50% / 8% | 11% | 8% |
-| Quarterly | 20 | 4% / 2% | 12% / 4% | 37% / **18%** | 8% | **18%** |
-| Quarterly | 40 | 5% / 2% | 15% / 4% | 45% / 10% | 11% | 12% |
-| Quarterly | 80 | 5% / 2% | 18% / 4% | 49% / 7% | 11% | 9% |
-| Monthly | 60 | 4% / 2% | 15% / 3% | 44% / 7% | 7% | 9% |
-| Monthly | 120 | 4% / 2% | 19% / 4% | 49% / 5% | 10% | 9% |
-| Monthly | 240 | 5% / 3% | 16% / 5% | 50% / 6% | 12% | 8% |
+| Series | n | AR(1) = 0: raw / corrected | 0.4: raw / corrected | 0.8: raw / corrected | 0.95: raw / corrected | Random walk: raw / corrected | AR + noise: corrected | Skewed: corrected |
+|---|---|---|---|---|---|---|---|---|
+| Annual | 20 | 4% / 2% | 16% / 4% | 44% / 10% | 60% / **15%** | 64% / **17%** | 8% | 11% |
+| Annual | 30 | 5% / 2% | 19% / 5% | 47% / 9% | 67% / **16%** | 74% / **22%** | 10% | 10% |
+| Annual | 40 | 5% / 2% | 19% / 5% | 50% / 8% | 70% / **17%** | 76% / **22%** | 11% | 11% |
+| Annual | 60 | 4% / 2% | 18% / 5% | 49% / 8% | 70% / **14%** | 82% / **25%** | 11% | 10% |
+| Annual | 120 | 5% / 3% | 18% / 5% | 50% / 6% | 74% / **13%** | 86% / **26%** | 12% | 8% |
+| Annual | 240 | 6% / 4% | 17% / 4% | 49% / 6% | 75% / 11% | 91% / **33%** | 10% | 7% |
+| Quarterly | 20 | 4% / 2% | 12% / 3% | 36% / 8% | 55% / 12% | 60% / **15%** | 6% | 10% |
+| Quarterly | 40 | 4% / 2% | 16% / 4% | 44% / 8% | 66% / **15%** | 76% / **21%** | 10% | 11% |
+| Quarterly | 80 | 5% / 2% | 19% / 5% | 49% / 7% | 71% / **13%** | 85% / **27%** | 10% | 9% |
+| Monthly | 60 | 4% / 2% | 15% / 4% | 44% / 6% | 68% / 12% | 79% / **20%** | 8% | 8% |
+| Monthly | 120 | 5% / 2% | 17% / 4% | 47% / 6% | 71% / 11% | 86% / **28%** | 9% | 8% |
+| Monthly | 240 | 5% / 3% | 18% / 5% | 49% / 6% | 74% / 10% | 91% / **31%** | 11% | 8% |
 
 - The correction is near 5% for moderate autocorrelation (0.4), and cautious when there is none. With strong autocorrelation
-  (0.8) it stays at 5 to 10% in long series, and up to 12% in skewed or noisy data, without a note in the output.
-- It is not enough in short, strongly persistent series. The script writes a note below 60 values, or when the series is
-  worth fewer than 8 independent values (`n / variance_inflation`). Then do not claim a trend from a p just below 0.05.
+  (0.8) it stays at 6 to 10%, and up to 12% in skewed or noisy data.
+- It is not enough in very persistent series: 10 to 17% with AR(1) 0.95, and 15 to 33% in a random walk, where more years make
+  it worse. No test separates a trend from slow random change there: explain the change with covariates instead.
+- The script writes a note below 60 values, when the series is worth fewer than 8 independent values
+  (`n / variance_inflation`), and when the estimated AR(1) is 0.9 or more. Then do not claim a trend from a p just below 0.05.
+  The estimate is uncertain, so up to 13% of the series from a random walk still give a false trend without a note.
 - Cycles of several years (such as El Nino) or long memory are not AR(1), and the rate can be higher than in the table.
 
 ## Reading the result

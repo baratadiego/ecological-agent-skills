@@ -82,7 +82,8 @@ The BACI estimator is only valid if Control and Impact groups had parallel traje
 - Do NOT proceed with standard BACI as if causal
 - Report the pre-disturbance divergence explicitly in the report
 - Discuss whether the baseline difference confounds the impact estimate
-- Consider DiD (difference-in-differences) with covariate adjustment, or report as "observed difference" rather than causal impact
+- Consider matched controls, covariates that explain the divergence, or site trends if there are enough earlier surveys;
+  otherwise report as "observed difference" rather than causal impact
 
 **Document in `decision_log.md`:** the test result (estimate, 95% CI, df, p-value) and the action taken.
 

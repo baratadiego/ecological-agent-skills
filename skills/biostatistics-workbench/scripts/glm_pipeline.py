@@ -70,6 +70,10 @@ def read_table(path) -> pd.DataFrame:
         data = pd.read_csv(path, dtype=str, keep_default_na=False, encoding="utf-8-sig")
     except UnicodeDecodeError:
         raise InputError(f"{path} has characters that are not UTF-8. Save the file as CSV UTF-8.") from None
+    except (pd.errors.EmptyDataError, pd.errors.ParserError) as e:
+        raise InputError(f"{path} is empty or is not a regular table: {e}") from None
+    if not isinstance(data.index, pd.RangeIndex):                # the first column became row names
+        raise InputError(f"{path}: the rows have more values than the header. Correct the commas.")
     data.columns = data.columns.str.strip()
     data = data.loc[:, ~data.columns.duplicated()].apply(lambda x: x.str.strip())
 

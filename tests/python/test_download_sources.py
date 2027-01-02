@@ -459,6 +459,9 @@ class TestGbifRun:
                 if name == "Panthera onca":
                     return response(200, {"usageKey": 5219426, "rank": "SPECIES", "matchType": "EXACT",
                                           "scientificName": "Panthera onca (Linnaeus, 1758)"})
+                if name == "Panthera oncca":
+                    return response(200, {"usageKey": 5219426, "rank": "SPECIES", "matchType": "FUZZY",
+                                          "canonicalName": "Panthera onca", "scientificName": "Panthera onca (Linnaeus, 1758)"})
                 if name == "Felis onca":
                     return response(200, {"usageKey": 2435226, "acceptedUsageKey": 5219426, "rank": "SPECIES",
                                           "matchType": "EXACT", "status": "SYNONYM", "species": "Panthera onca",
@@ -521,6 +524,13 @@ class TestGbifRun:
         assert read_csv(gbif.out, "occurrences_raw_GBIF_*.csv")["key"].is_unique
         assert sum(q.get("offset") == [0] for q in gbif.searches) == 21   # 12 months of 2020, 18 years two by two
 
+    def test_spelling_error_gives_a_warning_and_the_correct_name(self, gbif, monkeypatch, caplog):
+        gbif.n = 20
+        assert self.run(gbif, monkeypatch, "br", species="Panthera oncca") == 0
+        assert "GBIF has no 'Panthera oncca'. Downloading the closest name, Panthera onca" in caplog.text
+        assert "Name in GBIF: Panthera onca (match: FUZZY)" in self.meta(gbif)
+        assert all(q["country"] == ["BR"] and q["checklistKey"] == [gbif.mod.BACKBONE] for q in gbif.searches)
+
     def test_month_above_the_fast_part_of_a_search_is_cut(self, gbif, monkeypatch):
         gbif.n, gbif.one_month = 12000, True
         assert self.run(gbif, monkeypatch) == 0
@@ -532,6 +542,8 @@ class TestGbifRun:
         assert self.run(gbif, monkeypatch, "BR") == 0
         self.check_uncertainty(gbif, within=1, missing=1, above=1)
         predicates = {p["key"]: p.get("values", p.get("value")) for p in gbif.posted[0]["predicate"]["predicates"]}
+        if "checklistKey" in inspect.signature(gbif.mod.occ.download).parameters:      # pygbif 0.7: another taxonomy by default
+            assert gbif.posted[0]["checklistKey"] == gbif.mod.BACKBONE
         assert predicates["BASIS_OF_RECORD"] == ["HUMAN_OBSERVATION", "MACHINE_OBSERVATION", "PRESERVED_SPECIMEN"]
         assert predicates["COUNTRY"] == "BR" and "COORDINATE_UNCERTAINTY_IN_METERS" not in predicates
         assert "DOI: 10.15468/dl.test" in self.meta(gbif)

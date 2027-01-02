@@ -38,7 +38,7 @@ script with the variances of your own data.
 
 | Survey design | Notes |
 |--------------|-------|
-| 1 before + 1 after | Inadequate — cannot estimate background variance |
+| 1 before + 1 after | Inadequate — earlier trends cannot be checked, and one unusual survey drives the result |
 | 2 before + 2 after | Marginal — 80% power needs 17 sites per group for d=1.0 and 64 for d=0.5 |
 | **3 before + 3 after** | **Minimum recommended** |
 | 4 before + 4 after | Preferred for publication; allows seasonal coverage |
@@ -124,6 +124,11 @@ cat("change_variance:  ", 2 * v$vcov[v$grp == "site:period"], "\n")
 
 ### Option B: From literature
 Search for studies with the same response variable (e.g., bird abundance, fish CPUE) and same habitat type. Extract reported SD and use σ² = SD².
+Most published SDs are among sites, so they overstate `variance_estimate`.
+
+With a variance from Option A or B, give the effect in the units of the response: effect = d × √`variance_estimate`.
+
+Rough values, without a source:
 
 | Common ecological responses | Typical CV | Approx. σ² (if mean = 10) |
 |----------------------------|-----------|--------------------------|
@@ -139,23 +144,12 @@ Use σ² = 1.0, which puts the effect size in units of the SD between surveys. R
 
 ---
 
-## 6. Ecologically Relevant Effect Sizes by Impact Type
+## 6. Which Effect Size?
 
-Rough starting points when no pilot data are available. The values were not checked against the sources listed.
-They are for the BACI interaction term (difference in differences), in SDs between surveys.
+Use the smallest change that would matter for the decision, or the effect measured in a published study of a similar
+impact and response. No typical effects by type of impact are listed here: no source was found for them.
 
-| Impact type | Typical detectable effect (d) | Response variable | Source |
-|------------|------------------------------|-------------------|--------|
-| **Road construction** | 0.4–0.8 | Bird/mammal abundance within 500 m | Trombulak & Frissell (2000) |
-| **Dam / reservoir** | 0.6–1.2 | Fish species richness, benthic community | Poff et al. (2007) |
-| **Deforestation (partial)** | 0.5–0.9 | Bird richness, amphibian abundance | Barlow et al. (2007) |
-| **Mining (artisanal)** | 0.8–1.5 | Benthic invertebrate richness | Dudgeon et al. (2006) |
-| **Invasive species introduction** | 0.3–0.7 | Native species richness | Blackburn et al. (2014) |
-| **Agricultural expansion** | 0.5–1.0 | Pollinator abundance, bird richness | Benton et al. (2003) |
-| **Protected area establishment** | 0.2–0.5 | Large mammal density (10–15 yr lag) | Craigie et al. (2010) |
-| **Ecological restoration** | 0.3–0.6 | Vegetation cover, bird diversity | Benayas et al. (2009) |
-
-**Note:** With 4 surveys per site, 80% power needs 17 sites per group for an effect of 1.0, 26 for 0.8 and 64 for 0.5, even when all sites change alike. Small effects are out of reach of most BACI studies.
+**Note:** With 4 surveys per site, 80% power needs 17 sites per group for an effect of 1.0 SD between surveys, 26 for 0.8 and 64 for 0.5, even when all sites change alike. Small effects are out of reach of most BACI studies.
 
 ---
 
@@ -165,7 +159,7 @@ They are for the BACI interaction term (difference in differences), in SDs betwe
 |---------|-------------|------------|
 | Control sites too close to impact | Spillover contamination | Distance ≥ max dispersal distance |
 | Surveys only in impact-accessible season | Seasonal confounding | Stratified survey schedule |
-| Single impact site | No spatial replication — can't compute error | Always ≥ 3 impact sites |
+| Single impact site | No spatial replication — can't compute error | ≥ 5 impact sites |
 | Starting surveys after impact begins | No before data | Anticipate impacts; survey pre-emptively |
 | Ignoring spatial autocorrelation | Inflated degrees of freedom | Use spatial mixed models (glmmTMB) |
 | Unbalanced loss of sites | Post-hoc unbalanced design | Monitor site accessibility; have spare sites |
@@ -174,7 +168,7 @@ They are for the BACI interaction term (difference in differences), in SDs betwe
 
 ## References
 
-- Underwood, A.J. (1994). On beyond BACI. *Ecological Applications*, 4(1), 3–15. [https://doi.org/10.2307/1942083](https://doi.org/10.2307/1942083)
-- Stewart-Oaten, A. & Bence, J.R. (2001). Temporal and spatial variation. *Ecological Monographs*, 71(2), 305–339. [https://doi.org/10.1890/0012-9615(2001)071[0305:TASVI]2.0.CO;2](https://doi.org/10.1890/0012-9615(2001)071[0305:TASVI]2.0.CO;2)
+- Underwood, A.J. (1994). On beyond BACI: sampling designs that might reliably detect environmental disturbances. *Ecological Applications*, 4(1), 3–15. [https://doi.org/10.2307/1942110](https://doi.org/10.2307/1942110)
+- Stewart-Oaten, A. & Bence, J.R. (2001). Temporal and spatial variation in environmental impact assessment. *Ecological Monographs*, 71(2), 305–339. [https://doi.org/10.1890/0012-9615(2001)071[0305:TASVIE]2.0.CO;2](https://doi.org/10.1890/0012-9615(2001)071[0305:TASVIE]2.0.CO;2)
 - Rosenbaum, P.R. & Rubin, D.B. (1983). The central role of the propensity score. *Biometrika*, 70(1), 41–55. [https://doi.org/10.1093/biomet/70.1.41](https://doi.org/10.1093/biomet/70.1.41)
 - Cohen, J. (1988). *Statistical Power Analysis for the Behavioral Sciences* (2nd ed.). Lawrence Erlbaum Associates.

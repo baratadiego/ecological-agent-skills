@@ -54,8 +54,9 @@ dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
 occ   <- tryCatch(select_species(read.csv(occ_csv), species), error = function(e)
   fail("%s: %s. Give one of these names with --species=", occ_csv, conditionMessage(e)))
 stack <- terra::rast(stack_tif)
+names(stack) <- valid_names(names(stack))
 if (!is.null(sel_txt)) {
-  keep <- intersect(trimws(readLines(sel_txt)), names(stack))
+  keep <- intersect(make.names(trimws(readLines(sel_txt))), names(stack))
   if (length(keep) == 0) fail("No predictor in %s matches the raster layers: %s", sel_txt, paste(names(stack), collapse = ", "))
   stack <- stack[[keep]]
 }

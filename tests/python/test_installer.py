@@ -74,6 +74,7 @@ def old_installation(shared, skills=None):
             write(skills / s / ".ecological-agent-skills", "3.2.1\n", age=50)
     for w in removed("workflows"):
         write(shared / "workflows" / w / "WORKFLOW.md")
+    write(shared / "examples" / "impact" / "ecosystem_services_atlantic_forest.md")
     write(shared / "skills" / "SKILL_INDEX.json", json.dumps(index))
     write(shared / "AGENT_CONTEXT.md", age=50)
 
@@ -118,6 +119,7 @@ def test_custom_path_loses_only_what_an_older_version_left(tmp_path):
     assert r.returncode == 0, r.stderr
     assert {p.name for p in (tmp_path / "b" / "skills").iterdir() if p.is_dir()} == {p.parent.name for p in ROOT.glob("skills/*/SKILL.md")}
     assert changed.exists() and str(changed.parent) in r.stderr
+    assert {p.name for p in (tmp_path / "b/examples/impact").iterdir()} == {p.name for p in (ROOT / "examples/impact").iterdir()}
 
 
 def test_gemini_install_puts_the_skills_where_gemini_looks(tmp_path):
@@ -191,3 +193,10 @@ def test_custom_path_update_keeps_a_file_that_older_versions_did_not_copy(tmp_pa
     r = install(tmp_path, "--path", ".")
     assert r.returncode == 1 and str(mine) in r.stderr
     assert mine.read_text(encoding="utf-8") == "flask"
+
+
+def test_path_needs_a_folder_and_not_another_option(tmp_path):
+    for args in (["--path"], ["--path", "--claude"]):
+        r = install(tmp_path, *args)
+        assert r.returncode == 1 and "--path requires a directory" in r.stderr
+    assert not list(tmp_path.iterdir())

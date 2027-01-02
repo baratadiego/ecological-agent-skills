@@ -37,3 +37,15 @@ Problems encountered with packages or configurations that may affect users of th
 - **Solution:** look the species up at <https://www.iucnredlist.org>, or write the request with `rredlist` 1.0 or later and a version 4 key.
 - **Reported:** 2027-01-01
 - **Status:** Open
+
+---
+
+## Issue: GBIF downloads use a taxonomy that GBIF no longer updates
+
+- **Skill affected:** ecological-data-foundation
+- **Scripts:** `download_from_gbif.R`, `download_from_gbif.py`
+- **Symptom:** a name published or changed recently is not found, or is treated as another species.
+- **Cause:** both scripts ask for the GBIF Backbone Taxonomy. GBIF is moving to the Catalogue of Life, which `rgbif` 3.9 and `pygbif` 0.7 use by default, but there many records still come without a name in the column `species` (47% of 300 records of *Lontra longicaudis*), and the next scripts need it.
+- **Solution:** check the line `Name in GBIF` in `download_metadata_*.txt`. For a new name, download with the earlier accepted name.
+- **Reported:** 2027-01-02
+- **Status:** Open

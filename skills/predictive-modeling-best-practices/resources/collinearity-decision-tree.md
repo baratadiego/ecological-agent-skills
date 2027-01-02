@@ -49,7 +49,7 @@ Any VIF > 5?
 | Predictor | VIF | Max_pairwise_r | Decision | Justification |
 |-----------|-----|----------------|----------|---------------|
 | bio1 | 2.3 | 0.61 | Keep | Key temperature variable |
-| bio4 | 8.7 | 0.83 | Remove | Collinear with bio1 |
+| bio4 | 8.7 | 0.83 | Remove | Collinear with bio7 |
 | bio12 | 1.9 | 0.45 | Keep | Key precipitation variable |
 
 ## Common Collinear Groups in Bioclimatic Variables

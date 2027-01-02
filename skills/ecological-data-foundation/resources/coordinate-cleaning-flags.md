@@ -6,22 +6,31 @@ Based on the `CoordinateCleaner` R package flag system.
 
 | Flag | Description | Default threshold | Action |
 |------|-------------|------------------|--------|
-| `.cap` | Coordinates at capital city | 0.1° radius | Flag and investigate |
-| `.cen` | Coordinates at country centroid | 0.1° radius | Flag and investigate |
-| `.gbif` | Coordinates at GBIF headquarters | 0.1° radius | Remove |
-| `.inst` | Coordinates at known herbarium/museum | 0.1° radius | Flag and investigate |
+| `.val` | Missing coordinates, or outside the valid range | lat [-90,90], lon [-180,180] | Remove |
+| `.zer` | Longitude or latitude equal to 0, or near (0, 0) | 0.5° around (0, 0) | Remove |
+| `.gbf` | Coordinates at GBIF headquarters | 1 km | Remove |
+| `.cap` | Coordinates at capital city | 10 km | Flag and investigate |
+| `.cen` | Coordinates at country or province centroid | 1 km | Flag and investigate |
+| `.inst` | Coordinates at known herbarium/museum | 100 m | Flag and investigate |
 | `.sea` | Coordinates in the ocean (for terrestrial taxa) | — | Flag and investigate |
-| `.val` | Coordinates outside valid range | lat [-90,90], lon [-180,180] | Remove |
-| `.zero` | Coordinates exactly at (0, 0) | — | Remove |
 | `.equ` | Identical lat and lon values | — | Flag and investigate |
-| `.dup` | Identical coordinates to another record | — | Flag; keep one |
-| `.env` | Environmental outlier (extreme value in predictor space) | Mahalanobis distance p < 0.025 | Flag and investigate |
-| `.out` | Spatial outlier (geographic distance from main cluster) | 7 MADs from median | Flag and investigate |
+| `.otl` | Spatial outlier (far from the other records of the species) | `quantile` method, multiplier 5 | Flag and investigate |
+| `.dpl` | Identical coordinates to another record (only with the test `duplicates`) | — | Flag; keep one |
+
+Flags are `FALSE` for a suspect record. Defaults are those of `clean_coordinates()` in version 3.0.1.
 
 ## Recommended Workflow (R)
 
+`clean_occurrences.R` sets apart every flagged record in `flagged_records.csv`: check that file before you discard them. By hand:
+
 ```r
 library(CoordinateCleaner)
+
+# Land polygon with a buffer, so that coastal records are not flagged
+data("buffland", package = "CoordinateCleaner")
+land <- terra::unwrap(buffland)
+
+occ_df <- cc_val(occ_df)   # removes invalid coordinates: clean_coordinates() stops if there are any
 
 flags <- clean_coordinates(
   x = occ_df,
@@ -29,16 +38,15 @@ flags <- clean_coordinates(
   lat = "decimalLatitude",
   species = "species",
   tests = c("capitals", "centroids", "equal", "gbif",
-            "institutions", "seas", "urban", "validity", "zeros"),
-  capitals_rad = 10000,   # 10 km radius
-  centroids_rad = 1000,   # 1 km radius
-  seas_ref = "buffland"   # use buffered land polygon
+            "institutions", "seas", "zeros"),
+  seas_ref = land
 )
 
-# Inspect flags
+# Remove the plain errors; look at the other flags one by one
 summary(flags)
-occ_clean <- occ_df[flags$.summary, ]
-occ_flagged <- occ_df[!flags$.summary, ]
+error     <- !flags$.zer | !flags$.gbf
+to_review <- occ_df[!error & !flags$.summary, ]
+occ_clean <- occ_df[!error, ]   # includes to_review until you decide
 ```
 
 ## Known Country Centroid Coordinates (South America)
@@ -54,13 +62,13 @@ occ_flagged <- occ_df[!flags$.summary, ]
 
 ## Ocean Check for Terrestrial Taxa
 
-Use `cc_sea()` with a buffered land polygon (0.5–1° buffer) to avoid incorrectly flagging coastal records:
+Use `cc_sea()` with the same buffered land polygon to avoid incorrectly flagging coastal records:
 
 ```r
 occ_sea_checked <- cc_sea(
   x = occ_df,
   lon = "decimalLongitude",
   lat = "decimalLatitude",
-  ref = buffland  # load from CoordinateCleaner package
+  ref = land
 )
 ```

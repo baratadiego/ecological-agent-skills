@@ -53,7 +53,7 @@ Guides the agent through the complete species distribution / ecological niche mo
 | `ensemble_sd.tif` | Uncertainty (SD across algorithms) |
 | `cv_performance.csv` | AUC and TSS in each cross-validation fold |
 | `cv_predictions.csv` | Predictions for the points left out of each fold; input of `validate_sdm` |
-| `variable_importance.csv` | Predictor contributions |
+| `variable_importance.csv` | Loss of AUC when each predictor is shuffled, per algorithm |
 | `response_curves.png` | Marginal response per predictor |
 | `sdm_report.md` | Full methodological narrative |
 
@@ -68,7 +68,9 @@ Guides the agent through the complete species distribution / ecological niche mo
 
 ### 2. Background / Pseudo-absence Sampling
 - Sample background within the calibration area (or a bias-corrected version)
-- Ratio: 1:1 to 1:10 (occurrences : background); document choice
+- Number: for MaxEnt, GLM and GAM, 10,000 cells (`background_n`), or all cells if there are fewer; in GLM and GAM give
+  presences and background the same total weight. BRT and RF do better with as many background points as presences,
+  averaged over several runs (Barbet-Massin et al. 2012, doi:10.1111/j.2041-210X.2011.00172.x). The scripts use one background for all algorithms. Document the choice
 - For pseudo-absence methods: apply geographic or environmental constraints
 
 ### 3. Predictor Stack and Selection
@@ -141,7 +143,7 @@ are written by the agent, not by a script.
 | n_occurrences < 10 | Insufficient data for reliable model fitting | Do not fit model; use literature-based range map with explicit caveat |
 | 10 ≤ n_occurrences < 30 | Low sample size — model may be unreliable | Proceed with caution; apply high regularisation (RM ≥ 2); report uncertainty |
 | AUC_test < 0.7 | Potentially poor discriminative ability, OR a species that uses most of the area | **First, diagnose the cause:** (1) Plot marginal response curves — if presences span most of the available gradient, low AUC may reflect ecological reality (generalist species), NOT a poor model. Document as "generalist species; AUC expected to be low". (2) If presences cluster in a narrow range and AUC is still low, the model is genuinely poor — revise predictor set, expand calibration grid, check coordinate quality and spatial autocorrelation. See: Lobo et al. 2008 (Glob. Ecol. Biogeogr.), Warren & Seifert 2011 |
-| MESS/MOP extrapolation > 20% of projection area | Model projecting into novel environmental conditions | Mask novel-condition areas in final map; report extrapolation extent in report |
+| Cells with MOP = 0 or MESS < 0 | At least one predictor outside its calibration range | Mask them in the final map and report their share. Above 30% the extrapolation is severe: follow `extrapolation-risk-guide.md` of `model-validation-and-uncertainty` |
 | ΔAICc between top models < 2 | Top model is not clearly best | Use ensemble of top models; report Akaike weights alongside mean suitability map |
 
 ---
@@ -206,7 +208,7 @@ are written by the agent, not by a script.
 
 ## Notes
 
-- Follow the ODMAP (Overview of Data and Methods in Presence-Absence Modeling) reporting standard
+- Follow the ODMAP reporting standard (Overview, Data, Model, Assessment and Prediction; Zurell et al. 2020, doi:10.1111/ecog.04960)
 - Always mask predictions to the calibration area unless explicitly projecting to novel regions
 - Climate projections should use multiple GCMs and report uncertainty across models
 - Use Python 3.11 to 3.13; later versions are not supported yet

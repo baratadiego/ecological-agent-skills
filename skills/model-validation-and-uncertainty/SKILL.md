@@ -74,8 +74,8 @@ Guides the agent through rigorous evaluation of any fitted model: computing perf
 - With background points instead of absences, calibration has no meaning: use the Boyce index
 
 ### 4. Threshold Selection (for binary predictions)
-- Maximise TSS (Youden's J)
-- Maximise Sensitivity + Specificity
+- Maximise TSS (Youden's J), the same as maximising Sensitivity + Specificity
+- 10th percentile or minimum training presence (presence-only data)
 - Fixed prevalence-based threshold
 - Document chosen threshold and rationale
 

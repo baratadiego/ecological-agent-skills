@@ -62,7 +62,7 @@ def baci_power(n_s: int, n_sv: int, eff: float, var_est: float, a: float, site_v
     df = 2 * n_s - 2
     ncp = eff / math.sqrt(var_change) * math.sqrt(n_s / 2.0)
     t_crit = stats.t.ppf(1.0 - a / 2.0, df)
-    return float(1.0 - (stats.nct.cdf(t_crit, df, ncp) - stats.nct.cdf(-t_crit, df, ncp)))
+    return float(stats.nct.sf(t_crit, df, ncp) + stats.nct.sf(t_crit, df, -ncp))   # cdf(-t_crit) is NaN for a large ncp
 
 
 def find_min_n(target_power: float, vary: str, fixed_n: int, eff: float,

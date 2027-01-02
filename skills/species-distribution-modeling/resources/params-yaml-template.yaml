@@ -34,7 +34,7 @@ data:
   predictor_resolution: "2.5 arcmin"
   predictor_version: "2.1"
   study_area_source: "IBGE biome boundaries 2019"
-  baseline_period: ["2000-01-01", "2020-12-31"]
+  baseline_period: ["1970-01-01", "2000-12-31"]
 
 spatial:
   project_crs: "EPSG:4326"
@@ -70,7 +70,7 @@ modeling:
   collinearity_vif_threshold: 5
   collinearity_r_threshold: 0.70
   primary_metric: "TSS"
-  threshold_method: "P10"           # P10 | MTP | MaxTSS (needs true absences)
+  threshold_method: "P10"           # P10 | MTP | MaxTSS (with background data, the TSS value depends on the area)
   ensemble_method: "weighted_mean_AUC"  # weighted_mean_AUC | weighted_mean_TSS | mean
 
 hyperparameters:

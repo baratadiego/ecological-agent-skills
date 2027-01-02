@@ -185,7 +185,7 @@ out(ev[, c(show, "occasion")], "independent_records.csv")
 # ── 5. Detection histories, effort, covariates, RAI ───────────────────────────
 for (s in seq_along(species)) {
   y <- ifelse(effort > 0, 0L, NA)
-  e <- ev[ev$species == species[s], ]
+  e <- rec[rec$species == species[s], ]                    # every photo: an occasion can hold photos and no new event
   y[cbind(e$row, occasion[e$day])] <- 1L
   colnames(y) <- occ_name
   out(data.frame(site = st$station, y), sprintf("detection_history_%s.csv", safe[s]))

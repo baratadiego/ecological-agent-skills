@@ -4,5 +4,5 @@ AUC (spatial blocks),outputs/sdm/cv_performance.csv,auc_ensemble,mean,0.741,0.04
 TSS (spatial blocks),outputs/sdm/cv_performance.csv,tss_ensemble,mean,0.424,0.08
 AUC of MaxEnt alone,outputs/sdm/cv_performance.csv,auc_maxent,mean,0.743,0.04
 AUC of random forest alone,outputs/sdm/cv_performance.csv,auc_rf,mean,0.636,0.06
-Suitable area (million km2),outputs/sdm/prediction_summary.csv,suitable_area_km2,mean,5.01e6,0.5e6
-Suitable part of the area (%),outputs/sdm/prediction_summary.csv,pct_suitable,mean,38.71,4
+Suitable area (million km2),outputs/sdm/prediction_summary.csv,suitable_area_km2,mean,7.35e6,0.75e6
+Suitable part of the area (%),outputs/sdm/prediction_summary.csv,pct_suitable,mean,56.81,6

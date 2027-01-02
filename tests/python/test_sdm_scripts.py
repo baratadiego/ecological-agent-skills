@@ -15,6 +15,7 @@ import pytest
 rasterio = pytest.importorskip("rasterio")
 yaml = pytest.importorskip("yaml")
 pytest.importorskip("sklearn")
+import rasterio.warp                         # noqa: E402
 from rasterio.transform import from_origin  # noqa: E402
 from scipy.ndimage import gaussian_filter   # noqa: E402
 
@@ -85,6 +86,9 @@ def test_pipeline_recovers_truth_and_projection_matches(sim):
     assert pd.read_csv(out / "cv_performance.csv")["auc_ensemble"].mean() > 0.6
     assert "spatial block CV" in (out / "sdm_report.md").read_text(encoding="utf-8")
     s1 = pd.read_csv(out / "prediction_summary.csv").iloc[0]
+    # From the presences left out of each fold: the models memorise the ones they were fitted to
+    cv = pd.read_csv(out / "cv_predictions.csv")
+    assert s1["threshold_value"] == pytest.approx(cv.loc[cv["observed"] == 1, "predicted"].quantile(0.1), abs=1e-3)
     # Sphere of equal area: R^2 * dlon * (sin lat1 - sin lat2), about 773,000 km2
     assert s1["total_area_km2"] == pytest.approx(773_070, rel=0.01)
 
@@ -103,6 +107,13 @@ def test_pipeline_recovers_truth_and_projection_matches(sim):
     run("predict_distribution.py", out / "ensemble_models.pkl", "warm.tif", "warm", "--scenario", "ssp585",
         cwd=sim["dir"])
     assert pd.read_csv(sim["dir"] / "warm/prediction_summary.csv")["pct_novel_climate"][0] == 100
+    warm[:] = 0
+    warm[0, :30] = 20                               # the northern half: half of the cells, more than half of the area
+    write_stack(sim["dir"] / "half.tif", warm, NAMES)
+    run("predict_distribution.py", out / "ensemble_models.pkl", "half.tif", "half", cwd=sim["dir"])
+    north = np.sin(np.radians([7, 11, 15]))
+    assert pd.read_csv(sim["dir"] / "half/prediction_summary.csv")["pct_novel_climate"][0] == \
+        pytest.approx(100 * (north[1] - north[0]) / (north[2] - north[0]), abs=0.01)
 
 
 def test_table_input_uses_spatial_folds_and_cv_fold_column(sim):
@@ -222,3 +233,36 @@ def test_background_is_shared_when_presences_sit_in_one_corner():
     fold = sdm_common.spatial_blocks(x, y, pa, 5, 300)
     n = pd.crosstab(fold, pa)
     assert n[0].min() > 120 and n[0].max() < 280 and n[1].min() >= 10
+
+
+def test_cell_areas_are_true_areas_in_any_projection():
+    """Web Mercator, the projection of most web maps, makes areas at 55 degrees three times too large."""
+    degrees = sdm_common.cell_areas_km2(from_origin(-5, 60, .1, .1), rasterio.CRS.from_epsg(4326), (100, 100)).sum()
+    left, bottom, right, top = rasterio.warp.transform_bounds("EPSG:4326", "EPSG:3857", -5, 50, 5, 60)
+    mercator = from_origin(left, top, (right - left) / 80, (top - bottom) / 90)
+    assert sdm_common.cell_areas_km2(mercator, rasterio.CRS.from_epsg(3857), (90, 80)).sum() == pytest.approx(degrees, rel=.005)
+    equal_area = from_origin(-5e6, 4e6, 5000, 5000)
+    np.testing.assert_allclose(sdm_common.cell_areas_km2(equal_area, rasterio.CRS.from_epsg(6933), (120, 130)), 25, rtol=1e-3)
+    with pytest.raises(ValueError, match="no CRS"):
+        sdm_common.cell_areas_km2(equal_area, None, (120, 130))
+
+
+def test_a_stack_without_crs_takes_the_one_of_the_points_or_stops(sim):
+    with rasterio.open(sim["dir"] / "stack.tif") as src:
+        profile, cube = {**src.profile, "crs": None}, src.read()
+    with rasterio.open(sim["dir"] / "nocrs.tif", "w", **profile) as dst:
+        dst.write(cube)
+        for i, n in enumerate(NAMES):
+            dst.set_band_description(i + 1, n)
+    for f in ("occ", "bg"):
+        pd.read_csv(sim["dir"] / f"{f}.csv").set_axis(["x", "y"], axis=1).to_csv(sim["dir"] / f"{f}_xy.csv", index=False)
+
+    def with_data(name, **data):
+        return fit({**sim, "params": {**sim["params"], "data": {**sim["params"]["data"], **data}}}, name, algorithms=["random_forest"])
+    r, out = with_data("nocrs", predictors_stack="nocrs.tif")
+    assert r.returncode == 0 and "has no CRS. Assuming the CRS of the points (EPSG:4326)" in r.stdout + r.stderr
+    assert pd.read_csv(out / "prediction_summary.csv")["total_area_km2"][0] == pytest.approx(773_070, rel=.01)
+    with rasterio.open(out / "suitability_current.tif") as src:
+        assert src.crs.to_epsg() == 4326
+    r, _ = with_data("nothing", predictors_stack="nocrs.tif", occurrences="occ_xy.csv", background="bg_xy.csv")
+    assert r.returncode == 1 and "Neither the raster nor the points have a CRS" in r.stdout + r.stderr

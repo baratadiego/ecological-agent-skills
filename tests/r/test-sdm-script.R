@@ -67,12 +67,17 @@ test_that("fitting recovers the simulated distribution and projection reuses the
   for (a in unique(vi$algorithm)) {
     v <- vi[vi$algorithm == a, ]; expect_equal(v$variable[which.max(v$importance)], "driver", info = a)
   }
+  expect_setequal(vi$algorithm, c("MaxEnt", "BRT", "RandomForest"))       # one measure for all: loss of AUC
+  expect_true(all(abs(vi$importance) < 1))
   expect_gt(mean(read.csv(file.path(res$out, "cv_performance.csv"))$auc_ensemble), 0.6)
 
   # About 773,000 km2 for 8 x 8 degrees at 7-15 S; ignoring latitude gives 793,000
   s1 <- read.csv(file.path(res$out, "prediction_summary.csv"))
   expect_equal(s1$total_area_km2, sum(terra::expanse(suit, unit = "km")$area), tolerance = 1e-4)
   expect_equal(s1$threshold_method, "P10")
+  # From the presences left out of each fold: the models memorise the ones they were fitted to
+  cv <- read.csv(file.path(res$out, "cv_predictions.csv"))
+  expect_equal(s1$threshold_value, unname(quantile(cv$predicted[cv$observed == 1], 0.1)), tolerance = 1e-3)
 
   report <- readLines(file.path(res$out, "sdm_report.md"), encoding = "UTF-8")
   expect_true(any(grepl("Cross-validation:.*spatial block CV", report)))
@@ -94,12 +99,18 @@ test_that("fitting recovers the simulated distribution and projection reuses the
   terra::writeRaster(sim$stack, file.path(sim$dir, "scen", "a_current.tif"))
   warm <- sim$stack; warm[["driver"]] <- warm[["driver"]] + 20
   terra::writeRaster(warm, file.path(sim$dir, "scen", "ssp585_2070.tif"))
+  north <- terra::init(warm[[1]], "y") > -11                  # half of the cells, but more than half of the area
+  half <- sim$stack * 0; half[["driver"]] <- 20 * north
+  terra::writeRaster(half, file.path(sim$dir, "scen", "ssp585_half.tif"))
   sc <- file.path(sim$dir, "scen_out")
   expect_success(run_script("project_scenarios.R",
     c(file.path(res$out, "ensemble_models.rds"), file.path(sim$dir, "scen"), sc), sim$dir))
   cmp <- read.csv(file.path(sc, "scenario_comparison.csv"))
   expect_equal(cmp$suitable_area_km2[1], s1$suitable_area_km2, tolerance = 1e-4)
-  expect_equal(cmp$pct_novel_climate[2], 100)
+  expect_equal(cmp$pct_novel_climate[cmp$scenario == "ssp585_2070"], 100)
+  area <- terra::values(terra::cellSize(north, unit = "km"))[, 1]
+  expect_equal(cmp$pct_novel_climate[cmp$scenario == "ssp585_half"],
+               100 * sum(area[terra::values(north)[, 1] == 1]) / sum(area), tolerance = 1e-3)
 })
 
 test_that("a projected raster works with longitude/latitude points, and settings are obeyed", {
@@ -205,4 +216,23 @@ test_that("background is shared between folds when presences sit in one corner",
   pa <- rep(1:0, c(100, 1000))
   n <- table(h$own_spatial_blocks(x, y, pa, 5, 300), pa)
   expect_gt(min(n[, "0"]), 120); expect_lt(max(n[, "0"]), 280); expect_gte(min(n[, "1"]), 10)
+})
+
+test_that("layer names that R formulas do not accept are changed in every script", {
+  need_sdm_packages()
+  sim <- simulate_species()
+  names(sim$stack) <- c("CHELSA_bio1_1981-2010_V.2.1", "CHELSA_bio12_1981-2010_V.2.1", "2nd layer")
+  terra::writeRaster(sim$stack, file.path(sim$dir, "stack.tif"), overwrite = TRUE)
+  writeLines(names(sim$stack)[1:2], file.path(sim$dir, "sel.txt"))
+  res <- fit(sim, function(p) {
+    p$modeling$algorithms <- list("maxent"); p$data$selected_predictors <- file.path(sim$dir, "sel.txt"); p })
+  expect_success(res$log)
+  expect_true(any(grepl("CHELSA_bio1_1981-2010_V.2.1 -> CHELSA_bio1_1981.2010_V.2.1", res$log, fixed = TRUE)))
+  # MaxEnt alone also gets a table of importance
+  vi <- read.csv(file.path(res$out, "variable_importance.csv"))
+  expect_equal(vi$variable[which.max(vi$importance)], "CHELSA_bio1_1981.2010_V.2.1")
+  expect_success(run_script("predict_distribution.R",
+    c(file.path(res$out, "ensemble_models.rds"), file.path(sim$dir, "stack.tif"), file.path(sim$dir, "proj")), sim$dir))
+  expect_equal(read.csv(file.path(sim$dir, "proj/prediction_summary.csv"))$suitable_area_km2,
+               read.csv(file.path(res$out, "prediction_summary.csv"))$suitable_area_km2, tolerance = 1e-4)
 })

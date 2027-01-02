@@ -179,7 +179,7 @@ No skill here does the following. Use the tool named instead of adapting one of 
 ### skills/ecological-data-foundation/
 | File | Description |
 |---|---|
-| `resources/gbif-data-citation-guide.md` | DOI retrieval, occ_search vs occ_download, ODMAP O4 reporting |
+| `resources/gbif-data-citation-guide.md` | DOI retrieval, occ_search vs occ_download, ODMAP reporting |
 | `scripts/download_from_gbif.R` | Single + batch GBIF download with DOI, rgbif, filters, metadata |
 | `scripts/download_from_gbif.py` | Python equivalent via pygbif |
 | `resources/provenance-and-decision-log-template.md` | Blank provenance table and decision entry |

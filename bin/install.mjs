@@ -27,6 +27,7 @@ const REMOVED = {
     "spatial-prioritization",
   ],
   workflows: ["assess-ecosystem-services", "run-acoustic-monitoring", "run-conservation-prioritization"],
+  examples: ["impact/ecosystem_services_atlantic_forest.md"],
 };
 
 // What the installer copies, in this order.
@@ -177,6 +178,9 @@ function removeOld(targetPath, skillsPath) {
         if (names[kind].includes(name)) remove(join(targetPath, kind, name), stamp);
       }
     }
+    if (names.skills.includes("ecosystem-services-assessment")) {
+      for (const name of REMOVED.examples) remove(join(targetPath, "examples", name), stamp);
+    }
   }
   // Up to 3.2.1, --gemini copied everything one level too deep, where Gemini CLI does not look.
   const nested = join(targetPath, "skills");
@@ -218,7 +222,7 @@ function main() {
   if (args.includes("--path")) {
     const idx = args.indexOf("--path");
     const customPath = args[idx + 1];
-    if (!customPath) {
+    if (!customPath || customPath.startsWith("--")) {
       console.error("Error: --path requires a directory argument.");
       process.exit(1);
     }

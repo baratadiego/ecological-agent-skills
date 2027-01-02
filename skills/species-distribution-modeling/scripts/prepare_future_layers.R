@@ -263,11 +263,26 @@ log_info("Raw future layer names: %s", listed(names(future_raw)))
 # ── 6. Rename future layers to match calibration ─────────────────────────────
 log_step(6, "Rename future layers to match calibration")
 # Same names: reorder. Otherwise find each calibration name inside the future names as a whole
-# word (bio1 is not found in bio12; bio_1, bio01 and bio1 are the same). Position is the last resort.
+# word (bio1 is not found in bio12; bio_1, bio01 and bio1 are the same), then by bioclimatic number
+# (wc2.1_10m_bio_12 and bio12). Position is the last resort, and never used for bioclimatic layers:
+# sorted as text, bio_10 comes before bio_2.
 as_words <- function(x) paste0("_", gsub("[^a-z0-9]+", "_", gsub("bio[_-]?0*([0-9]+)", "_bio\\1_", tolower(x))), "_")
 find_layer <- function(name, among) {
   i <- which(grepl(gsub("_+", "_", as_words(name)), gsub("_+", "_", as_words(among)), fixed = TRUE))
+  if (length(i) != 1 && !is.na(bio_number(name))) i <- which(bio_number(among) == bio_number(name))
   if (length(i) == 1) i else NA_integer_
+}
+# 12 for bio12, bio_12 or wc2.1_10m_bio_12, and for band 12 of a WorldClim file of future climate
+# (wc2.1_10m_bioc_..., bio1 to bio19 in order); NA for other layers
+bio_number <- function(x) {
+  x  <- tolower(x)
+  at <- regexpr("(^|[^a-z])bio(clim)?[_-]?0*[0-9]+", x)
+  n  <- rep(NA_character_, length(x))
+  n[at > 0] <- regmatches(x, at)
+  band <- is.na(n) & grepl("^wc2.*_bioc_.*_[0-9]+$", x)
+  n[band] <- x[band]
+  n <- as.integer(sub(".*[^0-9]0*([0-9]+)$", "\\1", n))
+  ifelse(n %in% 1:19, n, NA_integer_)
 }
 
 ref_names    <- names(ref_stack)
@@ -285,15 +300,15 @@ if (setequal(ref_names, future_names)) {
   log_decision("rename_strategy", "by_name", paste(future_names[matched], "->", ref_names, collapse = "; "))
   names(future_raw) <- ref_names
 
-} else if (length(future_names) == length(ref_names)) {
-  # Same count but different names — rename by position (common with CHELSA long names)
+} else if (length(future_names) == length(ref_names) && all(is.na(bio_number(c(ref_names, future_names))))) {
+  # Same count but different names — rename by position
   log_warn(
     "Layer names do not match the calibration stack. Renaming by position (%d layers): check the pairs below.",
     length(ref_names)
   )
   log_info("Old names  : %s", paste(future_names, collapse = ", "))
   log_info("New names  : %s", paste(ref_names,    collapse = ", "))
-  log_decision("rename_strategy", "by_position", "same number of layers but different names (common with CHELSA)")
+  log_decision("rename_strategy", "by_position", "same number of layers but different names")
   names(future_raw) <- ref_names
 
 } else {
@@ -316,6 +331,12 @@ if (setequal(ref_names, future_names)) {
 # ── 7. Bring each layer to the calibration grid, then mask ───────────────────
 log_step(7, "Bring future layers to the calibration grid and mask to the study area")
 grid   <- rast(ref_stack, nlyrs = 1)
+covered <- crop(study_area, ext(grid))
+outside <- 100 * (1 - (if (nrow(covered)) sum(expanse(covered)) else 0) / sum(expanse(study_area)))
+if (outside > 1) {
+  log_warn("%.0f%% of the study area is outside the calibration stack and will be missing from the projection. To project there, give a current stack that covers the whole study area, with the same layers (stack_and_extract.R).",
+           outside)
+}
 inside <- centre_inside(grid, study_area)
 if (!any(inside)) fail("No cell of the calibration stack has its centre inside the study area.")
 mask_r <- setValues(grid, ifelse(inside, 1, NA))

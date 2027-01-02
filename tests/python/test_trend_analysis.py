@@ -190,6 +190,14 @@ def test_file_that_is_not_a_table_stops_with_the_reason(tmp_path, text):
     assert r.returncode == 1 and "not a regular table" in r.stdout and "Traceback" not in r.stderr
 
 
+def test_rows_longer_than_the_header_stop(tmp_path):
+    """A comma at the end of each row moved the names one column: date was the end of the survey, and value was n."""
+    (tmp_path / "d.csv").write_text("date,end,value,n\n" + "".join(f"{2001 + i},{2002 + i},{i},{i % 3},\n" for i in range(12)))
+    r = subprocess.run([sys.executable, str(SCRIPT), "d.csv", "out", "--value", "value", "--period", "1"], cwd=tmp_path,
+                       capture_output=True, text=True)
+    assert r.returncode == 1 and "more values than the header" in r.stdout
+
+
 @pytest.mark.parametrize("n, period, phi, raw_above, limit", [(120, 12, 0.8, 0.3, 0.12), (120, 1, 0.8, 0.3, 0.14), (60, 1, 0.0, 0, 0.08)])
 def test_false_positive_rate(module, n, period, phi, raw_above, limit):
     """Audit: 50% false positives with AR(1) 0.8. The limits leave room for the error of 200 series."""
@@ -198,6 +206,30 @@ def test_false_positive_rate(module, n, period, phi, raw_above, limit):
     p = pd.DataFrame([module.kendall(frame.assign(value=ar1(rng, n, phi)), period, 1) for _ in range(200)])
     assert (p["p_raw"] < 0.05).mean() >= raw_above
     assert (p["p_corrected"] < 0.05).mean() <= limit
+
+
+def test_inflation_of_strongly_autocorrelated_series(module):
+    """Variance of S over its variance without autocorrelation, from simulated series. At phi = 0.95 the correction gave
+    2.8 instead of 8, and at 0.99 none at all."""
+    rng, n = np.random.default_rng(10), 20
+    weight, sequence = 2.0 * np.arange(n) - n + 1, np.arange(n)
+    for phi in (0.8, 0.95):
+        x = np.array([ar1(rng, n, phi) for _ in range(4000)])
+        s = np.sign(x[:, None, :] - x[:, :, None])[:, *np.triu_indices(n, 1)].sum(axis=1)
+        true = s.var() / (n * (n - 1) * (2 * n + 5) / 18)
+        with mock.patch.object(module.np, "interp", return_value=phi):
+            inflation = module.variance_inflation(sequence, sequence * 0, x[0], weight, 1)[1]
+        assert inflation == pytest.approx(true, rel=0.25)
+
+
+def test_random_walks_are_corrected_and_noted(module):
+    """20 random walks of 20 years: with an AR(1) coefficient of 0.99 the inflation was 1."""
+    rng, k = np.random.default_rng(1), np.arange(20)
+    frame = pd.DataFrame({"step": k, "season": 0, "year": 2000 + k, "date": pd.Timestamp("2000-01-01")})
+    r = pd.DataFrame([module.kendall(frame.assign(value=rng.normal(size=20).cumsum()), 1, 1) for _ in range(200)])
+    strong = r[r["ar1"] >= 0.9]
+    assert len(strong) > 50 and strong["variance_inflation"].min() > 5 and strong["note"].str.contains("0.9 or more").all()
+    assert (r["p_raw"] < 0.05).mean() > 0.5 and (r["p_corrected"] < 0.05).mean() < 0.3
 
 
 def test_bias_of_the_autocorrelation_is_removed(module):

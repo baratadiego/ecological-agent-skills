@@ -34,7 +34,7 @@ Reference document justifying the methodological decisions embedded in the ecolo
 
 **Aggregation note**: Section 11 discusses how to *combine* the weighted predictions — weighted mean of raw scores (repo default) versus rank-transformation before weighting (opt-in complement for heterogeneously-calibrated ensembles).
 
-**Repository implementation**: `skills/species-distribution-modeling/SKILL.md` Step 7; ensemble weights are computed from spatial CV metrics stored in validation outputs. The fitted ensemble uses AUC-weighted averaging in `scripts/run_ensemble_sdm.R`.
+**Repository implementation**: `skills/species-distribution-modeling/SKILL.md` Step 6; ensemble weights are computed from spatial CV metrics stored in validation outputs. The fitted ensemble uses AUC-weighted averaging in `scripts/run_ensemble_sdm.R`.
 
 ---
 
@@ -50,7 +50,7 @@ Reference document justifying the methodological decisions embedded in the ecolo
 
 **How to calculate**: Implemented in the `kuenm` and `ntbox` packages. Ratio of partial AUC (model) to partial AUC (random) yields the AUC ratio; values > 1.0 indicate better-than-random prediction within the tolerance region.
 
-**Repository implementation**: None of the scripts computes the partial ROC. `skills/model-validation-and-uncertainty/SKILL.md` lists it among the metrics to consider.
+**Repository implementation**: None of the scripts computes the partial ROC.
 
 ---
 
@@ -64,7 +64,7 @@ Reference document justifying the methodological decisions embedded in the ecolo
 
 **Supporting reference**: Soberón, J. & Peterson, A.T. (2005). Interpretation of models of fundamental ecological niches and species' distributional areas. *Biodiversity Informatics*, 2, 1–10. doi:10.17161/bi.v2i0.4
 
-**Repository implementation**: `skills/species-distribution-modeling/SKILL.md` Step 2 (study area delimitation); `resources/calibration-area-guide.md` describes how to draw M, and `stack_and_extract` clips the predictors to it.
+**Repository implementation**: `skills/species-distribution-modeling/SKILL.md` Step 2 (background sampling within the calibration area); `resources/calibration-area-guide.md` describes how to draw M, and `stack_and_extract` clips the predictors to it.
 
 ---
 
@@ -74,7 +74,7 @@ Reference document justifying the methodological decisions embedded in the ecolo
 
 **Solution**: Bray-Curtis dissimilarity ignores joint absences, weighting only shared and unshared presences/abundances. It is the default metric for NMDS ordination and PERMANOVA in community ecology.
 
-**Primary reference**: Faith, D.P., Minchin, P.R. & Belbin, L. (1987). Compositional dissimilarity as a robust measure of ecological distance. *Vegetatio*, 69, 57–68. doi:10.1007/BF00045575
+**Primary reference**: Faith, D.P., Minchin, P.R. & Belbin, L. (1987). Compositional dissimilarity as a robust measure of ecological distance. *Vegetatio*, 69, 57–68. doi:10.1007/BF00038687
 
 **Supporting reference**: Legendre, P. & Legendre, L. (2012). *Numerical Ecology*, 3rd edn. Elsevier. Chapter 7.
 
@@ -89,7 +89,7 @@ Reference document justifying the methodological decisions embedded in the ecolo
 
 **Problem**: Simple fragmentation metrics such as Number of Patches (NP) or Total Class Area (CA) do not capture connectivity and are scale-dependent. A landscape with many small patches can have the same NP as one with a few large patches plus many tiny fragments.
 
-**Solution**: MESH (Effective Mesh Size) is the probability that two randomly placed points in the landscape fall within the same patch, expressed in area units. It is interpretable (expected patch size experienced by a randomly placed organism) and scale-invariant under the cross-boundary connectivity (CBC) approach.
+**Solution**: MESH (Effective Mesh Size) is the probability that two randomly placed points in the landscape fall within the same patch, expressed in area units. It is interpretable (expected patch size experienced by a randomly placed organism).
 
 **Primary reference**: Jaeger, J.A.G. (2000). Landscape division, splitting index, and effective mesh size: new measures of landscape fragmentation. *Landscape Ecology*, 15(2), 115–130. doi:10.1023/A:1008129329289
 
@@ -101,7 +101,7 @@ Reference document justifying the methodological decisions embedded in the ecolo
 
 **Problem**: MESH is a structural metric — it measures fragmentation geometry but does not model species-specific dispersal capacity or movement between patches.
 
-**Solution**: Integral Index of Connectivity (IIC) and Probability of Connectivity (PC) model the landscape as a graph where patches are nodes and links are weighted by inter-patch dispersal probability. PC additionally accounts for stepping-stone connectivity (indirect paths through intermediate patches).
+**Solution**: Integral Index of Connectivity (IIC) and Probability of Connectivity (PC) model the landscape as a graph where patches are nodes. In IIC a link is present or absent; in PC it has the probability of dispersal between the two patches. PC also accounts for stepping-stone connectivity (indirect paths through intermediate patches).
 
 **Primary reference**: Saura, S. & Pascual-Hortal, L. (2007). A new habitat availability index to integrate connectivity in landscape conservation planning: comparison with existing indices and application to a case study. *Landscape and Urban Planning*, 83(2–3), 91–103. doi:10.1016/j.landurbplan.2007.03.005
 
@@ -117,11 +117,11 @@ Reference document justifying the methodological decisions embedded in the ecolo
 
 **Solution**: OR10 (10th percentile training presence) tolerates 10% omission, accommodating coordinate imprecision and environmental marginality. It produces more ecologically realistic range maps than minimum training presence.
 
-**Primary reference**: Phillips, S.J., Anderson, R.P. & Schapire, R.E. (2006). Maximum entropy modeling of species geographic distributions. *Ecological Modelling*, 190(3–4), 231–259. doi:10.1016/j.ecolmodel.2005.03.026
+**Primary reference**, for the minimum training presence threshold: Pearson, R.G., Raxworthy, C.J., Nakamura, M. & Peterson, A.T. (2007). Predicting species distributions from small numbers of occurrence records: a test case using cryptic geckos in Madagascar. *Journal of Biogeography*, 34(1), 102–117. doi:10.1111/j.1365-2699.2006.01594.x
 
-**Supporting reference**: Warren, D.L. & Seifert, S.N. (2011). Ecological niche modeling in Maxent: the importance of model complexity and the performance of model selection criteria. *Ecological Applications*, 21(2), 335–342. doi:10.1890/10-1171.1
+**Supporting reference**, for the omission rate at 10%: Muscarella, R. et al. (2014). ENMeval. *Methods in Ecology and Evolution*, 5, 1198–1205. doi:10.1111/2041-210X.12261
 
-**Repository implementation**: `skills/species-distribution-modeling/SKILL.md` threshold selection step; `modeling.threshold_method` accepts `P10`, `MTP` and `MaxTSS`, and the fitted model stores the three values.
+**Repository implementation**: `skills/species-distribution-modeling/SKILL.md` threshold selection step; `modeling.threshold_method` accepts `P10`, `MTP` and `MaxTSS`, and the fitted model stores the three values. They are computed from the presences left out of each cross-validation fold, not from the training presences, which random forest and BRT memorise.
 
 ---
 
@@ -158,7 +158,7 @@ Reference document justifying the methodological decisions embedded in the ecolo
 **Problem**: The decision to ensemble (Section 2) does not specify *how* to combine predictions. The repository default — weighted mean of raw suitability scores — implicitly assumes the underlying scales are comparable across algorithms. This assumption is routinely violated:
 
 - **MaxEnt cloglog** outputs ∈ [0, 1] with a probability-like interpretation tied to the chosen sampling prevalence.
-- **Random Forest** vote proportions or class probabilities are well-calibrated on training data but typically compressed toward 0.5.
+- **Random Forest** vote shares are not calibrated probabilities, and depend on the ratio of presences to background.
 - **GLM/GAM logistic** outputs are calibrated probabilities under the fitted model's prevalence assumption.
 - **BRT** logistic outputs behave similarly to GLM but with boosting-induced bias correction.
 
@@ -182,13 +182,15 @@ Rank-transformation preserves each model's discrimination while neutralizing cal
 - Algorithms share a calibration target (e.g., all logistic with matched prevalence).
 - Calibration plots show the models are mutually well-calibrated; rank-transformation then discards useful information.
 
-**Primary reference**: Marmion, M., Parviainen, M., Luoto, M., Heikkinen, R.K. & Thuiller, W. (2009). Evaluation of consensus methods in predictive species distribution modelling. *Diversity and Distributions*, 15(1), 59–69. doi:10.1111/j.1472-4642.2008.00491.x
+**Consensus methods in general**: Marmion, M., Parviainen, M., Luoto, M., Heikkinen, R.K. & Thuiller, W. (2009). Evaluation of consensus methods in predictive species distribution modelling. *Diversity and Distributions*, 15(1), 59–69. doi:10.1111/j.1472-4642.2008.00491.x
 
 **Supporting reference**: Crimmins, S.M., Dobrowski, S.Z. & Mynsberge, A.R. (2013). Evaluating ensemble forecasts of plant species distributions under climate change. *Ecological Modelling*, 266, 126–130. doi:10.1016/j.ecolmodel.2013.07.006
 
 **Supporting reference**: Hao, T., Elith, J., Guillera-Arroita, G. & Lahoz-Monfort, J.J. (2019). A review of evidence about use and performance of species distribution modelling ensembles like BIOMOD. *Diversity and Distributions*, 25(5), 839–852. doi:10.1111/ddi.12892
 
-**Trade-off**: Rank-transformed ensembles lose the absolute-probability interpretation. Thresholds derived from training presences (OR10, MTP, max-TSS) are no longer directly comparable across ensemble runs with different prediction grids, because `rank / N` depends on the cell count `N`. When reporting ranks, always report the threshold percentile alongside the rank score.
+No reference is given for the rank option: it is a choice of this repository.
+
+**Trade-off**: Rank-transformed ensembles lose the absolute-probability interpretation. Thresholds (OR10, MTP, max-TSS) are no longer directly comparable across ensemble runs with different prediction grids, because `rank / N` depends on the cell count `N`. When reporting ranks, always report the threshold percentile alongside the rank score.
 
 **Repository implementation**: Current default in `skills/species-distribution-modeling/scripts/run_ensemble_sdm.R` is AUC-weighted raw-score averaging. Rank-transformation is documented as an opt-in complement; an implementation sketch is:
 
@@ -244,15 +246,15 @@ References of Section 12 are in the decision guide, with their DOIs.
 - Barve, N. et al. (2011). *Ecological Modelling*, 222, 1810–1819. doi:10.1016/j.ecolmodel.2011.02.011
 - Cobos, M.E. et al. (2019). *PeerJ*, 7, e6281. doi:10.7717/peerj.6281
 - Crimmins, S.M. et al. (2013). *Ecological Modelling*, 266, 126–130. doi:10.1016/j.ecolmodel.2013.07.006
-- Faith, D.P. et al. (1987). *Vegetatio*, 69, 57–68. doi:10.1007/BF00045575
+- Faith, D.P. et al. (1987). *Vegetatio*, 69, 57–68. doi:10.1007/BF00038687
 - Hao, T. et al. (2019). *Diversity and Distributions*, 25, 839–852. doi:10.1111/ddi.12892
 - Jaeger, J.A.G. (2000). *Landscape Ecology*, 15, 115–130. doi:10.1023/A:1008129329289
 - Legendre, P. & Legendre, L. (2012). *Numerical Ecology*, 3rd edn. Elsevier.
 - Kass, J.M. et al. (2018). *Methods in Ecology and Evolution*, 9, 1151–1156. doi:10.1111/2041-210X.12945
 - Marmion, M. et al. (2009). *Diversity and Distributions*, 15, 59–69. doi:10.1111/j.1472-4642.2008.00491.x
 - Muscarella, R. et al. (2014). *Methods in Ecology and Evolution*, 5, 1198–1205. doi:10.1111/2041-210X.12261
+- Pearson, R.G. et al. (2007). *Journal of Biogeography*, 34, 102–117. doi:10.1111/j.1365-2699.2006.01594.x
 - Peterson, A.T. et al. (2008). *Ecological Modelling*, 213, 63–72. doi:10.1016/j.ecolmodel.2007.11.008
-- Phillips, S.J. et al. (2006). *Ecological Modelling*, 190, 231–259. doi:10.1016/j.ecolmodel.2005.03.026
 - Roberts, D.R. et al. (2017). *Ecography*, 40, 913–929. doi:10.1111/ecog.02881
 - Saura, S. & Pascual-Hortal, L. (2007). *Landscape and Urban Planning*, 83, 91–103. doi:10.1016/j.landurbplan.2007.03.005
 - Saura, S. & Torné, J. (2009). *Environmental Modelling & Software*, 24, 135–139. doi:10.1016/j.envsoft.2008.05.005

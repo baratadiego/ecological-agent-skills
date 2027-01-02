@@ -42,6 +42,7 @@ numbers are examples. Each step separates what a script writes from what the age
 Rscript skills/ecological-data-foundation/scripts/download_from_gbif.R species_list.csv data/raw/gbif
 ```
 This needs the internet. Keep the command out of `commands.sh`: GBIF grows, so a new download gives other records.
+- To count only records of your region, add the country code and the years: `... data/raw/gbif BR 1970 2024`
 - Written by the script: `occurrences_raw_GBIF_{species}_{date}.csv` and `download_metadata_{species}.txt`, which has what
   is needed to cite the data. Keep one file per species in the folder
 
@@ -67,7 +68,8 @@ for raw in data/raw/gbif/occurrences_raw_GBIF_*.csv; do
   n=$(Rscript -e 'cat(nrow(read.csv(commandArgs(TRUE)[1])))' "outputs/$sp/records/data_clean.csv")
   if [ "$n" -lt 30 ]; then echo "$sp: $n records, not modelled"; continue; fi
   sed -e "s#^\( *occurrences:\).*#\1 outputs/$sp/records/data_clean.csv#" -e "s#^species:.*#species: ${sp//_/ }#" params.yaml > "data/processed/params_$sp.yaml"
-  Rscript skills/species-distribution-modeling/scripts/run_ensemble_sdm.R "data/processed/params_$sp.yaml" "outputs/$sp/sdm"
+  Rscript skills/species-distribution-modeling/scripts/run_ensemble_sdm.R "data/processed/params_$sp.yaml" "outputs/$sp/sdm" ||
+    { echo "$sp: could not be modelled, see the error above"; continue; }
   Rscript skills/model-validation-and-uncertainty/scripts/validate_sdm.R "outputs/$sp/sdm/cv_predictions.csv" "outputs/$sp/validation"
 done
 ```
@@ -85,17 +87,21 @@ min_auc <- 0.7; small_km2 <- 50000   # the second value comes from the user
 rows <- lapply(list.dirs("outputs", recursive = FALSE), function(d) {
   f <- file.path(d, "records/data_clean.csv"); if (!file.exists(f)) return(NULL)
   cv <- file.path(d, "sdm/cv_performance.csv"); done <- file.exists(cv)
-  data.frame(species = basename(d), n_records = nrow(read.csv(f)),
+  n <- nrow(read.csv(f))                                          # after thinning, also outside the study area
+  data.frame(species = basename(d), n_records = n,
+             n_used = if (done) jsonlite::read_json(file.path(d, "sdm/run_metadata.json"))$parameters$presences else NA,
              auc = if (done) mean(read.csv(cv)$auc_ensemble, na.rm = TRUE) else NA,
              tss = if (done) mean(read.csv(cv)$tss_ensemble, na.rm = TRUE) else NA,
              suitable_km2 = if (done) read.csv(file.path(d, "sdm/prediction_summary.csv"))$suitable_area_km2 else NA)
 })
 s <- do.call(rbind, rows)
-s$result <- ifelse(is.na(s$auc), "too few records", ifelse(s$auc < min_auc, "model not reliable",
+s$result <- ifelse(is.na(s$auc), ifelse(s$n_records < 30, "too few records", "not modelled: see the log"), ifelse(s$auc < min_auc, "model not reliable",
             ifelse(s$suitable_km2 < small_km2, "small suitable area: study first", "larger suitable area")))
 write.csv(s[order(s$suitable_km2), ], "outputs/screening_summary.csv", row.names = FALSE)
 ```
 - Written by these lines: `outputs/screening_summary.csv`
+- `n_records` counts the clean records, `n_used` those inside the study area. A species with few of them there stops with
+  "Too few valid occurrences" and the loop goes on to the next
 - Do not rank by area the species with too few records or an unreliable model. They may be the most threatened ones
 
 ### Step 5 — ecological-data-foundation: log and export
@@ -125,7 +131,7 @@ written again or a number differs. Keep inputs, and files that no command writes
 
 | Condition | Diagnosis | Recommended Action |
 |---|---|---|
-| Fewer than 30 records after thinning | Little data | List as "too few records"; suggest field surveys |
+| Fewer than 30 records after thinning, or in `n_used` | Little data | List as "too few records"; suggest field surveys |
 | AUC in spatial blocks < 0.7 | Map not reliable | Leave out of the ranking |
 | All species with low AUC | Wrong predictors, CRS or coordinates | Check the inputs before blaming the species |
 | Species from only one part of the study area | The common area is too large for it | Model it alone, with its own calibration area (`run-sdm-study`) |

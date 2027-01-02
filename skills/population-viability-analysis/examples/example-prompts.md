@@ -88,7 +88,7 @@ example_count: 5
 
 **Expected workflow:**
 1. Run single-population PVA for pop2 alone → baseline P(extinction)
-2. Add dispersal term: each year, add round(N₁ × 0.05) to pop2 vector (stage distribution of source)
+2. Add dispersal term: each year, move 5% of each stage of pop1 to pop2: subtract them from pop1 and add them to pop2
 3. Re-run with dispersal → compare extinction curves (the scripts have no dispersal: this needs new code, checked against the run without it)
 4. Calculate rescue effect: ΔP(extinction) = P_no_dispersal − P_with_dispersal
 

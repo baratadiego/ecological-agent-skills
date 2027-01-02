@@ -33,6 +33,9 @@ which scenarios, periods, GCMs and resolutions exist. Take the current layers fr
 | **SSP3-7.0** | Regional rivalry | 7.0 W/m² | ~3.6°C | Regional fragmentation scenarios |
 | **SSP5-8.5** | High emissions / fossil fuel | 8.5 W/m² | ~4.4°C | **Always include** — worst-case bound |
 
+Warming is for 2081–2100 relative to 1850–1900, as in IPCC AR6. The baseline of CHELSA (1981–2010) and WorldClim (1970–2000)
+is already warmer than 1850–1900, so the change between your current and future layers is smaller than the table says.
+
 **Minimum reporting standard:** at least two scenarios, one lower and one worst-case:
 - WorldClim: **SSP2-4.5** and **SSP5-8.5**
 - CHELSA, which has no SSP2-4.5: **SSP1-2.6** or **SSP3-7.0**, and **SSP5-8.5**. Say in the report that the intermediate scenario is missing
@@ -65,6 +68,12 @@ layers (land cover, soil) in its last argument, `categorical_layers`: they take 
 Rscript scripts/prepare_future_layers.R predictors_stack.tif future_dir g_area.shp output ssp585 2050 landcover
 ```
 
+The output has the extent of the first argument. To project beyond the area where the model was fitted, for example to
+see a range shift, first build a current stack that covers the whole G area with `stack_and_extract`, and pass that one.
+It needs the same layers, names and resolution as the calibration stack. The script warns when part of the G area is missing.
+
+Layers are matched by name, or by bioclimatic number (`wc2.1_10m_bio_12` and `bio12`). Check the pairs in the log.
+
 The code below shows the same steps by hand for continuous layers only. `method = "bilinear"` on a class layer
 invents classes; use `method = "near"` for it.
 
@@ -81,27 +90,26 @@ chelsa_files <- list.files("data/chelsa_future/ssp585_2041-2070/", pattern = "\\
                             full.names = TRUE)
 ```
 
-### Step 2 — Reproject to calibration CRS
+### Step 2 — Reproject to the grid of the current stack
 
 ```r
 suppressPackageStartupMessages(library(terra))
 
-# Load reference (calibration) stack
-ref_stack    <- rast("data/predictors/env_train.tif")
+# Current stack that covers the G area, with the layers and resolution of the calibration stack
+ref_stack    <- rast("data/predictors/env_current_G.tif")
 future_stack <- rast(chelsa_files)
 
-# Reproject to match calibration CRS
-future_stack <- project(future_stack, crs(ref_stack), method = "bilinear")
+# Reproject once, straight to the grid of the current stack
+future_stack <- project(future_stack, ref_stack, method = "bilinear")
 ```
 
-### Step 3 — Clip and mask to projection area (G area)
+### Step 3 — Mask to projection area (G area)
 
 The projection area (G area) is typically the full study continent or biome.
 It must be the same for all SSPs and time periods.
 
 ```r
 study_area <- vect("data/study_area/g_area.shp")
-future_stack <- crop(future_stack,   study_area)
 future_stack <- mask(future_stack,   study_area)
 ```
 
@@ -111,15 +119,7 @@ This is **critical** — silent geometry mismatches cause wrong predictions.
 
 ```r
 # compareGeom returns TRUE if extent, resolution, CRS all match
-if (!compareGeom(ref_stack, future_stack, stopOnError = FALSE)) {
-  # Resample to exactly match reference grid
-  future_stack <- resample(future_stack, ref_stack, method = "bilinear")
-
-  # Verify again
-  if (!compareGeom(ref_stack, future_stack, stopOnError = FALSE)) {
-    stop("Geometry mismatch persists after resampling. Check CRS and extent.")
-  }
-}
+if (!compareGeom(ref_stack, future_stack, res = TRUE, stopOnError = FALSE)) stop("Geometry mismatch. Check CRS and extent.")
 message("Geometry check passed.")
 ```
 

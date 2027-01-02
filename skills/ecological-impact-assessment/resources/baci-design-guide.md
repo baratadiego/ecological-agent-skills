@@ -41,7 +41,7 @@ The BACI effect = difference in before-after change between impact and control s
 | Pitfall | Consequence | Fix |
 |---------|------------|-----|
 | Only one control site | Cannot distinguish site effect from treatment effect | Use ≥ 5 control sites |
-| No pre-disturbance data | Cannot implement BACI; only Before-After | Document limitation explicitly |
+| No pre-disturbance data | Cannot implement BACI; only Control-Impact | State that earlier differences cannot be told apart from the impact |
 | Control site affected by disturbance | BACI estimate biased toward zero | Verify spatial separation |
 | Very short pre-disturbance baseline | Parallel trend assumption unverifiable | Report as limitation |
 | Pseudoreplication (subsamples as sites) | Inflated degrees of freedom, false significance | Use random effects or aggregate |

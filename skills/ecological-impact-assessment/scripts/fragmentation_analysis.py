@@ -7,6 +7,7 @@ fragmentation_analysis.py
 Compute landscape fragmentation metrics from a land cover raster.
 Usage: python fragmentation_analysis.py <landcover_tif> <habitat_class> <output_dir>
 Cells without data are not part of the landscape. In degrees, areas and edges use the true size of each cell.
+A projection that changes areas by more than 1% or lengths by more than 5% (such as Web Mercator) stops the script.
 Requires: rasterio, numpy, pandas, scipy
 """
 import logging
@@ -38,10 +39,40 @@ def log_decision(var: str, val, why: str) -> None:
 import numpy as np
 import pandas as pd
 import rasterio
+from rasterio.transform import xy
+from rasterio.warp import transform
 from scipy import ndimage
 
 
 EARTH_RADIUS_M = 6371007.2                             # sphere with the area of the Earth: cells within 0.6% of WGS84
+WGS84_A, WGS84_E2 = 6378137.0, 0.00669437999           # equatorial radius (m), eccentricity squared
+
+
+def check_projection(src) -> None:
+    """Compare steps of one cell on the map with the ground, across the raster. Stop if the metrics would be wrong."""
+    unit = src.crs.linear_units_factor[1]
+    col, row = (v.ravel() for v in np.meshgrid(*(np.array([0.05, 0.5, 0.95]) * n for n in (src.width, src.height))))
+
+    def lonlat(dc, dr):
+        return np.array(transform(src.crs, "EPSG:4326", *xy(src.transform, row + dr, col + dc, offset="ul")))
+
+    lon, lat = lonlat(0, 0)
+    flat = 1 - WGS84_E2 * np.sin(np.radians(lat)) ** 2
+    north = WGS84_A * (1 - WGS84_E2) / flat ** 1.5                                  # metres per radian
+    east = WGS84_A / np.sqrt(flat) * np.cos(np.radians(lat))
+    steps = []
+    for lon2, lat2 in (lonlat(1, 0), lonlat(0, 1)):
+        steps.append((np.radians((lon2 - lon + 180) % 360 - 180) * east, np.radians(lat2 - lat) * north))
+    (ex, nx), (ey, ny) = steps
+    area = np.nanmax(np.abs(src.res[0] * src.res[1] * unit ** 2 / np.abs(ex * ny - ey * nx) - 1))
+    length = np.nanmax(np.abs([src.res[0] * unit / np.hypot(ex, nx) - 1, src.res[1] * unit / np.hypot(ey, ny) - 1]))
+    if not (area <= 0.01 and length <= 0.05):
+        raise ValueError(f"{src.crs} does not measure in true metres here: areas are off by up to {100 * area:.0f}% and lengths by up "
+                         f"to {100 * length:.0f}%. Project the raster to the local UTM zone or a local equal-area CRS, with the "
+                         "nearest neighbour method, and run again.")
+    if length > 0.01:
+        logger.warning("%s keeps areas, but lengths are off by up to %.1f%%: total_edge_m and edge_density_m_ha too. "
+                       "For exact edges, use the local UTM zone.", src.crs, 100 * length)
 
 
 def load_habitat_mask(tif_path: str, habitat_class: int) -> tuple:
@@ -60,6 +91,8 @@ def load_habitat_mask(tif_path: str, habitat_class: int) -> tuple:
         else:
             if not src.crs:
                 logger.warning("The raster has no CRS: cell size taken as metres.")
+            elif src.crs.is_projected:
+                check_projection(src)
             unit = src.crs.linear_units_factor[1] if src.crs else 1.0
             area = np.full(rows, xres * yres * unit ** 2)
             height, edge_below = np.full(rows, yres * unit), np.full(rows, xres * unit)

@@ -24,7 +24,7 @@ Needs R with `unmarked`, `jsonlite`, `knitr` and `rmarkdown` (with pandoc).
 | Mean detection per visit | 0.516 |
 | Effect of date on detection (logit per SD) | -3.26 |
 
-These numbers came from the commands above. `tests/run_examples.sh` runs the example in CI and fails if they leave the
+These numbers came from the commands above. In the repository, `tests/run_examples.sh` runs the example in CI and fails if they leave the
 tolerance in `expected.csv`.
 
 ## What to notice

@@ -31,6 +31,8 @@ read_table <- function(path) {
   lines <- readLines(path, encoding = "UTF-8", warn = FALSE)
   if (!all(validUTF8(lines))) fail("%s has characters that are not UTF-8. Save the file as CSV UTF-8.", path)
   lines[1] <- sub("^\ufeff", "", lines[1])
+  n <- na.omit(count.fields(textConnection(lines), sep = ",", quote = "\"", comment.char = ""))
+  if (any(n > n[1])) fail("%s: the rows have more values than the header. Correct the commas.", path)   # the names would shift
   data <- read.csv(text = lines, check.names = FALSE, colClasses = "character", na.strings = character())
   trim <- function(x) trimws(x, whitespace = "[\\h\\v]")
   names(data) <- trim(names(data))

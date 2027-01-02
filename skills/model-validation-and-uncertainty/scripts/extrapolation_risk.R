@@ -204,14 +204,16 @@ tryCatch({
 # ── 7. Compute summary statistics ────────────────────────────────────────────
 log_step(6, "Compute extrapolation summary statistics")
 tryCatch({
-  mop_v  <- values(mop_rast,  na.rm = TRUE)
-  mess_v <- values(mess_rast, na.rm = TRUE)
-  n_proj <- length(mop_v)
-
-  pct_mop_zero <- round(100 * sum(mop_v == 0,     na.rm = TRUE) / n_proj, 2)
-  pct_mop_025  <- round(100 * sum(mop_v < 0.25,   na.rm = TRUE) / n_proj, 2)
-  pct_mop_050  <- round(100 * sum(mop_v < 0.50,   na.rm = TRUE) / n_proj, 2)
-  pct_mess_neg <- round(100 * sum(mess_v < 0,      na.rm = TRUE) / length(mess_v[!is.na(mess_v)]), 2)
+  # Share of the true area, not of the cells: on a longitude/latitude grid the cells shrink towards the poles
+  cell_area <- if (crs(mop_rast) == "") rep(1, ncell(mop_rast)) else values(cellSize(mop_rast, unit = "km"))[, 1]
+  pct_area  <- function(r, test) {
+    v <- values(r)[, 1]; ok <- !is.na(v)
+    round(100 * sum(cell_area[ok & test(v)]) / sum(cell_area[ok]), 2)
+  }
+  pct_mop_zero <- pct_area(mop_rast,  function(v) v == 0)
+  pct_mop_025  <- pct_area(mop_rast,  function(v) v < 0.25)
+  pct_mop_050  <- pct_area(mop_rast,  function(v) v < 0.50)
+  pct_mess_neg <- pct_area(mess_rast, function(v) v < 0)
 
   summary_df <- data.frame(
     metric = c("pct_area_MOP_zero",

@@ -41,6 +41,10 @@ LARGE_DATASET_THRESHOLD <- 50000L
 SEARCH_LIMIT            <- 100000L   # most records the occurrence search downloads for one species
 MAX_OFFSET              <- 10000L    # from this offset on, GBIF sends so slowly that a page takes minutes
 COORD_UNCERTAINTY_MAX   <- 10000L    # metres
+# GBIF Backbone Taxonomy, as in the Python script. rgbif 3.9 and later use the Catalogue of Life by default, and then
+# many records come without a value in the column species. Earlier versions only know the backbone.
+BACKBONE <- "d7dddbf4-2cf0-4f39-9b2a-bb099caae36c"
+backbone_for <- function(f) if ("checklistKey" %in% names(formals(f))) list(checklistKey = BACKBONE)
 
 # ── 1. Parse arguments ──────────────────────────────────────────────────────
 log_step(1, "Parse command-line arguments")
@@ -58,7 +62,7 @@ if (length(args) < 2) {
 } else {
   species_input <- args[1]
   output_dir    <- args[2]
-  country_code  <- if (length(args) >= 3 && args[3] != "") args[3] else NULL
+  country_code  <- if (length(args) >= 3 && args[3] != "") toupper(args[3]) else NULL
   year_from     <- if (length(args) >= 4) as.integer(args[4]) else 1950
   year_to       <- if (length(args) >= 5) as.integer(args[5]) else as.integer(format(Sys.Date(), "%Y"))
 }
@@ -182,7 +186,7 @@ download_species <- function(sp_name) {
 
   # Lookup GBIF taxon key (backbone match)
   taxon_match <- tryCatch(
-    name_backbone(name = sp_name, rank = "SPECIES"),
+    do.call(name_backbone, c(list(name = sp_name, rank = "SPECIES"), backbone_for(name_backbone))),
     error = function(e) {
       log_error(
         "Failed to fetch taxon key from GBIF backbone for '%s': %s\nProbable cause: no internet connection or GBIF API unavailable.\nCheck your connection and try again.\nPrevious skill: ecological-data-foundation",
@@ -197,9 +201,14 @@ download_species <- function(sp_name) {
              sp_name, taxon_match$rank, taxon_match$scientificName)
     return(invisible(NULL))
   }
-  if (is.null(taxon_match$usageKey)) {
+  if (is.null(taxon_match[["usageKey"]])) {
     log_warn("GBIF taxon key not found for '%s'. Skipping.", sp_name)
     return(invisible(NULL))
+  }
+  matched <- taxon_match[["canonicalName"]]
+  if (!identical(taxon_match$matchType, "EXACT") && !is.null(matched)) {   # a small spelling error
+    log_warn("GBIF has no '%s'. Downloading the closest name, %s: check that this is the species you want.", sp_name, matched)
+    safe_name <- gsub(" ", "_", matched)                                    # one file per species, whatever the spelling
   }
   if (identical(taxon_match$status, "SYNONYM")) {
     log_warn("'%s' is a synonym of %s in GBIF. This download may hold only a small part of the records: use the accepted name.",
@@ -231,6 +240,7 @@ download_species <- function(sp_name) {
     basisOfRecord    = paste(basis_of_record_values, collapse = ";"),
     year             = paste(year_from, year_to, sep = ",")
   )
+  search_args <- c(search_args, backbone_for(occ_search))
   if (!is.null(country_code)) search_args$country <- country_code
   n_found <- do.call(occ_search, c(search_args, list(limit = 0)))$meta$count
   log_info("Records in GBIF with these filters: %d", n_found)
@@ -244,7 +254,7 @@ download_species <- function(sp_name) {
     )
 
     dl_key <- tryCatch(
-      do.call(occ_download, c(preds, list(format = "SIMPLE_CSV"))),
+      do.call(occ_download, c(preds, list(format = "SIMPLE_CSV"), backbone_for(occ_download))),
       error = function(e) {
         log_error(
           "Failed to start occ_download for '%s': %s\nProbable cause: GBIF credentials invalid (GBIF_USER, GBIF_PWD, GBIF_EMAIL) or API unavailable.\nCheck: usethis::edit_r_environ() and the GBIF variables.\nPrevious skill: ecological-data-foundation",
@@ -370,7 +380,8 @@ download_species <- function(sp_name) {
   # ── Save metadata (including DOI for citation) ────────────────────────────
   meta_text <- c(
     paste("Species:", sp_name),
-    paste("GBIF taxon key:", taxon_key),
+    paste0("Name in GBIF: ", if (is.null(matched)) "not given" else matched, " (match: ", taxon_match$matchType, ")"),
+    paste("GBIF taxon key:", taxon_key, "(GBIF Backbone Taxonomy)"),
     paste("Download key:", dl_key),
     paste("DOI:", ifelse(is.na(doi), "NOT AVAILABLE (used occ_search)", doi)),
     paste("Citation:",

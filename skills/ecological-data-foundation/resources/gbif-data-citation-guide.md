@@ -123,8 +123,8 @@ while True:
     print(f"Status: {status}")
     if status == "SUCCEEDED":
         break
-    elif status == "FAILED":
-        raise RuntimeError("GBIF download failed")
+    elif status in ("FAILED", "KILLED", "CANCELLED"):
+        raise RuntimeError(f"GBIF download ended: {status}")
     time.sleep(30)
 
 # Get DOI from metadata
@@ -185,7 +185,8 @@ Add an entry like:
 - **Forgetting to record the download date:** required even when DOI is present.
 - **Not saving `download_metadata.txt`:** always save alongside the occurrence CSV.
 - **Using taxon name instead of taxon key:** names can be ambiguous. Use the GBIF
-  backbone taxon key (`occ_search(scientificName=...)$key`) for unambiguous queries.
+  backbone taxon key for unambiguous queries: `name_backbone(name = ...)$usageKey`. From rgbif 3.9 add
+  `checklistKey = "d7dddbf4-2cf0-4f39-9b2a-bb099caae36c"`, or the key comes from the Catalogue of Life.
 - **Not filtering `coordinateUncertaintyInMeters`:** records with large uncertainty
   (> 10 km) should be excluded or handled explicitly.
 - **Filtering `coordinateUncertaintyInMeters` in the request:** GBIF then also leaves out the records

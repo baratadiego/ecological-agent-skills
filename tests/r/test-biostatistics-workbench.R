@@ -70,6 +70,19 @@ test_that("bad input stops with a reason", {
   }
 })
 
+test_that("rows with more values than the header stop, and shorter rows have missing values", {
+  # A comma at the end of each row moved the names one column; a decimal comma in one row made two rows of it
+  i <- 1:30; rows <- sprintf("%d,%d,%d", i %% 5, i, i %% 3); file <- tempfile(fileext = ".csv")
+  for (long in list(paste0(rows, ","), c(rows, "2,1,84,1"))) {
+    writeLines(c("y,x,z", long), file)
+    out <- run_glm(file, "y", "--predictors", "x")
+    expect_false(out$ok); expect_match(out$log, "more values than the header"); expect_null(out$model_selection)
+  }
+  writeLines(c("y,x,z", rows, "3,4", ""), file)
+  out <- run_glm(file, "y", "--predictors", "x,z")
+  expect_true(out$ok, info = out$log); expect_match(out$log, "1 of 31 rows have missing values")
+})
+
 test_that("year + year^2 is not reported as separation, and a group without presences is", {
   set.seed(4); d <- data.frame(year = rep(2000:2020, 6), g = rep(c("a", "b", "c"), 42)); d$year2 <- d$year^2; d$c <- d$year - 2010
   d$y <- rbinom(126, 1, plogis(1.5 - 0.03 * d$c^2)); d$n <- rnbinom(126, size = 2, mu = exp(1.5 - 0.03 * d$c^2))

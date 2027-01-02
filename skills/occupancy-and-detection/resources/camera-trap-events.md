@@ -19,8 +19,8 @@ and the rule, and use the same pair for every year and area compared. `rai.csv` 
 - All cameras of a station are treated together: two cameras that photograph the same passage give one event.
 - The gap is a convention, not proof that the animals differ. Justify another value with the behaviour of the species.
 
-**What the choice changes:** the number of events and therefore RAI. A 1/0 history by week hardly changes, because one
-event in the week is enough. If the conclusion depends on RAI, repeat the run with other values.
+**What the choice changes:** the number of events and therefore RAI. The 1/0 history does not change: one
+photo in the occasion is enough, independent or not. If the conclusion depends on RAI, repeat the run with other values.
 
 ## Trap nights
 

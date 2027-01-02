@@ -68,7 +68,8 @@ max_tss <- function(pred_1, pred_0) {
   c(tss = max(tss), threshold = th[which.max(tss)])
 }
 
-# MTP: lowest suitability at a training presence. P10: leaves out the lowest 10%.
+# MTP: lowest suitability at a presence. P10: leaves out the lowest 10%. Give predictions for points that the model
+# was not fitted to: BRT and RF memorise the training presences, so a threshold from them leaves out most new ones.
 presence_thresholds <- function(pred_1, pred_0) {
   c(P10 = unname(quantile(pred_1, 0.10)), MTP = min(pred_1),
     MaxTSS = unname(max_tss(pred_1, pred_0)["threshold"]))
@@ -85,6 +86,24 @@ predict_algo <- function(model, newdata) {
     stop("Unsupported model class: ", paste(class(model), collapse = "/"))
   }
   as.numeric(out)
+}
+
+# Loss of AUC when one predictor is shuffled, per algorithm: mean of 5 shuffles, as in sdm_pipeline.py.
+permutation_importance <- function(models, df, n_repeats = 5) {
+  auc <- function(m, d) { s <- predict_algo(m, d[, -1, drop = FALSE]); compute_auc(s[d$pa == 1], s[d$pa == 0]) }
+  do.call(rbind, lapply(names(models), function(a) {
+    full <- auc(models[[a]], df)
+    data.frame(variable = names(df)[-1], algorithm = a, importance = vapply(names(df)[-1], function(v) {
+      full - mean(replicate(n_repeats, { d <- df; d[[v]] <- sample(d[[v]]); auc(models[[a]], d) }))
+    }, 0), row.names = NULL)
+  }))
+}
+
+# Layer names that R formulas accept: CHELSA_bio1_1981-2010_V.2.1 has a hyphen.
+valid_names <- function(x) {
+  ok <- make.names(x, unique = TRUE)
+  if (any(ok != x)) log_info("Layer names changed for R: %s", paste(x[ok != x], "->", ok[ok != x], collapse = "; "))
+  ok
 }
 
 # Weighted mean across algorithms; weights are matched by name.

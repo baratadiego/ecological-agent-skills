@@ -142,7 +142,7 @@ records. The GBIF scripts remove records with uncertainty above 10 km and keep t
 
 | Condition | Diagnosis | Recommended Action |
 |-----------|-----------|-------------------|
-| n_records_clean < 30 | Insufficient records for SDM or occupancy modelling | Warn user; suggest removing country/taxon filters; proceed only with explicit user confirmation |
+| n_records_clean < 30 | Few records for an SDM (recommended 30, minimum 10) | Warn user; suggest removing country/taxon filters. Below 10 do not fit an SDM; from 10 to 29 proceed only with explicit user confirmation |
 | Duplicate records > 20% of raw dataset | Strong collection bias or data ingestion error | Investigate source before proceeding; document deduplication method in `qa_report.md` |
 | Coordinate uncertainty > threshold (e.g., > 10 km) | Spatial precision too low for fine-scale analysis | Flag records; exclude from spatial modelling; keep for range-map validation only |
 | Most GBIF records state no uncertainty (counts in `download_metadata_*.txt`; `coordinateUncertaintyStated` is `False`) | Precision unknown, not proved good | Tell the user the three counts; ask whether to keep these records; log the decision |

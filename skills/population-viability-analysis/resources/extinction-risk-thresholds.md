@@ -104,7 +104,7 @@ A PVA submitted for IUCN Criterion E must document:
 3. **Initial population size:** census N, and which individuals it counts
 4. **Threshold:** extinction or quasi-extinction, value and justification
 5. **Time horizon:** years; generation time used and its source
-6. **Uncertainty analysis:** sensitivity of P(ext) to ±20% vital rate changes
+6. **Uncertainty analysis:** P(ext) over the plausible range of each rate (for example its 95% CI)
 7. **Assumptions:** density dependence (yes/no), carrying capacity K
 8. **Result:** P(extinction) as a range over plausible rates; simulation error alone is not its uncertainty
 

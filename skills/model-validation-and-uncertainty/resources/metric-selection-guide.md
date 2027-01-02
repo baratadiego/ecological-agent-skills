@@ -4,10 +4,10 @@
 
 | Metric | Range | Better | Notes |
 |--------|-------|--------|-------|
-| AUC-ROC | 0–1 | Higher | Threshold-independent. 0.7 = acceptable, 0.8 = good, 0.9 = excellent. Inflated for large bg samples. |
+| AUC-ROC | 0–1 | Higher | Threshold-independent. 0.7 = acceptable, 0.8 = good, 0.9 = excellent. Rises with the extent of the background area (Lobo et al. 2008). |
 | TSS (True Skill Statistic) | -1 to 1 | Higher | Threshold-dependent. TSS = Sensitivity + Specificity − 1. 0.4 = acceptable, 0.6 = good. |
 | Boyce Index | -1 to 1 | Higher → 1 | Presence-only metric. Preferred over AUC for presence-background models. |
-| Kappa | 0–1 | Higher | Prevalence-sensitive; avoid for imbalanced datasets. |
+| Kappa | -1 to 1 | Higher | Prevalence-sensitive; avoid for imbalanced datasets. |
 | Brier Score | 0–1 | Lower | Mean squared error of predicted probabilities. Good calibration metric. |
 | Sensitivity (Recall) | 0–1 | Higher | True positive rate. Critical when false negatives are costly. |
 | Specificity | 0–1 | Higher | True negative rate. |

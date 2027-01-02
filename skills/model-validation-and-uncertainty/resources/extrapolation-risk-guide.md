@@ -57,8 +57,8 @@ Use `scripts/extrapolation_risk.R` or `scripts/extrapolation_risk.py`; both use 
 ## 3. ExDet — Extrapolation Detection
 
 **Reference:** Mesgaran et al. 2014. Here be dragons: a tool for quantifying novelty
-due to covariate range and collinearity extrapolation when predicting species
-distributions. *Diversity and Distributions* 20: 1147–1159.
+due to covariate range and correlation change when projecting species distribution
+models. *Diversity and Distributions* 20: 1147–1159.
 DOI: [10.1111/ddi.12209](https://doi.org/10.1111/ddi.12209)
 
 ### What ExDet measures
@@ -67,9 +67,9 @@ ExDet distinguishes two types of extrapolation:
 
 | Type | Code | Meaning |
 |---|---|---|
-| **NT1** (univariate) | Negative value | At least one predictor is outside its calibration min–max range |
-| **NT2** (combinatorial) | 0 to 1 | All predictors in range, but combination novel; value = Mahalanobis-based dissimilarity |
-| **Interpolation** | > 1 | Pixel well within calibration cloud |
+| **NT1** (univariate) | Below 0 | At least one predictor is outside its calibration min–max range |
+| **Analogue** | 0 to 1 | All predictors in range, and the combination is no further from the centre than the calibration data |
+| **NT2** (combinatorial) | Above 1 | All predictors in range, but the combination is novel |
 
 **NT1 extrapolation is the most dangerous** — the model is predicting beyond any
 observed value for that variable. NT2 is subtler but still represents novel
@@ -79,29 +79,18 @@ environmental combinations that the model has not seen.
 
 ```r
 calc_exdet <- function(train_mat, proj_mat) {
-  # Standardize using calibration mean and sd
-  mu  <- colMeans(train_mat, na.rm = TRUE)
-  sig <- apply(train_mat, 2, sd, na.rm = TRUE)
-  S   <- cov(train_mat, use = "complete.obs")
-  S_inv <- solve(S)
-
-  apply(proj_mat, 1, function(px) {
-    if (any(is.na(px))) return(NA)
-    px_s <- (px - mu) / sig
-    tr_s <- sweep(train_mat, 2, mu, "-")
-    tr_s <- sweep(tr_s, 2, sig, "/")
-    # NT1: univariate extrapolation
-    below <- any(px < apply(train_mat, 2, min, na.rm = TRUE))
-    above <- any(px > apply(train_mat, 2, max, na.rm = TRUE))
-    if (below || above) {
-      # NT1 score: negative, proportional to extent of extrapolation
-      return(-1 * max(abs(px_s) - apply(abs(tr_s), 2, max)))
-    }
-    # NT2: Mahalanobis-based combinatorial novelty
-    mah_px  <- t(px - mu) %*% S_inv %*% (px - mu)
-    mah_ref <- median(apply(train_mat, 1, function(r) t(r - mu) %*% S_inv %*% (r - mu)))
-    return(as.numeric(mah_ref / mah_px))
-  })
+  train_mat <- train_mat[complete.cases(train_mat), , drop = FALSE]
+  lo <- apply(train_mat, 2, min)
+  hi <- apply(train_mat, 2, max)
+  # NT1: distance outside the range, in units of the range, summed over predictors (0 if all are inside)
+  below <- sweep(sweep(proj_mat, 2, lo, "-"), 2, hi - lo, "/")
+  above <- sweep(sweep(-proj_mat, 2, hi, "+"), 2, hi - lo, "/")
+  nt1   <- rowSums(pmin(below, above, 0))
+  # NT2: squared Mahalanobis distance, divided by the largest one in the calibration data
+  mu  <- colMeans(train_mat)
+  S   <- cov(train_mat)
+  nt2 <- mahalanobis(proj_mat, mu, S) / max(mahalanobis(train_mat, mu, S))
+  ifelse(nt1 < 0, nt1, nt2)
 }
 ```
 
@@ -109,7 +98,7 @@ calc_exdet <- function(train_mat, proj_mat) {
 
 ## 4. MESS — Multivariate Environmental Similarity Surfaces
 
-**Package:** `dismo` (R)
+**Tool:** `scripts/extrapolation_risk.R` or `.py`. By hand, `predicts` (`dismo::mess()` does not read `terra` rasters).
 
 **Reference:** Elith et al. 2010. The art of modelling range-shifting species.
 *Methods in Ecology and Evolution* 1: 330–342.
@@ -121,14 +110,14 @@ MESS computes a similarity score for each projection pixel relative to the
 calibration reference set. Negative MESS values indicate novel environments.
 
 ```r
-suppressPackageStartupMessages(library(dismo))
 suppressPackageStartupMessages(library(terra))
+suppressPackageStartupMessages(library(predicts))   # not in environment.yaml
 
 # Reference points from calibration area
 ref_pts <- as.data.frame(train_stack, na.rm = TRUE)
 
 # MESS calculation
-mess_rast <- mess(proj_stack, ref_pts, full = FALSE)
+mess_rast <- predicts::mess(proj_stack, ref_pts)
 ```
 
 - **MESS > 0:** similar to calibration set
@@ -142,13 +131,13 @@ mess_rast <- mess(proj_stack, ref_pts, full = FALSE)
 | Method | What it detects | Scale | Distinguishes NT1/NT2 | R package | Java needed |
 |---|---|---|---|---|---|
 | **MOP** | Overall proximity to calibration cloud | 0–1 (continuous) | No | `terra` (custom) | No |
-| **ExDet** | Univariate (NT1) and combinatorial (NT2) extrapolation | Continuous (negative=NT1, 0–1=NT2) | Yes | Custom / `ntbox` | No |
-| **MESS** | Multivariate similarity | Continuous (negative=novel) | No | `dismo`, or the script | No |
+| **ExDet** | Univariate (NT1) and combinatorial (NT2) extrapolation | Continuous (below 0 = NT1, 0–1 = analogue, above 1 = NT2) | Yes | Custom / `ntbox` | No |
+| **MESS** | Multivariate similarity | Continuous (negative=novel) | No | The script, or `predicts` | No |
 
 **Recommendation for publication:**
 - **Minimum:** always compute MOP; mask MOP = 0 pixels in figures
-- **Recommended:** compute MESS alongside MOP for independent confirmation
-- **Full analysis:** use ExDet to distinguish NT1 from NT2 when many predictors exceed range
+- **Recommended:** compute MESS as well: it shows how far out of range a cell is
+- **Full analysis:** use ExDet to distinguish NT1 from NT2 and to find novel combinations of values that are in range
 
 ---
 
@@ -165,14 +154,14 @@ mess_rast <- mess(proj_stack, ref_pts, full = FALSE)
 
 ### Concern thresholds
 
-These limits are rules of thumb, not published thresholds.
+Always mask the cells with MOP = 0; the table says what to add. The limits are rules of thumb, not published thresholds.
 
 | % area with MOP = 0 | Recommended action |
 |---|---|
-| < 10% | Note in methods, no figure modification needed |
-| 10–30% | Report in results; add caption noting extrapolation zones |
-| 30–50% | Mask those pixels in primary figure; show MOP map in supplement |
-| > 50% | Strong caveat in abstract; consider restricting projection area |
+| < 10% | Report the share in the methods |
+| 10–30% | Report it in the results and in the figure caption |
+| > 30% | Severe: also show the MOP map, and say so in the abstract |
+| > 50% | Also consider a smaller projection area |
 
 ---
 
@@ -182,8 +171,8 @@ These limits are rules of thumb, not published thresholds.
   assessment is a major reviewer concern and methodological flaw.
 - **Confusing MESS negative values with unsuitable habitat:** MESS < 0 means
   *novel environment*, not predicted *absence*. These are independent signals.
-- **Using only one method:** MOP and MESS are complementary; using both strengthens
-  the analysis.
+- **Taking MESS as a check of MOP:** both mark the same cells as out of range, so one does not
+  confirm the other. MESS adds how far out of range a cell is; MOP adds how far a cell in range is from the data.
 - **Not separating NT1 from NT2 when temperatures exceed calibration range:** for
   climate change projections where temperature strictly exceeds historical range,
   NT1 extrapolation is certain — ExDet makes this explicit.

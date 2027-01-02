@@ -14,6 +14,7 @@ import pytest
 
 pytest.importorskip("statsmodels")
 rasterio = pytest.importorskip("rasterio")
+import rasterio.warp  # noqa: E402
 from scipy import stats  # noqa: E402
 
 ROOT = Path(__file__).parents[2]
@@ -182,6 +183,17 @@ def test_power_script(tmp_path):
     assert np.isnan(power(10, 1, 0.5, 1, 0.05))
 
 
+def test_power_of_strong_designs_is_not_nan(tmp_path):
+    """The left tail of the non-central t was NaN: 20 sites with a large effect had 'nan%' power, 'INSUFFICIENT'."""
+    done = run(tmp_path, "power_analysis_baci", "out", 1.5, 20, 8, 0.05, 0.5)
+    assert "INSUFFICIENT" not in (tmp_path / "out/minimum_n_recommendation.md").read_text(encoding="utf-8"), done.stdout
+    res = pd.read_csv(tmp_path / "out/power_summary.csv").set_index("parameter")["value"].astype(float)
+    assert res["power_current"] == pytest.approx(1)
+    m = load("power_analysis_baci")
+    grid = [m.baci_power(n, 8, effect, 0.5, 0.05) for effect in (1, 2, 4, 8) for n in range(2, 200)]
+    assert not np.isnan(grid).any() and m.find_min_n(0.8, "sites", 20, 4, 1, 0.05, 30) == 2
+
+
 def test_power_table_of_the_guide():
     guide = (SCRIPTS.parent / "resources/study-design-guide.md").read_text(encoding="utf-8")
     table = re.findall(r"^\| (\d+) +\| ([>\d.]+) +\| ([>\d.]+) +\|", guide, re.M)
@@ -221,3 +233,24 @@ def test_fragmentation_in_degrees_uses_the_true_area(tmp_path, top, km2):
     m = metrics(tmp_path, np.array([[1, 2]]), "EPSG:4326", rasterio.transform.from_origin(-60, top, 1, 1))
     assert m["total_habitat_ha"] == pytest.approx(km2 * 100, rel=0.01)
     assert m["total_edge_m"] == pytest.approx(111195, rel=0.01)
+
+
+@pytest.mark.parametrize("crs, lon, lat", [("EPSG:3857", -45, -22), ("EPSG:3857", 10, 55), ("EPSG:31983", -60, -5)])
+def test_fragmentation_stops_when_the_projection_changes_the_area(tmp_path, crs, lon, lat):
+    """Web Mercator gave 17% more habitat at 22 S and 3 times more at 55 N; the last one is a UTM zone 15 degrees away."""
+    (x,), (y,) = rasterio.warp.transform("EPSG:4326", crs, [lon], [lat])
+    with pytest.raises(AssertionError, match="does not measure in true metres"):
+        metrics(tmp_path, np.array([[1, 2], [2, 1]]), crs, rasterio.transform.from_origin(x, y, 100, 100))
+
+
+ALBERS_BRAZIL = "+proj=aea +lat_0=-12 +lon_0=-54 +lat_1=-2 +lat_2=-22 +x_0=5000000 +y_0=10000000 +ellps=GRS80 +units=m"
+
+
+@pytest.mark.parametrize("crs, lon, lat, warns", [("EPSG:31983", -48, -5, False), ("EPSG:5070", -100, 40, False), (ALBERS_BRAZIL, -50, -10, True)])
+def test_fragmentation_accepts_utm_and_equal_area(tmp_path, crs, lon, lat, warns):
+    """True areas: UTM at the edge of its zone, Albers of the USA, and Albers of Brazil at 10 S (lengths off by 1.5%)."""
+    (x,), (y,) = rasterio.warp.transform("EPSG:4326", crs, [lon], [lat])
+    m = metrics(tmp_path, np.array([[1, 2], [2, 1]]), crs, rasterio.transform.from_origin(x, y, 100, 100))
+    assert m["total_habitat_ha"] == 2
+    log = "".join(f.read_text(encoding="utf-8") for f in (tmp_path / "logs").glob("*.log"))
+    assert ("lengths are off" in log) == warns

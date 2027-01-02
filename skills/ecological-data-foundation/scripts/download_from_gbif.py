@@ -53,6 +53,7 @@ def log_decision(var: str, val, why: str) -> None:
 
 
 import csv
+import inspect
 import json
 import os
 import time
@@ -62,7 +63,6 @@ try:
     import pandas as pd
     import requests
     import pygbif.occurrences as occ
-    import pygbif.species as spp
 except ImportError as e:
     logger.error(
         "Dependencia missing: %s\n  Instale com: pip install pygbif pandas requests\n  Previous skill: ecological-data-foundation",
@@ -106,40 +106,18 @@ MAX_OFFSET = 10000             # from this offset on, GBIF sends so slowly that 
 PAGE_SIZE = 300                # the search API returns at most this many per request
 MAX_TRIES = 4                  # attempts for each request
 GBIF_API = "https://api.gbif.org/v1"
+BACKBONE = "d7dddbf4-2cf0-4f39-9b2a-bb099caae36c"   # GBIF Backbone Taxonomy, the one of the species keys used here
 LARGE_DATASET_THRESHOLD = 50000
 
 
 # ── Helper functions ──────────────────────────────────────────────────────────
 
-def get_taxon_key(species_name: str) -> int | None:
-    """Look up GBIF backbone taxon key for a species name.
+def match_name(species_name: str) -> dict | None:
+    """Look up a species name in the GBIF backbone. Returns the match, or None if it has no such species.
 
-    Tries the current pygbif API first; if the keyword-argument interface
-    changed (older/newer versions pass ``name`` through to requests.Session
-    and fail), falls back to a direct HTTP call to the GBIF Backbone Match API.
+    A direct request: the lookup of pygbif differs between versions, in its arguments and in the taxonomy it uses.
     """
-    # --- attempt 1: pygbif wrapper ---
-    try:
-        result = spp.name_backbone(name=species_name, rank="SPECIES")
-    except TypeError as e:
-        # pygbif version mismatch: "Session.request() got an unexpected
-        # keyword argument 'name'" — fall back to direct HTTP call.
-        logger.warning(
-            "pygbif.species.name_backbone() raised TypeError (%s). "
-            "Falling back to direct GBIF API call.", e,
-        )
-        result = _name_backbone_http(species_name)
-    except Exception as e:
-        logger.error(
-            "Failed to query GBIF backbone for '%s': %s\n"
-            "  Probable cause: no internet connection, GBIF API unavailable, "
-            "or pygbif version incompatibility.\n"
-            "  Check: pip install --upgrade pygbif\n"
-            "  Previous skill: ecological-data-foundation",
-            species_name, e,
-        )
-        raise
-
+    result = _name_backbone_http(species_name)
     if result is None:
         return None
     key = result.get("usageKey")
@@ -149,14 +127,18 @@ def get_taxon_key(species_name: str) -> int | None:
         return None
     if key is None:
         logger.warning("No GBIF taxon key found for '%s'", species_name)
-    elif result.get("status") == "SYNONYM":
+        return None
+    if result.get("matchType") != "EXACT" and result.get("canonicalName"):   # a small spelling error
+        logger.warning("GBIF has no '%s'. Downloading the closest name, %s: check that this is the species you want.",
+                       species_name, result["canonicalName"])
+    if result.get("status") == "SYNONYM":
         logger.warning("'%s' is a synonym of %s in GBIF. This download may hold only a small part of the records: "
                        "use the accepted name.", species_name, result.get("species"))
-    return key
+    return result
 
 
 def _name_backbone_http(species_name: str) -> dict | None:
-    """Direct HTTP fallback for GBIF Backbone Taxonomy match API."""
+    """GBIF Backbone Taxonomy match API."""
     url = f"{GBIF_API}/species/match"
     try:
         resp = requests.get(url, params={"name": species_name, "rank": "SPECIES"},
@@ -165,7 +147,7 @@ def _name_backbone_http(species_name: str) -> dict | None:
         return resp.json()
     except requests.RequestException as e:
         logger.error(
-            "Direct GBIF backbone API call failed for '%s': %s\n"
+            "GBIF name lookup failed for '%s': %s\n"
             "  Probable cause: no internet connection or GBIF API unavailable.\n"
             "  Previous skill: ecological-data-foundation",
             species_name, e,
@@ -178,6 +160,7 @@ def search_filters(taxon_key: int, country_code: str | None,
     """Query parameters shared by the count and the search."""
     params = [
         ("taxonKey",         taxon_key),
+        ("checklistKey",     BACKBONE),
         ("hasCoordinate",    "true"),
         ("occurrenceStatus", "PRESENT"),
         ("year",             f"{year_from},{year_to}"),
@@ -303,7 +286,9 @@ def async_download(taxon_key: int, country_code: str | None,
 
     logger.info("Starting asynchronous download (DOI will be generated)...")
     try:
-        dl_result = occ.download(predicates)
+        # pygbif 0.7 and later use the Catalogue of Life unless told otherwise
+        taxonomy = {"checklistKey": BACKBONE} if "checklistKey" in inspect.signature(occ.download).parameters else {}
+        dl_result = occ.download(predicates, **taxonomy)
     except Exception as e:
         logger.error(
             "Failed to start occ.download (taxon_key=%d): %s\n  Probable cause: GBIF credentials missing or invalid (GBIF_USER, GBIF_PWD, GBIF_EMAIL).\n  Configure via: export GBIF_USER=... (Linux/Mac) or setx GBIF_USER ... (Windows).\n  Previous skill: ecological-data-foundation",
@@ -356,13 +341,12 @@ def async_download(taxon_key: int, country_code: str | None,
     return df, doi, dl_key, meta.get("totalRecords")
 
 
-def save_metadata(output_dir: Path, species_name: str, taxon_key: int,
+def save_metadata(output_dir: Path, species_name: str, safe_name: str, match: dict,
                   dl_key: str | None, doi: str | None,
                   n_records: int, country_code: str | None,
                   year_from: int, year_to: int,
                   uncertainty: dict, partial: str | None) -> None:
     """Write download_metadata.txt with citation information."""
-    safe_name = species_name.replace(" ", "_")
     meta_path = output_dir / f"download_metadata_{safe_name}.txt"
 
     today = date.today().isoformat()
@@ -377,7 +361,8 @@ def save_metadata(output_dir: Path, species_name: str, taxon_key: int,
 
     lines = [
         f"Species: {species_name}",
-        f"GBIF taxon key: {taxon_key}",
+        f"Name in GBIF: {match.get('canonicalName') or 'not given'} (match: {match.get('matchType')})",
+        f"GBIF taxon key: {match['usageKey']} (GBIF Backbone Taxonomy)",
         f"Download key: {dl_key or 'N/A (occurrence search used)'}",
         f"DOI: {doi or 'NOT AVAILABLE'}",
         f"Citation: {citation}",
@@ -414,14 +399,17 @@ def download_species(species_name: str, output_dir: Path,
     """Download one species. Returns True if a file with records was written."""
     logger.info("--- Iniciando download: %s ---", species_name)
     today_str = date.today().strftime("%Y%m%d")
-    safe_name = species_name.replace(" ", "_")
 
     # Lookup taxon key
     log_step(1, f"Fetch GBIF taxon key for '{species_name}'")
-    taxon_key = get_taxon_key(species_name)
-    if taxon_key is None:
+    match = match_name(species_name)
+    if match is None:
         logger.warning("Skipping '%s' — no GBIF taxon key found.", species_name)
         return False
+    taxon_key = match["usageKey"]
+    # One file per species, whatever the spelling in the list
+    exact = match.get("matchType") == "EXACT"
+    safe_name = (species_name if exact else match.get("canonicalName") or species_name).replace(" ", "_")
 
     logger.info("Taxon key GBIF: %s", taxon_key)
 
@@ -503,7 +491,7 @@ def download_species(species_name: str, output_dir: Path,
 
     # Save metadata
     log_step(5, "Save download metadata")
-    save_metadata(output_dir, species_name, taxon_key, dl_key, doi,
+    save_metadata(output_dir, species_name, safe_name, match, dl_key, doi,
                   n_records, country_code, year_from, year_to, uncertainty, partial)
     return n_records > 0
 
@@ -526,7 +514,7 @@ def main():
     else:
         species_input = argv[0]
         output_dir    = Path(argv[1])
-        country_code  = argv[2] if len(argv) >= 3 and argv[2] else None
+        country_code  = argv[2].upper() if len(argv) >= 3 and argv[2] else None
         year_from     = int(argv[3]) if len(argv) >= 4 else 1950
         year_to       = int(argv[4]) if len(argv) >= 5 else date.today().year
 

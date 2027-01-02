@@ -104,6 +104,11 @@ tryCatch({
     )
     stop("Missing required columns: ", paste(missing_req, collapse = ", "))
   }
+  n_unnamed <- sum(is.na(raw$species))
+  if (n_unnamed > 0 && n_unnamed < nrow(raw)) {
+    log_warn("Records without a name in the column species: %d of %d. They are kept as a group of their own. Check scientificName.",
+             n_unnamed, nrow(raw))
+  }
   log_info("All required columns present: %s", paste(required_cols, collapse = ", "))
 }, error = function(e) {
   log_error("Failed in column validation: %s", conditionMessage(e))
@@ -214,7 +219,7 @@ if (!is.null(thin_km)) {
   log_step(6, sprintf("Spatial thinning (%g km, seed %d)", thin_km, thin_seed))
   log_decision("thin_km", thin_km, "minimum distance between records; reduces sampling bias in SDMs")
   set.seed(thin_seed)
-  kept <- unlist(lapply(split(seq_len(nrow(clean)), clean$species), function(i) {
+  kept <- unlist(lapply(split(seq_len(nrow(clean)), ifelse(is.na(clean$species), "", clean$species)), function(i) {
     i[spatial_thin(clean$decimal_longitude[i], clean$decimal_latitude[i], thin_km)]
   }))
   thinned <- clean[setdiff(seq_len(nrow(clean)), kept), ]

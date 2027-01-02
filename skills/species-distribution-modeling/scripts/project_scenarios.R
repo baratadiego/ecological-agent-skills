@@ -105,6 +105,7 @@ for (i in seq_along(tif_files)) {
     return(NULL)
   })
   if (is.null(preds)) { results[[i]] <- NULL; next }
+  names(preds) <- valid_names(names(preds))
 
   suit <- tryCatch({
     if (length(setdiff(needed, names(preds))) > 0) stop("missing layers: ", paste(setdiff(needed, names(preds)), collapse = ", "))
@@ -128,8 +129,10 @@ for (i in seq_along(tif_files)) {
   # Area stats
   area <- suitable_area(suit, binary)
   # Share of the area where at least one predictor is outside the training range
-  novel <- if (is.null(model_obj$training_data)) NA else
-    100 * global(mess_raster(preds[[needed]], model_obj$training_data) < 0, "mean", na.rm = TRUE)[1, 1]
+  novel <- if (is.null(model_obj$training_data)) NA else {
+    mess_map <- mess_raster(preds[[needed]], model_obj$training_data)
+    suitable_area(mess_map, mess_map < 0)$pct
+  }
   if (!is.na(novel) && novel > 20) log_warn("%s: %.1f%% of the area is outside the training conditions (MESS < 0).", lbl, novel)
 
   results[[i]] <- data.frame(

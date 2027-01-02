@@ -134,7 +134,8 @@ def remove_exact_duplicates(df: pd.DataFrame,
         "standard combination to identify spatiotemporal duplicates",
     )
     n_before = len(df)
-    df = df.drop_duplicates(subset=cols_present, keep="first")
+    # Records without coordinates are not duplicates of each other
+    df = df[~df.duplicated(subset=cols_present, keep="first") | (df["QA_status"] == "MISSING_COORDS")]
     n_removed = n_before - len(df)
     if n_removed > 0:
         logger.warning("Exact duplicates removed: %d", n_removed)
@@ -149,6 +150,7 @@ def check_temporal(df: pd.DataFrame, date_col="eventDate") -> pd.DataFrame:
         return df
     # Text, with years read as numbers ("2001.0") restored; an interval counts from its start
     text = (df[date_col].astype("string").str.strip().str.replace(r"^(\d{4})\.0$", r"\1", regex=True)
+            .str.replace(r"^(\d{4})/(\d{2})/(\d{2})", r"\1-\2-\3", regex=True)
             .str.split("/").str[0].replace("", pd.NA))
     now = pd.Timestamp.now(tz="UTC")
     dates = pd.to_datetime(text, format="ISO8601", utc=True, errors="coerce")
@@ -310,6 +312,12 @@ def main():
     except ValueError as e:
         logger.error("Column verification failed: %s", e)
         sys.exit(1)
+
+    if "species" in df.columns:
+        n_unnamed = int((df["species"].isna() | (df["species"].astype("string").str.strip() == "")).sum())
+        if 0 < n_unnamed < len(df):
+            logger.warning("Records without a name in the column species: %d of %d. They are kept as a group of their own. "
+                           "Check scientificName.", n_unnamed, len(df))
 
     log_step(3, "Flag coordinate issues")
     log_decision(

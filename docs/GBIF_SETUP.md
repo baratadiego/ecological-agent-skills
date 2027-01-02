@@ -110,5 +110,5 @@ the GBIF taxonomy. The species is skipped.
 
 **Exit code 1** — no species was downloaded. With a list, the log names the species without records.
 
-**"name_backbone() raised TypeError"** — recent versions of `pygbif` changed the arguments of this
-function. The script then asks the GBIF API directly. No action needed.
+**"GBIF has no '...'. Downloading the closest name, ..."** — the name has a small spelling error. Check that the name
+GBIF chose is the species you want. It is also in `download_metadata_*.txt`.

@@ -194,6 +194,6 @@ Below the minimum, do what the table in Section 5 of `AGENT_CONTEXT.md` says: so
 | SDM (any algorithm) | 10 occurrences | >= 30 |
 | Occupancy model | 15 sites | >= 30 sites, >= 3 visits |
 | BACI mixed model | 5 control + 5 impact sites | From `power_analysis_baci` |
-| Community ordination | 5 sites | >= 10 sites |
+| Community ordination | 5 sites; PERMANOVA also 3 per group | >= 10 sites, >= 5 per group |
 | GLM (single predictor) | 20 observations | >= 50 |
 | Stochastic PVA | 2 years of vital rates | >= 5, better 10 years |

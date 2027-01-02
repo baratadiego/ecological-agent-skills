@@ -7,18 +7,28 @@
 - **Surveys per site:** ≥ 3 repeat visits within a closed season
 - **Detection probability:** If p > 0.3, fewer sites needed; if p < 0.1, many more required
 
-### MacKenzie & Royle (2005) Guidelines
+### Sites for a Target Precision of ψ
 
-For 95% confidence that all sites with ψ > threshold are detected with K surveys:
+Constant ψ and p, no covariates, large-sample variance
+([MacKenzie & Royle 2005](https://doi.org/10.1111/j.1365-2664.2005.01098.x)):
 
-| ψ (occupancy) | p (detection) | Sites needed | Surveys/site |
-|--------------|--------------|-------------|-------------|
-| 0.5 | 0.5 | 20 | 3 |
-| 0.5 | 0.3 | 30 | 5 |
-| 0.3 | 0.5 | 35 | 3 |
-| 0.3 | 0.3 | 50 | 5 |
-| 0.1 | 0.5 | 100 | 3 |
-| 0.1 | 0.3 | 150 | 5 |
+| ψ (occupancy) | p (detection) | Surveys/site | Sites, SE = 0.10 | Sites, SE = 0.05 | Sites, SE = 25% of ψ |
+|---|---|---|---|---|---|
+| 0.5 | 0.5 | 3 | 38 | 150 | 24 |
+| 0.5 | 0.3 | 5 | 43 | 172 | 28 |
+| 0.3 | 0.5 | 3 | 29 | 114 | 51 |
+| 0.3 | 0.3 | 5 | 32 | 127 | 57 |
+| 0.1 | 0.5 | 3 | 12 | 46 | 184 |
+| 0.1 | 0.3 | 5 | 13 | 51 | 201 |
+
+For other values, with p* = 1 − (1 − p)^K:
+
+sites = ψ / SE² × [(1 − ψ) + (1 − p*) / (p* − K p (1 − p)^(K−1))]
+
+- For a rare species use the last column: a SE of 0.10 says nothing about a ψ of 0.1
+- Below about 30 sites the formula is too optimistic. Covariates need more sites
+- Power to detect a change in ψ needs its own calculation:
+  [Guillera-Arroita & Lahoz-Monfort 2012](https://doi.org/10.1111/j.2041-210X.2012.00225.x)
 
 ### Confirming Absence
 Minimum surveys to confirm absence with confidence 1−α:

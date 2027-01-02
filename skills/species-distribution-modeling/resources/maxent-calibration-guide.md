@@ -49,7 +49,7 @@ in calibration but fail completely in independent validation.
 
 | Criterion | What it measures | Threshold / rule |
 |---|---|---|
-| **OR10** (Omission Rate at 10%) | Share of the test presences below the threshold that leaves out 10% of the training presences | Must be ≤ expected omission rate (0.10); lower is better |
+| **OR10** (Omission Rate at 10%) | Share of the test presences below the threshold that leaves out 10% of the training presences | Should be near or below 0.10; well above it means overfitting |
 | **AICc** | Model complexity-penalised fit (Akaike Information Criterion, corrected) | Select model(s) with lowest AICc; models within delta_AICc < 2 are equivalent |
 | **Partial ROC** | AUC computed only over the biologically relevant part of the ROC curve | Ratio > 1 (compared to random); higher is better |
 | **AUC (train)** | Training set AUC | Supplementary only — not a selection criterion |
@@ -121,24 +121,24 @@ delta_AICc 2–7     → Some support for this model; use with caution
 delta_AICc > 7     → Little to no support; exclude from ensemble
 ```
 
-### Omission rate × AUC plot
+### Omission rate and AUC
 
 ```
-Good model: low OR10 (y-axis) + high AUC (x-axis) → lower-right quadrant
-Overfitted: very low OR10 (memorised training data) + moderate validation AUC
-Underfitted: OR10 > 0.15 (misses known occurrences)
+Good model:  OR10 near or below 0.10 and high validation AUC
+Overfitted:  OR10 clearly above 0.10, and training AUC well above validation AUC
+Too general: OR10 near or below 0.10, but low validation AUC and a very broad map
 ```
 
-When reading the plot: **prioritise OR10 first, then AUC**. A model with a low OR10
+**Look at OR10 first, then at AUC.** A model with a low OR10
 and a higher validation AUC beats one with a better training AUC only. Compare both on the test folds.
 
 ### Quick-reference checklist
 
 | Check | Pass condition |
 |---|---|
-| OR10 ≤ 0.15 | Model does not severely omit known occurrences |
+| OR10 ≤ 0.15 | Presences left out of the fit are predicted about as well as the training ones |
 | delta_AICc < 2 for selected model | Model is parsimonious |
-| Training AUC > 0.70 | Model performs above random |
+| Validation AUC > 0.70 | Tells presences from the background; lower is normal for a species that uses most of the area |
 | No single FC dominates (e.g., all T features) | Model not over-complex |
 | Selected RM in middle of grid (not 0.5 or 6) | RM not at boundary — extend grid if needed |
 
@@ -163,6 +163,7 @@ occ_pts  <- occ[, c("decimalLongitude", "decimalLatitude")]
 bg <- spatSample(env, size = 10000, method = "random",
                  na.rm = TRUE, as.df = TRUE, xy = TRUE)
 bg_pts <- bg[, c("x", "y")]
+names(bg_pts) <- names(occ_pts)   # ENMevaluate() needs the same column names
 
 # Calibration grid
 eval_out <- ENMevaluate(

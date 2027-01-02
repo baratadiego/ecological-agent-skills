@@ -150,7 +150,7 @@ alternatives. For the others, state the limitation together with the result.
 | SDM (MaxEnt/ensemble) | 10 occurrences | ≥ 30 | Do not fit model; suggest literature-based range map |
 | Occupancy model (single-season) | 15 sites | ≥ 30 sites, ≥ 3 visits | Do not fit model; use naive occupancy with explicit caveat |
 | BACI (mixed model) | 5 control + 5 impact sites, ≥ 3 time periods | From `power_analysis_baci`. With 4 surveys: 17 per group for d = 1, 64 for d = 0.5 | Report power deficit; fit model with explicit uncertainty caveat |
-| Community ordination (NMDS/PERMANOVA) | 5 sites | ≥ 10 sites | Reduce dimensionality; note low power |
+| Community ordination (NMDS/PERMANOVA) | 5 sites; PERMANOVA also 3 per group | ≥ 10 sites, ≥ 5 per group | Reduce dimensionality; note low power |
 | GLM (single predictor) | 20 observations | ≥ 50 | Fit with caution; report wide CIs explicitly |
 | PVA (population viability) | 2 years of vital rates | ≥ 5, better 10 years | 1 year: matrix analysis only, no extinction risk. 2 to 4 years: report a range over plausible rates, not one probability |
 
