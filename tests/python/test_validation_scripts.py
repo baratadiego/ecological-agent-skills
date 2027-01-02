@@ -111,3 +111,17 @@ def test_extrapolation(tmp_path):
     # MESS of Elith et al. (2010): 100 at the median, and minus the distance to the range, in % of the range
     assert mess[:, data].max() > 80
     assert mess[0, 5] == pytest.approx(100 * (ref[:, 0].max() - 2) / np.ptp(ref[:, 0]), rel=1e-4)
+
+
+def test_extrapolation_share_is_of_the_area(tmp_path):
+    rng = np.random.default_rng(1)
+    for name, values in (("cal", rng.uniform(size=(20, 20))), ("new", np.repeat([5., .5], 200).reshape(20, 20))):
+        with rasterio.open(tmp_path / f"{name}.tif", "w", driver="GTiff", height=20, width=20, count=1, dtype="float64",
+                           crs="EPSG:4326", transform=rasterio.Affine(1, 0, 0, 0, -4, 80)) as dst:    # 0 to 80 degrees north
+            dst.write(values, 1)
+            dst.set_band_description(1, "v1")
+    done = run(tmp_path, "extrapolation_risk.py", "cal.tif", "new.tif", "out")
+    assert done.returncode == 0, done.stdout + done.stderr
+    share = pd.read_csv(tmp_path / "out/extrapolation_summary.csv")["value"]
+    s40, s80 = np.sin(np.radians([40, 80]))
+    assert share[0] == pytest.approx(100 * (s80 - s40) / s80, abs=0.1) and share[3] == share[0]

@@ -42,7 +42,7 @@ Rscript skills/occupancy-and-detection/scripts/camera_history.R data/processed/r
 ```
 - Written by the script: `detection_history_<species>.csv` for each species, `effort.csv` (trap nights),
   `site_covariates.csv`, `independent_records.csv`, `rai.csv`, and `excluded_records.csv` if records were left out
-- Events are independent after 30 minutes by default (`--independence_minutes`). This changes events and RAI, hardly the
+- Events are independent after 30 minutes by default (`--independence_minutes`). This changes events and RAI, not the
   0/1 history
 
 ### Step 3 — occupancy-and-detection: models

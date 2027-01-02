@@ -109,7 +109,7 @@ def main():
 
     log_step(4, "Compute naive occupancy")
     naive = compute_naive_occ(dh)
-    logger.info("Naive occupancy: %.3f (%d/%d sites)", naive, int(naive * dh.shape[0]), dh.shape[0])
+    logger.info("Naive occupancy: %.3f (%d/%d sites)", naive, round(naive * dh.shape[0]), dh.shape[0])
 
     if naive < 0.05:
         logger.warning(

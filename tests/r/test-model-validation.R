@@ -65,3 +65,15 @@ test_that("extrapolation finds the cells out of range, with cells without data",
   expect_equal(mop[data][!outside[data]], unname(1 - d / max(d))[!outside[data]], tolerance = 1e-4)
   expect_equal(min(mess[1:20], na.rm = TRUE), 100 * (max(ref$v1) - 2) / diff(range(ref$v1)), tolerance = 1e-3)
 })
+
+test_that("the share outside the calibration range is of the area, not of the cells", {
+  skip_if_not_installed("terra")
+  dir <- tempfile("ext_"); dir.create(dir); old <- setwd(dir); on.exit(setwd(old))
+  r <- terra::rast(nrows = 20, ncols = 20, xmin = 0, xmax = 20, ymin = 0, ymax = 80, crs = "EPSG:4326", names = "v1")
+  set.seed(1); terra::writeRaster(terra::setValues(r, runif(400)), "cal.tif")
+  terra::writeRaster(terra::setValues(r, rep(c(5, .5), each = 200)), "new.tif")          # north of 40 degrees
+  log <- run_val("extrapolation_risk.R", "cal.tif", "new.tif", "out")
+  expect_null(attr(log, "status"), info = paste(tail(log, 15), collapse = "\n"))
+  s <- function(a) sin(a * pi / 180)
+  expect_equal(read.csv("out/extrapolation_summary.csv")$value[c(1, 4)], rep(100 * (s(80) - s(40)) / s(80), 2), tolerance = 0.005)
+})

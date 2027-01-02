@@ -105,3 +105,27 @@ test_that("tune_maxnet compares the settings on the predictor stack and saves th
   expect_equal(row$AICc, best$AICc)
   expect_true(best$OR10 <= 0.15 && best$delta_AICc < 2 || grepl("lowest AICc", best$rule))
 })
+
+test_that("tune_maxnet uses one species of a file with several", {
+  for (pkg in c("terra", "ENMeval", "maxnet", "ggplot2")) skip_if_not_installed(pkg)
+  d <- tempfile("tune"); dir.create(d)
+  old <- setwd(d); on.exit(setwd(old))
+  set.seed(4)
+  r <- terra::rast(nrows = 40, ncols = 40, xmin = -50, xmax = -46, ymin = -12, ymax = -8, crs = "EPSG:4326")
+  terra::writeRaster(c(setNames(terra::setValues(r, sin(terra::crds(r)[, 1] * 3)), "driver"),
+                       setNames(terra::setValues(r, rnorm(1600)), "CHELSA_bio1_1981-2010_V.2.1")), "stack.tif")
+  writeLines(c("driver", "CHELSA_bio1_1981-2010_V.2.1"), "sel.txt")        # a name that R formulas do not accept
+  xy <- terra::crds(r)[sample(1600, 110), ]
+  write.csv(data.frame(species = rep(c("Aa bb", "Cc dd"), c(80, 30)), lon = xy[, 1], lat = xy[, 2]), "occ.csv", row.names = FALSE)
+  tune <- function(...) suppressWarnings(system2(file.path(R.home("bin"), "Rscript"),
+    shQuote(c(file.path(wf_root, "skills/species-distribution-modeling/scripts/tune_maxnet.R"), "occ.csv", "stack.tif", "out", "1", "L", ...)),
+    stdout = TRUE, stderr = TRUE))
+  log <- tune("--species=Aa bb")
+  expect_null(attr(log, "status"), info = paste(tail(log, 20), collapse = "\n"))
+  expect_true(any(grepl("Presences used: 80 of 80", log)))
+  log <- tune("sel.txt", "--species=Aa bb")
+  expect_null(attr(log, "status"), info = paste(tail(log, 20), collapse = "\n"))
+  log <- tune()
+  expect_false(is.null(attr(log, "status")))
+  expect_true(any(grepl("Aa bb.*Cc dd", log)))
+})

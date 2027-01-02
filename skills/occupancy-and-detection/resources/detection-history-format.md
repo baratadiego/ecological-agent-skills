@@ -32,6 +32,7 @@ For camera traps, `camera_history.R` builds this matrix; see `camera-trap-events
 ```r
 library(dplyr)
 library(tidyr)
+library(tibble)
 
 # Assuming raw_data has columns: site_id, occasion, detected (0/1), surveyed (TRUE/FALSE)
 det_history <- raw_data |>
@@ -64,7 +65,7 @@ site_covs <- data.frame(
 
 # Observation covariates (matrix: same dimensions as detection history)
 effort_nights <- matrix(
-  c(3, 3, NA, 3, 3, 3,   # site 1
+  c(3, 3, 3, 3, 3, NA,   # site 1
     3, 3, 3, 3, 3, 3,    # site 2
     ...),
   nrow = nrow(det_history), byrow = TRUE
@@ -95,8 +96,8 @@ This improves numerical stability and allows direct comparison of coefficient ma
 
 | Error | Symptom | Fix |
 |-------|---------|-----|
-| Using -9 or 999 as NA code | Model fails to converge | Replace with `NA` |
+| Using -9 or 999 as NA code | 999 counts as a detection, with only a warning, and inflates ψ; -9 stops the model | Replace with `NA` |
 | Occasions in wrong order | Apparent temporal patterns are artefacts | Sort by date within site |
 | Site covariate row order mismatched | Covariates assigned to wrong sites | Use row names to match |
-| Mixing detection probability with occupancy | Overestimates p | Only use surveys within closure period |
+| Surveys outside the closure period | Underestimates p and overestimates ψ | Only use surveys within the closure period |
 | Zero variance in a covariate | Model rank deficiency | Remove constant covariates |

@@ -150,7 +150,7 @@ bootstrap_elasticity <- function(A_list, n_boot = 1000) {
 
 - **Reporting sensitivities for fecundity and survival on same scale:** Fecundity is unbounded (can be 0, 1, 10, 100 offspring) while survival is bounded [0, 1]. Sensitivities are not directly comparable; always interpret elasticities (proportional) for cross-element comparison.
 - **Interpreting elasticity as management priority without feasibility:** High elasticity on adult survival does not mean managers CAN improve adult survival. Always overlay feasibility (budget, methods, political will).
-- **LTRE with non-additive contributions:** When A_control and A_treat differ by large amounts, the linear midpoint approximation breaks down. Use fixed LTRE or random LTRE designs for large differences.
+- **LTRE with non-additive contributions:** When A_control and A_treat differ by large amounts, the linear midpoint approximation breaks down. Compare the sum of the contributions with the real Δλ; if they differ much, recompute λ changing one rate at a time.
 - **Elasticity changes with environmental context:** Elasticities are properties of the matrix, which changes with environment. Report elasticities for the average matrix AND across observed range of environmental variation.
 
 ---
@@ -158,5 +158,5 @@ bootstrap_elasticity <- function(A_list, n_boot = 1000) {
 ## References
 
 - de Kroon, H., van Groenendael, J. & Ehrlén, J. (2000). Elasticities: a review of methods and model limitations. *Ecology*, 81(3), 607–618. DOI: 10.1890/0012-9658(2000)081[0607:EAROMA]2.0.CO;2
-- Caswell, H. (2000). Prospective and retrospective perturbation analyses. *Ecology*, 81(3), 619–627. DOI: 10.1890/0012-9658(2000)081[0619:PARPA]2.0.CO;2
+- Caswell, H. (2000). Prospective and retrospective perturbation analyses: their roles in conservation biology. *Ecology*, 81(3), 619–627. DOI: 10.1890/0012-9658(2000)081[0619:PARPAT]2.0.CO;2
 - Tuljapurkar, S., Horvitz, C.C. & Pascarella, J.B. (2003). The many growth rates and elasticities of populations in random environments. *American Naturalist*, 162(4), 489–502. DOI: 10.1086/378648

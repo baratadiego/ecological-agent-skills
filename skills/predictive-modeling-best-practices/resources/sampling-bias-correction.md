@@ -107,7 +107,8 @@ if a site was visited (evidenced by other species records), it should appear in 
 ```r
 suppressPackageStartupMessages(library(rgbif))
 
-# Download all mammal records in the study region as target-group background
+# Target group: Carnivora records in the study region. occ_search() returns only the first `limit` records;
+# for all of them use occ_download()
 tg_bg <- occ_search(
   orderKey = 732,           # Carnivora taxon key
   hasCoordinate = TRUE,
@@ -123,7 +124,7 @@ bg_pts <- tg_bg[, c("decimalLongitude", "decimalLatitude")]
 bg_pts <- na.omit(bg_pts)
 ```
 
-**Report in ODMAP field O4:** "Background sampled from target-group (Carnivora) GBIF records (n = X) to account for collector bias."
+**Report in ODMAP (Data section, background data):** "Background sampled from target-group (Carnivora) GBIF records (n = X) to account for collector bias."
 
 ---
 
@@ -211,17 +212,17 @@ under spatially biased training.
 
 ---
 
-## 5. Reporting in ODMAP (Field O4)
+## 5. Reporting in ODMAP
 
-ODMAP field **O4 (Biases and sampling artefacts)** must state:
+The **Data** section of ODMAP has the fields "Errors and biases" and "Background data". State there:
 1. Which bias was detected and how (KDE, KS test, visual inspection)
 2. Which correction method was applied
 3. Key parameters (target group taxon, KDE bandwidth, grid cell size)
 
-**Example ODMAP O4 text:**
-> "Sampling bias was detected by comparing the environment of all Mammalia records with
+**Example text:**
+> "Sampling bias was detected by comparing the environment of all Carnivora records with
 > random points (KS statistic D = X for bio1 and Y for bio12). Bias was
-> corrected using target-group background (all Mammalia records from GBIF within the
+> corrected using target-group background (all Carnivora records from GBIF within the
 > study area, n = 12,450), excluding the focal species."
 
 ---
@@ -232,8 +233,8 @@ ODMAP field **O4 (Biases and sampling artefacts)** must state:
   does not address the underlying pattern of collector effort.
 - **KDE bandwidth selection is subjective:** `kde2d` uses a rule of thumb (`MASS::bandwidth.nrd`);
   compare with a data-driven one such as `ks::Hscv`, and report the value used.
-- **Target-group background can introduce new bias:** if all Carnivora records are
-  also biased toward roads, the background will still be biased. Always visualise.
+- **Target-group background can introduce new bias:** it works only if the group was
+  recorded in the same places and way as the focal species. If not, it adds its own bias. Compare the two maps.
 - **Environmental filtering gives rare environments more weight:** each cell keeps one record
   however many it had, so a wrong coordinate in an odd environment also gains weight. Check the
   isolated points, and check how many records are left.

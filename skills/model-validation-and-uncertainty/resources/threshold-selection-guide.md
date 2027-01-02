@@ -17,7 +17,7 @@ opt_thresh <- optimal.thresholds(
   DATA = data.frame(plotID = 1:nrow(val), obs = val$observed, pred = val$predicted),
   threshold = 101,
   which.model = 1,
-  opt.methods = "MaxKappa"  # or "MaxTSS"
+  opt.methods = "MaxSens+Spec"  # same threshold as the maximum TSS
 )
 ```
 
@@ -35,6 +35,10 @@ opt_thresh <- optimal.thresholds(
 - Slightly more restrictive than MTP; removes poorly-surveyed sites
 - Standard in MaxEnt studies
 
+**MTP and P10 with random forest, BRT or an ensemble:** use presences that the model was not fitted to, such as those left
+out of each cross-validation fold. These algorithms memorise the training presences, and a threshold from them leaves out
+far more than 10% of new presences. The scripts of `species-distribution-modeling` do this.
+
 ### 5. Fixed Prevalence Threshold
 - Set threshold to match the observed prevalence in the dataset
 - Appropriate when calibration data have known representative prevalence
@@ -45,7 +49,10 @@ opt_thresh <- optimal.thresholds(
 Primary goal is conservation planning (find all habitat)?
   → Use MTP or P10 (low omission error)
 
-Primary goal is invasive species management (restrict false positives)?
+Invasion risk or early detection (a missed area is costly)?
+  → Use MTP or P10 (low omission error)
+
+Costly control at a few sites (restrict false positives)?
   → Use Maximum TSS or Equal Sensitivity/Specificity
 
 Publishing an SDM study (general)?

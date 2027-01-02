@@ -1,11 +1,12 @@
 # ecological-agent-skills / Copyright (C) 2026 Francisco Diego Barros Barata
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Usage: Rscript tune_maxnet.R <occurrences_csv> <predictor_stack_tif> <output_dir> [rm_values] [fc_values] [selected_predictors_txt]
+# Usage: Rscript tune_maxnet.R <occurrences_csv> <predictor_stack_tif> <output_dir> [rm_values] [fc_values] [selected_predictors_txt] [--species="Genus epithet"]
 # Requires: ENMeval (2.0 or later), maxnet, terra, ggplot2
 #
 # Compares MaxEnt settings with ENMeval and spatial block partitions, then selects by
 # omission rate and AICc. Defaults: rm "0.5,1,1.5,2,3,4,6", fc "L,LQ,LQH,LQHP,LQHPT".
+# --species is needed only if the occurrence file has more than one species.
 
 # ── Inline logger ─────────────────────────────────────────────────────────────
 SKILL_NAME <- "species-distribution-modeling"
@@ -22,6 +23,9 @@ suppressPackageStartupMessages({
   library(terra)
   library(ggplot2)
 })
+# No datum grids from the internet: the coordinates would depend on the connection
+if ("projNetwork" %in% getNamespaceExports("terra")) suppressMessages(projNetwork(FALSE)) else
+  invisible(terra:::.PROJ_network(FALSE, ""))   # older terra
 this_file <- sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1])
 source(file.path(dirname(gsub("~+~", " ", this_file, fixed = TRUE)), "sdm_common.R"))
 
@@ -33,6 +37,9 @@ fail <- function(...) {
 # ── 1. Arguments and inputs ───────────────────────────────────────────────────
 log_step(1, "Load occurrences and predictors")
 args <- commandArgs(trailingOnly = TRUE)
+named   <- startsWith(args, "--species=")
+species <- if (any(named)) sub("^--species=", "", args[named])
+args    <- args[!named]
 if (length(args) < 3) fail("Three arguments are required: occurrences_csv, predictor_stack_tif, output_dir.")
 occ_csv    <- args[1]
 stack_tif  <- args[2]
@@ -44,10 +51,12 @@ if (anyNA(rm_vals) || any(rm_vals <= 0)) fail("rm_values must be positive number
 for (f in c(occ_csv, stack_tif, sel_txt)) if (!file.exists(f)) fail("Input not found: %s", f)
 dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
 
-occ   <- read.csv(occ_csv)
+occ   <- tryCatch(select_species(read.csv(occ_csv), species), error = function(e)
+  fail("%s: %s. Give one of these names with --species=", occ_csv, conditionMessage(e)))
 stack <- terra::rast(stack_tif)
+names(stack) <- valid_names(names(stack))
 if (!is.null(sel_txt)) {
-  keep <- intersect(trimws(readLines(sel_txt)), names(stack))
+  keep <- intersect(make.names(trimws(readLines(sel_txt))), names(stack))
   if (length(keep) == 0) fail("No predictor in %s matches the raster layers: %s", sel_txt, paste(names(stack), collapse = ", "))
   stack <- stack[[keep]]
 }

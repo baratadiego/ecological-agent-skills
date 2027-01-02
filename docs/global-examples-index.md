@@ -32,7 +32,7 @@ These run from scratch, with data that come with R packages. CI runs them and co
 | 11 | [Ecosystem Services — Atlantic Forest](../examples/impact/ecosystem_services_atlantic_example.md) | Atlantic Forest remnants | São Paulo, Brazil | South America | Tropical moist forest | none: topic no longer covered | Ecosystem services | MapBiomas | — |
 | 12 | [Forest Loss — Borneo](../examples/impact/forest_loss_borneo_timeseries_example.md) | Tropical rainforest | Borneo (Malaysia, Indonesia) | Asia | Tropical moist forest | assess-ecological-impact | BFAST + fragmentation + BACI | Hansen GFC, MODIS | doi:10.1126/science.1244693 |
 | 13 | [Puma Occupancy — Camera Traps](../examples/occupancy/puma_camera_example.md) | *Puma concolor* | Atlantic Forest, Brazil | South America | Tropical moist forest | run-occupancy-analysis | Occupancy modeling | Camera traps | — |
-| 14 | [Snow Leopard Occupancy — Himalayas](../examples/occupancy/snow_leopard_himalayas_example.md) | *Panthera uncia* | Central Himalayas (Nepal/India) | Asia | Alpine / montane | run-occupancy-analysis | Occupancy modeling | Camera traps, literature | doi:10.2193/0091-7648 |
+| 14 | [Snow Leopard Occupancy — Himalayas](../examples/occupancy/snow_leopard_himalayas_example.md) | *Panthera uncia* | Central Himalayas (Nepal/India) | Asia | Alpine / montane | run-occupancy-analysis | Occupancy modeling | Camera traps, literature | doi:10.2193/0091-7648(2006)34[772:ESLPAU]2.0.CO;2 |
 
 ---
 

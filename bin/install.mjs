@@ -3,7 +3,7 @@
 // ecological-agent-skills installer
 // Usage: npx ecological-agent-skills [--claude | --gemini | --cursor | --copilot | --codex | --path <dir>]
 
-import { existsSync, mkdirSync, cpSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, cpSync, lstatSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, resolve, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homedir } from "node:os";
@@ -27,7 +27,29 @@ const REMOVED = {
     "spatial-prioritization",
   ],
   workflows: ["assess-ecosystem-services", "run-acoustic-monitoring", "run-conservation-prioritization"],
+  examples: ["impact/ecosystem_services_atlantic_forest.md"],
 };
+
+// What the installer copies, in this order.
+const CONTENTS = [
+  "skills",
+  "workflows",
+  "templates",
+  "examples",
+  "docs",
+  "AGENT_CONTEXT.md",
+  "CATALOG.md",
+  "KNOWN_ISSUES.md",
+  "environment.yaml",
+  "environment-python.yaml",
+  "requirements.txt",
+  "renv.lock",
+];
+// Versions up to 3.2.1 did not copy these, so next to such an installation they belong to the user.
+const NEW_SINCE_3 = ["KNOWN_ISSUES.md", "environment-python.yaml", "requirements.txt"];
+
+// R packages that conda-forge does not have. Keep in step with environment.yaml and the README.
+const R_PACKAGES = `Rscript -e "install.packages(c('CoordinateCleaner', 'blockCV', 'rinat', 'auk'), repos = 'https://cloud.r-project.org')"`;
 
 const TARGETS = {
   "--claude": {
@@ -38,9 +60,11 @@ const TARGETS = {
     postInstall: `Claude Code finds the skills by itself. For the complete workflows, add to your CLAUDE.md:\n  Read AGENT_CONTEXT.md from .claude/${PACKAGE_NAME}/ before any ecology task.`,
   },
   "--gemini": {
-    path: () => join(homedir(), ".gemini", PACKAGE_NAME, "skills"),
-    label: "Gemini CLI / Antigravity",
-    postInstall: "Skills will be auto-discovered by Gemini CLI.",
+    path: () => join(homedir(), ".gemini", PACKAGE_NAME),
+    // Gemini CLI only finds skills at ~/.gemini/skills/<skill-name>/SKILL.md
+    skillsPath: () => join(homedir(), ".gemini", "skills"),
+    label: "Gemini CLI",
+    postInstall: `Gemini CLI finds the skills by itself (to check: gemini skills list). For the complete workflows, start it with\n  gemini --include-directories "${join(homedir(), ".gemini", PACKAGE_NAME)}"\n  and ask it to read AGENT_CONTEXT.md from that folder before any ecology task.`,
   },
   "--cursor": {
     path: () => join(process.cwd(), ".cursor", "skills", PACKAGE_NAME),
@@ -50,12 +74,12 @@ const TARGETS = {
   "--copilot": {
     path: () => join(process.cwd(), ".github", "skills", PACKAGE_NAME),
     label: "GitHub Copilot",
-    postInstall: `Reference in .github/copilot-instructions.md:\n  Read AGENT_CONTEXT.md from .github/skills/${PACKAGE_NAME}/ before any ecology task.`,
+    postInstall: `Copilot CLI finds the skills by itself. For the complete workflows, or in an editor, reference in .github/copilot-instructions.md:\n  Read AGENT_CONTEXT.md from .github/skills/${PACKAGE_NAME}/ before any ecology task.`,
   },
   "--codex": {
     path: () => join(process.cwd(), ".codex", "skills", PACKAGE_NAME),
     label: "Codex CLI",
-    postInstall: "Skills installed for Codex CLI.",
+    postInstall: `Codex CLI finds the skills by itself. For the complete workflows, add to your AGENTS.md:\n  Read AGENT_CONTEXT.md from .codex/skills/${PACKAGE_NAME}/ before any ecology task.`,
   },
 };
 
@@ -95,14 +119,39 @@ function installSkills(skillsPath) {
   return skipped;
 }
 
-// True when a file of the folder was written after the installer wrote `stamp`, its last file.
-function changedSince(dir, stamp) {
-  const installed = statSync(stamp).mtimeMs;
-  return readdirSync(dir, { withFileTypes: true }).some((e) => {
-    const path = join(dir, e.name);
-    if (!notCache(path)) return false;
-    return e.isDirectory() ? changedSince(path, stamp) : statSync(path).mtimeMs > installed;
-  });
+// The skill index of an installation of this package in `root`, or null.
+function readIndex(root) {
+  try {
+    const index = JSON.parse(readFileSync(join(root, "skills", "SKILL_INDEX.json"), "utf8"));
+    return index._metadata?.repository === PACKAGE_NAME ? index : null;
+  } catch {
+    return null; // never installed here
+  }
+}
+
+// Files in the target that are not from this installer and that the copy would replace.
+function foreignFiles(targetPath) {
+  if (existsSync(join(targetPath, MARKER))) return [];
+  const found = [];
+  const compare = (src, dest) => {
+    if (!notCache(src) || !existsSync(src) || !existsSync(dest)) return;
+    const isDir = statSync(src).isDirectory();
+    if (isDir !== statSync(dest).isDirectory()) found.push(dest);
+    else if (isDir) readdirSync(src).forEach((name) => compare(join(src, name), join(dest, name)));
+    else if (!readFileSync(src).equals(readFileSync(dest))) found.push(dest);
+  };
+  for (const item of readIndex(targetPath) ? NEW_SINCE_3 : CONTENTS) {
+    compare(join(SOURCE, item), join(targetPath, item));
+  }
+  return found;
+}
+
+// True when the file, or a file of the folder, was written after the installer wrote `stamp`, its last file.
+function changedSince(path, stamp) {
+  if (!notCache(path)) return false;
+  const info = lstatSync(path); // a link may point to nothing
+  if (info.isDirectory()) return readdirSync(path).some((name) => changedSince(join(path, name), stamp));
+  return info.mtimeMs > statSync(stamp).mtimeMs;
 }
 
 // Deletes folders of an earlier version. Only folders that this installer wrote and nobody changed since:
@@ -117,13 +166,8 @@ function removeOld(targetPath, skillsPath) {
   for (const name of skillsPath ? REMOVED.skills : []) {
     remove(join(skillsPath, name), join(skillsPath, name, MARKER));
   }
-  let old = { skills: [] };
-  try {
-    old = JSON.parse(readFileSync(join(targetPath, "skills", "SKILL_INDEX.json"), "utf8"));
-  } catch {
-    // first installation here
-  }
-  if (old._metadata?.repository === PACKAGE_NAME) {
+  const old = readIndex(targetPath);
+  if (old) {
     const stamp = join(targetPath, "AGENT_CONTEXT.md"); // written after skills/ and workflows/
     const names = {
       skills: old.skills.map((s) => s.skill_id),
@@ -133,6 +177,16 @@ function removeOld(targetPath, skillsPath) {
       for (const name of REMOVED[kind]) {
         if (names[kind].includes(name)) remove(join(targetPath, kind, name), stamp);
       }
+    }
+    if (names.skills.includes("ecosystem-services-assessment")) {
+      for (const name of REMOVED.examples) remove(join(targetPath, "examples", name), stamp);
+    }
+  }
+  // Up to 3.2.1, --gemini copied everything one level too deep, where Gemini CLI does not look.
+  const nested = join(targetPath, "skills");
+  if (skillsPath && readIndex(nested) && !existsSync(join(nested, ".git"))) { // not a clone of the user
+    for (const item of CONTENTS.filter((name) => !NEW_SINCE_3.includes(name))) {
+      remove(join(nested, item), join(nested, "renv.lock")); // the last one is the stamp
     }
   }
   return kept;
@@ -168,7 +222,7 @@ function main() {
   if (args.includes("--path")) {
     const idx = args.indexOf("--path");
     const customPath = args[idx + 1];
-    if (!customPath) {
+    if (!customPath || customPath.startsWith("--")) {
       console.error("Error: --path requires a directory argument.");
       process.exit(1);
     }
@@ -193,32 +247,25 @@ function main() {
   console.log(`Target: ${targetPath}\n`);
 
   try {
+    const foreign = args.includes("--path") ? foreignFiles(targetPath) : []; // the other targets have a folder of their own
+    if (foreign.length > 0) {
+      console.error("Nothing was installed. These files are already there, and the installation would replace them:");
+      console.error(`  ${foreign.slice(0, 10).join("\n  ")}${foreign.length > 10 ? `\n  and ${foreign.length - 10} more` : ""}`);
+      console.error(`Use an empty folder, for example: --path ${join(targetPath, PACKAGE_NAME)}`);
+      process.exit(1);
+    }
     mkdirSync(targetPath, { recursive: true });
 
     const kept = removeOld(targetPath, skillsPath); // before the new files replace the stamps
 
-    const filesToCopy = [
-      "skills",
-      "workflows",
-      "templates",
-      "examples",
-      "docs",
-      "AGENT_CONTEXT.md",
-      "CATALOG.md",
-      "KNOWN_ISSUES.md",
-      "environment.yaml",
-      "environment-python.yaml",
-      "requirements.txt",
-      "renv.lock",
-    ];
-
-    for (const item of filesToCopy) {
+    for (const item of CONTENTS) {
       const src = join(SOURCE, item);
       const dest = join(targetPath, item);
       if (existsSync(src)) {
         cpSync(src, dest, { recursive: true, filter: notCache });
       }
     }
+    writeFileSync(join(targetPath, MARKER), `${VERSION}\n`);
 
     const skipped = skillsPath ? installSkills(skillsPath) : [];
 
@@ -229,11 +276,11 @@ function main() {
       console.warn(`  ${skipped.join(", ")}\n`);
     }
     if (kept.length > 0) {
-      console.warn("These folders are from an earlier version and are no longer part of the package.");
-      console.warn("They were left because files in them changed after the installation. Delete them if you do not need them:");
+      console.warn("These files and folders are from an earlier version and are no longer part of the package.");
+      console.warn("They were left because something in them changed after the installation. Delete them if you do not need them:");
       console.warn(`  ${kept.join("\n  ")}\n`);
     }
-    const oldPath = skillsPath && join(skillsPath, PACKAGE_NAME);
+    const oldPath = label === "Claude Code" && join(skillsPath, PACKAGE_NAME);
     if (oldPath && existsSync(oldPath)) {
       console.warn(`${oldPath} comes from an earlier version, where Claude Code did not find the skills. You can delete it.\n`);
     }
@@ -243,7 +290,8 @@ function main() {
       `Environment setup (optional, for running R/Python scripts):`
     );
     console.log(`  conda env create -f ${join(targetPath, "environment.yaml")}`);
-    console.log(`  conda activate ecological-agent-skills\n`);
+    console.log(`  conda activate ecological-agent-skills`);
+    console.log(`  ${R_PACKAGES}\n`);
   } catch (err) {
     console.error("Installation failed:", err.message);
     process.exit(1);

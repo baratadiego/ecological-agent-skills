@@ -73,3 +73,39 @@ test_that("a class layer that is not in the current stack stops the script", {
   expect_true(any(grepl("Not a layer of the calibration stack: landcover. Layers: bio1, land", log, fixed = TRUE)))
   expect_false(file.exists("out/future_stack_ssp245_2050.tif"))
 })
+
+# Layers bio1 to bio12, each with one value: its number
+fl_bioclim <- function(names_now, names_future) {
+  fl_setup(parent.frame())
+  unlink("future", recursive = TRUE); dir.create("future")
+  r <- terra::rast("now.tif", lyrs = 1)
+  s <- terra::rast(lapply(1:12, function(i) terra::setValues(r, i)))
+  by_name <- order(names_now, method = "radix")                   # bio_1, bio_10, bio_11, bio_12, bio_2: as list.files() gives them
+  terra::writeRaster(setNames(s, names_now)[[by_name]], "now12.tif")
+  if (length(names_future) == 1) return(terra::writeRaster(setNames(s, rep("", 12)), file.path("future", names_future)))
+  for (i in 1:12) terra::writeRaster(setNames(s[[i]], names_future[i]), sprintf("future/%s.tif", names_future[i]))
+}
+
+test_that("bioclimatic layers are matched by number, never by position", {
+  for (pkg in c("terra", "sf")) skip_if_not_installed(pkg)
+  now <- list(sprintf("bio%d", 1:12), sprintf("wc2.1_10m_bio_%d", 1:12))
+  future <- list(sprintf("bio%02d", 1:12), sprintf("CHELSA_bio%02d_2041-2070_V.2.1", 1:12),
+                 "wc2.1_10m_bioc_ACCESS-CM2_ssp245_2041-2060.tif")          # one file of 12 bands without names
+  for (n in now) for (f in future) {
+    fl_bioclim(n, f)
+    log <- fl_run("now12.tif", "future", "area.gpkg", "out")
+    expect_null(attr(log, "status"), info = paste(log, collapse = "\n"))
+    s <- terra::rast("out/future_stack_ssp245_2050.tif")
+    expect_equal(names(s), names(terra::rast("now12.tif")))
+    expect_equal(unlist(terra::values(s)[2, ])[n], setNames(1:12, n), info = paste(n[1], f[1]))
+  }
+})
+
+test_that("a study area larger than the calibration stack gives a warning", {
+  for (pkg in c("terra", "sf")) skip_if_not_installed(pkg)
+  fl_setup()
+  expect_false(any(grepl("outside the calibration stack", fl_run("now.tif", "future", "area.gpkg", "out"))))
+  terra::writeVector(terra::as.polygons(terra::ext(-49.9, -47.9, -1, 0), crs = "EPSG:4326"), "wide.gpkg")
+  log <- fl_run("now.tif", "future", "wide.gpkg", "out")
+  expect_true(any(grepl("55% of the study area is outside the calibration stack", log)), info = paste(log, collapse = "\n"))
+})

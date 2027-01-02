@@ -8,12 +8,12 @@ Computed with `landscapemetrics` (R) or FRAGSTATS. Always report the spatial res
 |--------|-------------|------|-------------|
 | Patch area | AREA | ha | Area of each patch |
 | Perimeter | PERIM | m | Total perimeter of patch |
-| Perimeter-area ratio | PARA | m/ha | Shape complexity; higher = more irregular |
+| Perimeter-area ratio | PARA | m/m² | Shape complexity; higher = more irregular |
 | Shape index | SHAPE | — | PERIM / (4√AREA); 1 = square; higher = complex |
 | Fractal dimension index | FRAC | — | 1–2; higher = more complex shape |
 | Core area | CORE | ha | Area > edge distance from patch edge |
 | Core area index | CAI | % | % of patch that is core area |
-| Proximity index | PROX | — | Area/distance to nearest same-class patch |
+| Proximity index | PROX | — | Sum of area / distance² over the same-class patches within a search radius. FRAGSTATS only |
 
 ## Class-Level Metrics
 
@@ -37,7 +37,7 @@ Computed with `landscapemetrics` (R) or FRAGSTATS. Always report the spatial res
 | Metric | Description | Tool |
 |--------|-------------|----------|
 | COHESION | Patch cohesion index; physical connectedness | landscapemetrics |
-| CONNECT | Functional connectivity based on distance threshold | landscapemetrics |
+| CONNECT | Share of patch pairs closer than a distance threshold | FRAGSTATS only |
 | IIC | Integral Index of Connectivity (graph-based) | `scripts/connectivity_metrics.R` |
 | PC, ECA | Probability of Connectivity; equivalent connected area | `scripts/connectivity_metrics.R` |
 | dPC, dIIC | Importance of each patch to overall connectivity | `scripts/connectivity_metrics.R` |
@@ -65,13 +65,13 @@ lc <- rast("landcover.tif")
 habitat_class <- 3  # class code for the habitat of interest
 
 # Patch-level
-patch_metrics <- calculate_lsm(lc, what = c("lsm_p_area", "lsm_p_shape", "lsm_p_core"),
-                                 class = habitat_class)
+patch_metrics <- calculate_lsm(lc, what = c("lsm_p_area", "lsm_p_shape", "lsm_p_core")) |>
+  subset(class == habitat_class)
 
 # Class-level
 class_metrics <- calculate_lsm(lc, what = c("lsm_c_ca", "lsm_c_np", "lsm_c_lpi",
-                                              "lsm_c_ed", "lsm_c_mesh", "lsm_c_cohesion"),
-                                 class = habitat_class)
+                                            "lsm_c_ed", "lsm_c_mesh", "lsm_c_cohesion")) |>
+  subset(class == habitat_class)
 print(class_metrics)
 ```
 
@@ -85,4 +85,4 @@ where Ai = area of patch i, A_total = total landscape area.
 - **Low MESH** = landscape cut into many small patches → high fragmentation
 - MESH is the **most recommended single metric** for summarising fragmentation because it is sensitive to both patch size and patch number and is interpretable in area units (ha).
 
-Example: MESH drops from 5,000 ha to 800 ha → a person starting at a random point is now 6× more likely to be confined to a smaller patch.
+Example: MESH drops from 5,000 ha to 800 ha in the same landscape → two random points are now about 6 times less likely to lie in the same habitat patch.

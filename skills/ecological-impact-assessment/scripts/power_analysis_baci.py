@@ -62,7 +62,7 @@ def baci_power(n_s: int, n_sv: int, eff: float, var_est: float, a: float, site_v
     df = 2 * n_s - 2
     ncp = eff / math.sqrt(var_change) * math.sqrt(n_s / 2.0)
     t_crit = stats.t.ppf(1.0 - a / 2.0, df)
-    return float(1.0 - (stats.nct.cdf(t_crit, df, ncp) - stats.nct.cdf(-t_crit, df, ncp)))
+    return float(stats.nct.sf(t_crit, df, ncp) + stats.nct.sf(t_crit, df, -ncp))   # cdf(-t_crit) is NaN for a large ncp
 
 
 def find_min_n(target_power: float, vary: str, fixed_n: int, eff: float,
@@ -260,7 +260,7 @@ Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
 ## Interpretation
 - The effect is the extra change in impact sites: {effect_size} units of the response.
 - The sites are the replicates. More surveys help only up to a point, which the variance between sites sets.
-- **Rule of thumb:** BACI studies should have >=5 control and >=5 impact sites, with >=3 survey occasions before and >=3 after the impact.
+- **Rule of thumb:** BACI studies should have >=5 control and >=5 impact sites, with >=3 survey occasions before and >=3 after the impact. This is the minimum to fit the model, not a guarantee of power.
 - If power is insufficient, prioritise adding **sites** (stronger than adding surveys) because the sites are the replicates.
 
 ## How to Obtain Variance Estimate

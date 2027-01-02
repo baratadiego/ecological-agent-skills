@@ -126,6 +126,17 @@ def test_bad_input_stops_with_a_reason(tmp_path, glm, change, predictors, messag
     assert not (tmp_path / "out/model_selection.csv").exists()
 
 
+@pytest.mark.parametrize("text, reason", [
+    ("y,x,z\n" + "".join(f"{i % 5},{i},{i % 3},\n" for i in range(30)), "more values than the header"),
+    ("y,x,z\n" + "".join(f"{i % 5},{i},{i % 3}\n" for i in range(30)) + "2,1,84,1\n", "not a regular table"),
+    ("", "not a regular table")], ids=["comma at the end of each row", "decimal comma in one row", "empty"])
+def test_rows_longer_than_the_header_stop(tmp_path, glm, text, reason):
+    """The names moved one column: the model used the wrong variables without a warning."""
+    (tmp_path / "d.csv").write_text(text)
+    with pytest.raises(glm.InputError, match=reason):
+        glm.run(tmp_path / "d.csv", "y", tmp_path / "out", "x", "nested")
+
+
 def test_category_named_none_is_not_missing(tmp_path, glm):
     """"None" (no management) was read as missing, and half of the rows left the analysis."""
     d, rng = _frame(120)

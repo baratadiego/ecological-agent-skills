@@ -21,6 +21,10 @@ suppressPackageStartupMessages({
   library(maxnet); library(gbm); library(randomForest)
   library(yaml); library(ggplot2)
 })
+# No datum grids from the internet: the coordinates would depend on the connection
+if ("projNetwork" %in% getNamespaceExports("terra")) suppressMessages(projNetwork(FALSE)) else
+  invisible(terra:::.PROJ_network(FALSE, ""))   # older terra
+invisible(sf_proj_network(FALSE))
 
 this_file <- sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1])
 source(file.path(dirname(gsub("~+~", " ", this_file, fixed = TRUE)), "sdm_common.R"))
@@ -96,9 +100,13 @@ for (f in c(occ_path, bg_path, pred_tif)) {
   }
 }
 
-occ_df <- read.csv(occ_path)
+occ_df <- tryCatch(select_species(read.csv(occ_path), p$species), error = function(e) {
+  log_error("%s: %s\nSet 'species' in params.yaml to one of the names in the file.", occ_path, conditionMessage(e))
+  stop(e)
+})
 bg_df  <- if (is.null(bg_path)) NULL else read.csv(bg_path)
 stack  <- terra::rast(pred_tif)
+names(stack) <- valid_names(names(stack))
 
 log_info("Occurrences loaded : %d records | %d columns", nrow(occ_df), ncol(occ_df))
 if (!is.null(bg_df)) log_info("Background loaded  : %d records | %d columns", nrow(bg_df),  ncol(bg_df))
@@ -134,7 +142,7 @@ sel_pred_f <- p$data$selected_predictors %||%
 
 if (file.exists(sel_pred_f)) {
   selected_preds <- readLines(sel_pred_f)
-  selected_preds <- trimws(selected_preds[nchar(trimws(selected_preds)) > 0])
+  selected_preds <- make.names(trimws(selected_preds[nchar(trimws(selected_preds)) > 0]))
   log_decision("predictor_source", sel_pred_f, "selected_predictors.txt found; using VIF-filtered set")
 } else {
   selected_preds <- names(stack)
@@ -323,7 +331,7 @@ fit_algo <- function(algo, df) {
                       interaction.depth = brt_depth, shrinkage = brt_lr,
                       bag.fraction = brt_bag, verbose = FALSE),
     rf     = randomForest::randomForest(pa ~ ., data = transform(df, pa = factor(pa, levels = 0:1)),
-                                        ntree = rf_ntree, nodesize = rf_node, importance = TRUE)
+                                        ntree = rf_ntree, nodesize = rf_node)
   )
 }
 
@@ -381,7 +389,8 @@ cv_df <- do.call(rbind, lapply(seq_len(cv_k), function(i) {
 write.csv(cv_df, file.path(output_dir, "cv_performance.csv"), row.names = FALSE)
 log_info("Written: cv_performance.csv")
 # Input for validate_sdm (skill model-validation-and-uncertainty)
-write.csv(do.call(rbind, held_out), file.path(output_dir, "cv_predictions.csv"), row.names = FALSE)
+held_out <- do.call(rbind, held_out)
+write.csv(held_out, file.path(output_dir, "cv_predictions.csv"), row.names = FALSE)
 log_info("Written: cv_predictions.csv")
 
 if (all(is.na(cv_df$auc_ensemble))) {
@@ -443,12 +452,12 @@ log_info("Written: ensemble_sd.tif")
 # ── 11. Threshold and binary map ──────────────────────────────────────────────
 log_step(11, "Apply threshold and create binary suitability map")
 threshold_text <- c(
-  P10    = "10th percentile of suitability at training presences",
-  MTP    = "lowest suitability at a training presence",
-  MaxTSS = "maximum TSS at training points; background is not true absence, so read it with care")
+  P10    = "10th percentile of suitability at the presences left out of each fold",
+  MTP    = "lowest suitability at a presence left out of its fold",
+  MaxTSS = "maximum TSS at the points left out of each fold; background is not true absence, so read it with care")
 
-train_suit <- predict_ensemble(final_models, ens_weights, train_df[, -1, drop = FALSE])
-threshold_values <- presence_thresholds(train_suit[train_df$pa == 1], train_suit[train_df$pa == 0])
+threshold_values <- presence_thresholds(held_out$predicted[held_out$observed == 1],
+                                        held_out$predicted[held_out$observed == 0])
 threshold <- unname(threshold_values[threshold_method])
 log_decision("threshold_method", threshold_method, threshold_text[[threshold_method]])
 log_info("All thresholds: %s", paste(sprintf("%s = %.4f", names(threshold_values), threshold_values), collapse = ", "))
@@ -505,38 +514,16 @@ log_info("Suitable area: %.0f km2 (%.2f%% of study extent)", suitable_km2, pct_s
 # ── 12. Variable importance ────────────────────────────────────────────────────
 log_step(12, "Compute and save variable importance")
 
-varimp_rows <- list()
+set.seed(p$random_seeds$global %||% 42)
+varimp_df <- permutation_importance(final_models, train_df)
+varimp_df$algorithm <- unname(c(maxent = "MaxEnt", brt = "BRT", rf = "RandomForest")[varimp_df$algorithm])
+write.csv(varimp_df, file.path(output_dir, "variable_importance.csv"), row.names = FALSE)
+log_info("Written: variable_importance.csv")
 
-if (!is.null(final_models$rf)) {
-  rf_imp <- as.data.frame(randomForest::importance(final_models$rf, type = 1))
-  varimp_rows$rf <- data.frame(
-    variable  = rownames(rf_imp),
-    algorithm = "RandomForest",
-    importance = rf_imp[, 1]
-  )
-}
-
-if (!is.null(final_models$brt)) {
-  brt_imp <- gbm::summary.gbm(final_models$brt, plotit = FALSE)
-  varimp_rows$brt <- data.frame(
-    variable  = brt_imp$var,
-    algorithm = "BRT",
-    importance = brt_imp$rel.inf
-  )
-}
-
-if (length(varimp_rows) > 0) {
-  varimp_df   <- do.call(rbind, varimp_rows)
-  varimp_path <- file.path(output_dir, "variable_importance.csv")
-  write.csv(varimp_df, varimp_path, row.names = FALSE)
-  log_info("Written: %s", varimp_path)
-
-  rf_top <- varimp_df[varimp_df$algorithm == "RandomForest", ]
-  rf_top <- rf_top[order(rf_top$importance, decreasing = TRUE), ][seq_len(min(5, nrow(rf_top))), ]
-  log_info("Top predictors (RF): %s", paste(rf_top$variable, collapse = ", "))
-} else {
-  log_warn("Variable importance not computed (RF not fitted).")
-}
+# Mean over the algorithms, weighted as in the ensemble
+loss    <- matrix(varimp_df$importance, ncol = length(active_algos))
+varimp  <- sort(setNames(as.numeric(loss %*% ens_weights), selected_preds), decreasing = TRUE)
+log_info("Top predictors: %s", paste(names(head(varimp, 5)), collapse = ", "))
 
 # ── 13. Response curves (partial dependence) ───────────────────────────────────
 log_step(13, "Generate response curves (partial dependence)")
@@ -631,13 +618,12 @@ report_lines <- c(
   "---",
   "",
   "## Variable Importance",
-  if (!is.null(varimp_rows$rf)) {
-    rf_vi <- varimp_rows$rf[order(varimp_rows$rf$importance, decreasing = TRUE), ][seq_len(min(5, nrow(varimp_rows$rf))), ]
-    c("", "**Top 5 (Random Forest):**", "",
-      "| Rank | Variable | Importance |",
-      "|------|----------|------------|",
-      sprintf("| %d | %s | %.4f |", seq_len(nrow(rf_vi)), rf_vi$variable, rf_vi$importance))
-  } else character(0),
+  "",
+  "Loss of AUC when the predictor is shuffled; mean over the algorithms, weighted as in the ensemble:",
+  "",
+  "| Rank | Variable | Loss of AUC |",
+  "|------|----------|-------------|",
+  sprintf("| %d | %s | %.4f |", seq_along(head(varimp, 5)), names(head(varimp, 5)), head(varimp, 5)),
   "",
   "---",
   "",
@@ -660,7 +646,7 @@ report_lines <- c(
   "| `suitability_current.tif` | Ensemble mean suitability (0–1) |",
   sprintf("| `suitability_binary.tif` | Binary suitable/unsuitable (%s threshold) |", threshold_method),
   "| `ensemble_sd.tif` | Uncertainty across algorithms (standard deviation) |",
-  "| `variable_importance.csv` | Permutation importance (RF) + relative influence (BRT) |",
+  "| `variable_importance.csv` | Loss of AUC when each predictor is shuffled, per algorithm |",
   "| `response_curves.png` | Partial dependence response curves |",
   "| `cv_performance.csv` | AUC and TSS per cross-validation fold |",
   "| `cv_predictions.csv` | Ensemble predictions for the points left out of each fold |",
@@ -675,7 +661,7 @@ report_lines <- c(
   sprintf("- **Ensemble:** %s (%s)", ens_label, weights_txt),
   sprintf("- **Cross-validation:** %s", cv_label),
   sprintf("- **Threshold:** %s (%s)", threshold_method, threshold_text[[threshold_method]]),
-  "- **Variable importance:** permutation importance (RF), relative influence (BRT)",
+  "- **Variable importance:** loss of AUC when each predictor is shuffled (training data)",
   "- **Response curves:** partial dependence (all other predictors fixed at median)"
 )
 

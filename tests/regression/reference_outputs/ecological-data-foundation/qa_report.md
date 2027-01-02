@@ -1,7 +1,9 @@
 # QA Report — Occurrence Cleaning
-- Raw records: 84
+- Raw records: 85
+- Exact duplicates removed: 1
 - Clean records: 81
 - Flagged records: 3
+- Dates that could not be read: 0
 
 ## Flag Counts
 - `COORD_ZERO`: 1

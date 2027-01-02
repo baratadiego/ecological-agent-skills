@@ -101,7 +101,7 @@ check_lib() {
   fi
 
   local found=0
-  for dir in /usr/include /usr/local/include /opt/homebrew/include; do
+  for dir in "${CONDA_PREFIX:-/usr}/include" /usr/include /usr/local/include /opt/homebrew/include; do
     if [[ -f "$dir/$header" ]]; then
       ok "$name" "($dir/$header)"
       FOUND_COUNT=$((FOUND_COUNT + 1))
@@ -121,7 +121,7 @@ check_lib() {
 printf "${BOLD}Core geospatial libraries (required by sf, terra):${RESET}\n"
 check_command "GDAL (gdal-config)" "gdal-config"
 check_command "GEOS (geos-config)" "geos-config"
-check_command "PROJ (proj)"        "proj"
+check_lib "PROJ" "proj.h" "proj"
 check_lib "udunits2" "udunits2.h" "udunits2"
 
 printf "\n${BOLD}Other libraries:${RESET}\n"

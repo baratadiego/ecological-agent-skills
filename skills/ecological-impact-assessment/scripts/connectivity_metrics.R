@@ -46,6 +46,8 @@ if (is.na(opts$distance)) fail("--distance is needed: a dispersal distance of th
 if (opts$probability >= 1) fail("--probability must be between 0 and 1.")
 if (!file.exists(files[1])) fail("Input not found: %s\nGive a GPKG or SHP with one polygon per habitat patch", files[1])
 suppressPackageStartupMessages(library(sf))
+# No datum grids from the internet: the coordinates would depend on the connection
+invisible(sf_proj_network(FALSE))
 
 # ── Patches ───────────────────────────────────────────────────────────────────
 log_step(1, "Load and check the patches")

@@ -101,6 +101,7 @@ written again or a number differs. Keep inputs, and files that no command writes
 | BACI effect not significant | Effect not detected; this does not show that there is none | Report the effect with its 95% CI and say which effects the data cannot exclude. Do not compute power from the observed effect |
 | Trends before the impact differ | The BACI assumption fails | Do not call it a causal effect; consider covariates or a synthetic control |
 | One impact site | No replication of the impact | The script gives the estimate without a p-value; report it so |
+| No individuals in a whole group and period | The effect cannot be estimated on the log scale; the script gives NA | Report the counts as complete absence, not as lack of effect |
 | One survey before the impact | The trends cannot be tested | State the limit |
 | Small effect with p < 0.05 | Significant but perhaps not important | Compare it with the smallest effect that matters to the user |
 | The estimate changes without one control site | The result rests on that site | Report the range |

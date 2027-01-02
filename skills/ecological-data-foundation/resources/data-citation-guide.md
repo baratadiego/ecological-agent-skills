@@ -129,7 +129,7 @@ www.obis.org. Accessed on YYYY-MM-DD.
 For specific datasets within OBIS, also cite the original dataset DOI available in each record's `datasetName` and `resourceID` fields.
 
 ### Data use policy
-- **CC0 1.0** (public domain dedication)
+- CC0, CC BY or CC BY-NC: each dataset has its own licence, so check it
 - Users encouraged (but not required) to share results with OBIS
 - Do not use OBIS data to identify precise locations of sensitive species (use aggregated records)
 
@@ -147,8 +147,8 @@ For specific datasets within OBIS, also cite the original dataset DOI available 
 ## 5. IUCN Red List
 
 **Website**: https://www.iucnredlist.org
-**API**: https://apiv3.iucnredlist.org
-**API key**: Required — apply at https://apiv3.iucnredlist.org/
+**API**: https://api.iucnredlist.org (version 4; version 3, which the script of this skill uses, was replaced: see `KNOWN_ISSUES.md`)
+**API key**: Required — apply at https://api.iucnredlist.org
 
 ### Citation format
 
@@ -165,7 +165,7 @@ Accessed on YYYY-MM-DD.
 ```
 
 ### Data use policy
-- **CC BY 4.0**
+- Own terms of use, not a Creative Commons licence: read them at https://www.iucnredlist.org. Commercial use is not allowed without permission
 - Distribution maps and species data may not be used to create competing databases
 - API key must not be shared; each user must register independently
 - Sensitive species (CR, EN) distribution data may be partially obscured
@@ -195,16 +195,17 @@ for global land areas. International Journal of Climatology 37(12): 4302–4315.
 https://doi.org/10.1002/joc.5086
 ```
 
-**Licence**: CC BY 4.0
+**Licence**: free for academic and other non-commercial use. Redistribution and commercial use need permission.
 
 ### CHELSA v2.1
 
 ```
-Karger, D.N. et al. (2021). Global climate data at high spatial resolution (CHELSA v2.1).
-Scientific Data 8: 282. https://doi.org/10.1038/s41597-021-01084-7
+Karger, D.N. et al. (2017). Climatologies at high resolution for the earth's land surface areas.
+Scientific Data 4: 170122. https://doi.org/10.1038/sdata.2017.122
+Data: https://doi.org/10.16904/envidat.228.v2.1
 ```
 
-**Licence**: CC BY 4.0
+**Licence**: CC0 1.0
 
 ---
 
@@ -215,6 +216,7 @@ When merging occurrence data from multiple sources, include the `source` and `da
 ### Recommended merge workflow
 ```r
 library(dplyr)
+library(readr)
 occ_all <- bind_rows(
   read_csv("output/gbif/occurrences_raw_GBIF_Panthera_onca_20260101.csv"),
   read_csv("output/inat/occurrences_raw_iNat_Panthera_onca_20260101.csv"),
@@ -242,12 +244,12 @@ accessed YYYY-MM-DD). Records were merged and spatially thinned to one record pe
 | GBIF (CC BY-NC) | CC BY-NC 4.0 | **No** | Yes | Yes |
 | iNaturalist | CC BY-NC | **No** | Yes | Yes |
 | eBird | Custom DUA | **No** | **No** | Yes |
-| OBIS | CC0 | Yes | Yes | Recommended |
-| IUCN | CC BY 4.0 | Yes | Yes* | Yes |
-| WorldClim | CC BY 4.0 | Yes | Yes | Yes |
-| CHELSA | CC BY 4.0 | Yes | Yes | Yes |
+| OBIS | By dataset: CC0, CC BY or CC BY-NC | By dataset | Yes | Yes, except CC0 |
+| IUCN | Own terms of use | **No** | **No*** | Yes |
+| WorldClim | Own terms | **No** | **No** | Yes |
+| CHELSA | CC0 1.0 | Yes | Yes | Recommended |
 
-*IUCN: redistribution of the full database is not permitted; individual species data may be shared with attribution.
+**No**: not without permission of the owner. *IUCN: see its terms of use before sharing any part of the data.
 
 ---
 

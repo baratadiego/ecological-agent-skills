@@ -37,7 +37,7 @@ brought to the grid of that layer, once:
 - Choose the coarsest important layer as reference. A finer grid adds cells, not information.
 - Cells much coarser than land cover lose the rare classes. Better predictors are the proportions of each class in the
   cell, computed first as continuous layers.
-- R and Python give the same values (tests/python/test_stack_and_extract.py).
+- R and Python give the same values.
 - Cells belong to the study area when their centre is inside it. Points in an edge cell whose centre is outside get NA
   and are counted in the log. To keep coastal or border records, widen the area by one cell.
 

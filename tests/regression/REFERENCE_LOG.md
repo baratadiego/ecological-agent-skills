@@ -40,3 +40,5 @@ Tracks when reference outputs were created or updated.
 | 2027-01-01 | environmental-time-series, ecosystem-services-assessment, landscape-connectivity | Removed | The skills were removed; their references went with them |
 | 2027-01-01 | biostatistics-workbench/trend_analysis.py | Added | First reference of the new script, on ndvi_monthly_series.csv (monthly, corrected for autocorrelation) |
 | 2027-01-01 | species-distribution-modeling/stack_and_extract.py | Added | First reference, on tests/data/rasters with raster_points.csv and raster_study_area.geojson |
+| 2027-01-01 | ecological-data-foundation/clean_occurrences.py | Updated | qa_report.md counts the raw records before duplicates are removed (85, was 84), the duplicates (1) and the unreadable dates (0). The data files are unchanged |
+| 2027-01-02 | biostatistics-workbench/trend_analysis.py | Updated | The correction no longer weakens near an AR(1) of 1: inflation 22.2 (was 20.9), corrected p 0.0038 (was 0.0028), CI 0.0028 to 0.0128 (was 0.0030 to 0.0126), and a note for AR(1) of 0.9 or more. Slope, tau and anomalies.csv are unchanged |

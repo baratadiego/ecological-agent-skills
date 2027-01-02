@@ -9,7 +9,7 @@ Task: BACI analysis of deforestation impact on stream macroinvertebrate richness
 Data: data/baci_invertebrates.csv
 Columns: site_id, treatment (control/impact), period (before/after), richness (count), date
 
-Model: richness ~ period * treatment + (1|site), family = negative binomial
+Model: richness ~ period * treatment + (1|site) + (1|site:period), family = negative binomial
 Check parallel trends using pre-disturbance data only.
 Report: BACI interaction estimate, 95% CI, p-value, % change on original scale.
 Generate: before/after comparison plots for control and impact sites.

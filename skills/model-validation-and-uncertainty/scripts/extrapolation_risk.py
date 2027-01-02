@@ -56,6 +56,41 @@ def mess(X, reference):
     return out
 
 
+def relative_cell_areas(transform, crs, shape):
+    """Relative true area of each cell, same rule as in the SDM scripts. Equal areas if the raster has no CRS."""
+    rows, cols = shape
+    if crs is None:
+        return np.ones(shape)
+    if crs.is_projected:
+        return projected_cell_areas_km2(transform, crs, rows, cols)
+    top = np.sin(np.radians(transform.f + np.arange(rows + 1) * transform.e))
+    return np.repeat(np.abs(np.diff(top))[:, None], cols, axis=1)
+
+
+def projected_cell_areas_km2(transform, crs, rows, cols):
+    """Area on the WGS84 ellipsoid, at up to 50 x 50 cells and interpolated. Web Mercator, for one, inflates areas."""
+    from rasterio.warp import transform as warp
+
+    r = np.unique(np.linspace(0, rows - 1, min(rows, 50)).round()).astype(int)
+    c = np.unique(np.linspace(0, cols - 1, min(cols, 50)).round()).astype(int)
+    rr, cc = (g.ravel() for g in np.meshgrid(r, c, indexing="ij"))
+    t = transform
+
+    def lonlat(dx, dy):
+        col, row = cc + dx, rr + dy
+        return warp(crs, "EPSG:4326", t.a * col + t.b * row + t.c, t.d * col + t.e * row + t.f)
+    lon, lat = zip(*(lonlat(*side) for side in ((0, .5), (1, .5), (.5, 0), (.5, 1))))      # middle of the four sides
+    turn = lambda d: np.radians((d + 180) % 360 - 180)                          # noqa: E731  across the 180 meridian
+    lon, lat = np.array(lon), np.array(lat)
+    s2 = np.sin(np.radians(lat.mean(axis=0))) ** 2
+    a, e2 = 6378.137, 0.00669437999014
+    metre2 = a ** 2 * (1 - e2) / (1 - e2 * s2) ** 2 * np.sqrt(1 - s2)           # km2 per square radian
+    area = metre2 * np.abs(turn(lon[1] - lon[0]) * np.radians(lat[3] - lat[2]) - turn(lon[3] - lon[2]) * np.radians(lat[1] - lat[0]))
+    area = np.where(np.isfinite(area), area, np.nanmedian(area)).reshape(len(r), len(c))
+    by_col = np.array([np.interp(np.arange(cols), c, row) for row in area])
+    return np.array([np.interp(np.arange(rows), r, col) for col in by_col.T]).T
+
+
 def mop(X, reference, near=0.1, max_reference=2000, chunk=5000):
     """MOP (Owens et al. 2013). See the comment in main()."""
     outside = ((X < reference.min(axis=0)) | (X > reference.max(axis=0))).any(axis=1)
@@ -264,14 +299,16 @@ def main():
     # -- 7. Compute summary statistics --------------------------------------------
     logger.info("-- STEP 6: Compute extrapolation summary statistics")
     try:
-        mop_v = mop_full[~np.isnan(mop_full)]
-        mess_v = mess_full[~np.isnan(mess_full)]
-        n_proj = len(mop_v)
+        # Share of the true area, not of the cells: on a longitude/latitude grid the cells shrink towards the poles
+        cell_area = relative_cell_areas(proj_ds.transform, proj_ds.crs, mop_rast.shape).ravel()[mask_proj]
 
-        pct_mop_zero = round(100.0 * np.sum(mop_v == 0) / n_proj, 2)
-        pct_mop_025 = round(100.0 * np.sum(mop_v < 0.25) / n_proj, 2)
-        pct_mop_050 = round(100.0 * np.sum(mop_v < 0.50) / n_proj, 2)
-        pct_mess_neg = round(100.0 * np.sum(mess_v < 0) / len(mess_v), 2)
+        def pct_area(hit):
+            return round(100.0 * float(cell_area[hit].sum() / cell_area.sum()), 2)
+
+        pct_mop_zero = pct_area(mop_valid == 0)
+        pct_mop_025 = pct_area(mop_valid < 0.25)
+        pct_mop_050 = pct_area(mop_valid < 0.50)
+        pct_mess_neg = pct_area(mess_valid < 0)
 
         summary_df = pd.DataFrame(
             {

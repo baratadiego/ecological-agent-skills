@@ -3,6 +3,7 @@
 
 """Runs the scripts of ecological-impact-assessment on data with a known answer."""
 import importlib.util
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -13,6 +14,7 @@ import pytest
 
 pytest.importorskip("statsmodels")
 rasterio = pytest.importorskip("rasterio")
+import rasterio.warp  # noqa: E402
 from scipy import stats  # noqa: E402
 
 ROOT = Path(__file__).parents[2]
@@ -105,6 +107,47 @@ def test_baci_with_one_impact_site_gives_no_p_value(tmp_path):
     assert "Only one site" in log
 
 
+def test_baci_without_individuals_in_a_group_gives_no_estimate(tmp_path):
+    dat = simulate(np.random.default_rng(7))
+    lost = (dat["treatment"] == "impact") & (dat["period"] == "after")
+    dat.loc[lost, "abundance"] = 0
+    row, log = baci(tmp_path, dat)
+    assert row[["estimate", "std_error", "ci_low", "ci_high", "p_value", "ratio", "ratio_low", "ratio_high"]].isna().all()
+    assert "impact/after" in row["note"]
+    assert "[WARNING] No individuals in impact/after" in log and "complete absence" in log
+    assert np.isfinite(pd.read_csv(tmp_path / "out/parallel_trends.csv").loc[0, "p_value"])
+    dat.loc[dat.index[lost][0], "abundance"] = 1       # one individual is enough for a finite effect
+    assert baci(tmp_path, dat)[0]["p_value"] < 0.05
+
+
+@pytest.mark.parametrize("last_year_with_animals", [None, 2010])
+def test_trend_without_individuals_in_two_years_is_not_tested(tmp_path, last_year_with_animals):
+    dat = simulate(np.random.default_rng(8))
+    empty = (dat["treatment"] == "impact") & (dat["period"] == "before")
+    dat.loc[empty & (dat["year"] > (last_year_with_animals or 0)), "abundance"] = 0
+    row, log = baci(tmp_path, dat)
+    trend = pd.read_csv(tmp_path / "out/parallel_trends.csv").iloc[0]
+    assert np.isnan(trend["estimate"]) and np.isnan(trend["p_value"])
+    assert "Parallel trends not tested" in log and "impact/before" in log
+    assert np.isnan(row["p_value"]) == (last_year_with_animals is None)
+
+
+def test_baci_site_names(tmp_path):
+    dat = pd.read_csv(ROOT / "tests/data/baci_data.csv")
+    clean, _ = baci(tmp_path, dat)
+    padded = dat.copy()
+    padded.loc[1, "site"] += " "
+    assert baci(tmp_path, padded)[0]["std_error"] == clean["std_error"]
+    numbers = dat.assign(site=pd.factorize(dat["site"])[0].astype(float))
+    numbers.loc[2, "site"] = np.nan
+    dat.loc[2, "site"], dat.loc[6, "site"] = "", "  "
+    for bad, rows in ((dat, "data rows 3, 7"), (numbers, "data rows 3")):
+        bad.to_csv(tmp_path / "bad.csv", index=False)
+        done = run(tmp_path, "baci_analysis", "bad.csv", "abundance", "bad")
+        assert done.returncode != 0 and rows in done.stderr
+        assert not (tmp_path / "bad/baci_results.csv").exists()
+
+
 @pytest.mark.parametrize("trend, differ", [(0.0, False), (-0.4, True)])
 def test_trends_before_the_impact(tmp_path, trend, differ):
     _, log = baci(tmp_path, simulate(np.random.default_rng(5), trend=trend, years=4, site_change=0.05))
@@ -140,6 +183,28 @@ def test_power_script(tmp_path):
     assert np.isnan(power(10, 1, 0.5, 1, 0.05))
 
 
+def test_power_of_strong_designs_is_not_nan(tmp_path):
+    """The left tail of the non-central t was NaN: 20 sites with a large effect had 'nan%' power, 'INSUFFICIENT'."""
+    done = run(tmp_path, "power_analysis_baci", "out", 1.5, 20, 8, 0.05, 0.5)
+    assert "INSUFFICIENT" not in (tmp_path / "out/minimum_n_recommendation.md").read_text(encoding="utf-8"), done.stdout
+    res = pd.read_csv(tmp_path / "out/power_summary.csv").set_index("parameter")["value"].astype(float)
+    assert res["power_current"] == pytest.approx(1)
+    m = load("power_analysis_baci")
+    grid = [m.baci_power(n, 8, effect, 0.5, 0.05) for effect in (1, 2, 4, 8) for n in range(2, 200)]
+    assert not np.isnan(grid).any() and m.find_min_n(0.8, "sites", 20, 4, 1, 0.05, 30) == 2
+
+
+def test_power_table_of_the_guide():
+    guide = (SCRIPTS.parent / "resources/study-design-guide.md").read_text(encoding="utf-8")
+    table = re.findall(r"^\| (\d+) +\| ([>\d.]+) +\| ([>\d.]+) +\|", guide, re.M)
+    assert [int(row[0]) for row in table] == [3, 5, 10, 15, 20, 64]
+    power = load("power_analysis_baci").baci_power
+    for n, *values in table:
+        for effect, value in zip((0.5, 1.0), values):
+            true = power(int(n), 4, effect, 1, 0.05)
+            assert true > float(value[1:]) if value[0] == ">" else true == pytest.approx(float(value), abs=0.0051)
+
+
 # -- Fragmentation ------------------------------------------------------------
 
 def metrics(tmp_path, grid, crs, transform):
@@ -168,3 +233,24 @@ def test_fragmentation_in_degrees_uses_the_true_area(tmp_path, top, km2):
     m = metrics(tmp_path, np.array([[1, 2]]), "EPSG:4326", rasterio.transform.from_origin(-60, top, 1, 1))
     assert m["total_habitat_ha"] == pytest.approx(km2 * 100, rel=0.01)
     assert m["total_edge_m"] == pytest.approx(111195, rel=0.01)
+
+
+@pytest.mark.parametrize("crs, lon, lat", [("EPSG:3857", -45, -22), ("EPSG:3857", 10, 55), ("EPSG:31983", -60, -5)])
+def test_fragmentation_stops_when_the_projection_changes_the_area(tmp_path, crs, lon, lat):
+    """Web Mercator gave 17% more habitat at 22 S and 3 times more at 55 N; the last one is a UTM zone 15 degrees away."""
+    (x,), (y,) = rasterio.warp.transform("EPSG:4326", crs, [lon], [lat])
+    with pytest.raises(AssertionError, match="does not measure in true metres"):
+        metrics(tmp_path, np.array([[1, 2], [2, 1]]), crs, rasterio.transform.from_origin(x, y, 100, 100))
+
+
+ALBERS_BRAZIL = "+proj=aea +lat_0=-12 +lon_0=-54 +lat_1=-2 +lat_2=-22 +x_0=5000000 +y_0=10000000 +ellps=GRS80 +units=m"
+
+
+@pytest.mark.parametrize("crs, lon, lat, warns", [("EPSG:31983", -48, -5, False), ("EPSG:5070", -100, 40, False), (ALBERS_BRAZIL, -50, -10, True)])
+def test_fragmentation_accepts_utm_and_equal_area(tmp_path, crs, lon, lat, warns):
+    """True areas: UTM at the edge of its zone, Albers of the USA, and Albers of Brazil at 10 S (lengths off by 1.5%)."""
+    (x,), (y,) = rasterio.warp.transform("EPSG:4326", crs, [lon], [lat])
+    m = metrics(tmp_path, np.array([[1, 2], [2, 1]]), crs, rasterio.transform.from_origin(x, y, 100, 100))
+    assert m["total_habitat_ha"] == 2
+    log = "".join(f.read_text(encoding="utf-8") for f in (tmp_path / "logs").glob("*.log"))
+    assert ("lengths are off" in log) == warns

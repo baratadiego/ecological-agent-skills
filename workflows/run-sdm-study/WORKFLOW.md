@@ -20,7 +20,7 @@ Example with real data: `examples/sdm/bradypus_real/`.
 
 ## Steps
 
-The commands below form one chain: each reads the files that the previous one wrote. `tests/r/test-sdm-workflow.R` and
+The commands below form one chain: each reads the files that the previous one wrote. In the repository, `tests/r/test-sdm-workflow.R` and
 `tests/python/test_sdm_workflow.py` run it in this order. Run from the project root, with `skills/` standing for the
 folder that holds the skills. Python equivalents, with the same arguments unless noted: `clean_occurrences.py` (thinning
 is `--thin-km 10`), `stack_and_extract.py`, `collinearity_check.py`, `sdm_pipeline.py`, `validate_sdm.py`.
@@ -64,7 +64,9 @@ written by a command of `commands.sh`, or the new run of Step 6 uses the origina
 
 ### Step 4 — species-distribution-modeling: models
 Copy `skills/species-distribution-modeling/resources/params-yaml-template.yaml` to `params.yaml` and set
-`data.occurrences`, `data.predictors_stack` and `data.selected_predictors` to the files above.
+`data.occurrences`, `data.predictors_stack` and `data.selected_predictors` to the files above, and `species` to the name
+in the file. If the file has more than one species, each model takes only that one: run this step once per species,
+with its own output folder, and add `--species="Genus epithet"` to `tune_maxnet.R`.
 ```bash
 # optional: choose the MaxEnt settings, then copy the best into params.yaml
 Rscript skills/species-distribution-modeling/scripts/tune_maxnet.R data/processed/data_clean.csv data/processed/predictors_stack.tif outputs/tuning 0.5,1,2,3,4 L,LQ,LQH outputs/selected_predictors.txt
@@ -143,8 +145,8 @@ Follow the **ODMAP protocol** (Zurell et al. 2020) for methods reporting; the ag
 |---|---|---|
 | AUC in spatial blocks < 0.70 | Poor model, or a species with a broad niche in this area | Look at the response curves; revise predictors, calibration area and coordinates |
 | n_occurrences < 30 after thinning | Little data for an SDM | Warn the user; high regularisation; report the uncertainty. Below 10, do not fit |
-| MOP = 0 in > 40% of projected area | Severe extrapolation beyond calibration data | Restrict interpretation to the calibration area; say so in the abstract and the figure caption |
-| MESS < 0 in core suitable area | Novel environmental combinations in projection | Mask those cells, or mark them in the figure |
+| MOP = 0 in > 30% of projected area | Severe extrapolation beyond calibration data | Restrict interpretation to the calibration area; say so in the abstract and the figure caption |
+| MESS < 0 in core suitable area | At least one predictor outside its calibration range | Mask those cells |
 | Several MaxEnt settings nearly equal in tuning | Selection uncertainty | Take the simpler one, and say so |
 | Selected regularisation at the end of the grid | Grid too narrow | Extend the grid in that direction and tune again |
 | AUC on the training data far above AUC in blocks | Overfitting or spatial autocorrelation | Report the AUC in blocks; never the training AUC as validation |

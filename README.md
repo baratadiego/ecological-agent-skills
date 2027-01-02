@@ -79,7 +79,7 @@ Download from [Releases](https://github.com/baratadiego/ecological-agent-skills/
 | Tool | Install command |
 |------|----------------|
 | **Claude Code** | `npx ecological-agent-skills --claude` |
-| **Gemini CLI / Antigravity** | `npx ecological-agent-skills --gemini` |
+| **Gemini CLI** | `npx ecological-agent-skills --gemini` |
 | **Cursor** | `npx ecological-agent-skills --cursor` |
 | **GitHub Copilot** | `npx ecological-agent-skills --copilot` |
 | **Codex CLI** | `npx ecological-agent-skills --codex` |
@@ -90,11 +90,11 @@ Download from [Releases](https://github.com/baratadiego/ecological-agent-skills/
 | Flag | Install path | Notes |
 |------|-------------|-------|
 | `--claude` | `.claude/skills/<skill>/`, one folder per skill, and `.claude/ecological-agent-skills/` for the workflows and shared files | Project-local. Claude Code finds the skills by itself. A skill of yours with the same name is not overwritten |
-| `--gemini` | `~/.gemini/ecological-agent-skills/skills/` | Global. Auto-discovered by Gemini CLI |
+| `--gemini` | `~/.gemini/skills/<skill>/`, one folder per skill, and `~/.gemini/ecological-agent-skills/` for the workflows and shared files | Global. Gemini CLI finds the skills by itself. A skill of yours with the same name is not overwritten |
 | `--cursor` | `.cursor/skills/ecological-agent-skills/` | Project-local. Add reference to `.cursor/rules/` |
-| `--copilot` | `.github/skills/ecological-agent-skills/` | Project-local. Reference in `copilot-instructions.md` |
-| `--codex` | `.codex/skills/ecological-agent-skills/` | Project-local |
-| `--path <dir>` | Custom directory | For any agent or manual setup |
+| `--copilot` | `.github/skills/ecological-agent-skills/` | Project-local. Copilot CLI finds the skills by itself. In an editor, reference in `copilot-instructions.md` |
+| `--codex` | `.codex/skills/ecological-agent-skills/` | Project-local. Codex CLI finds the skills by itself |
+| `--path <dir>` | Custom directory | For any agent or manual setup. Stops if it would replace files of yours |
 
 ### Manual setup per agent
 
@@ -103,7 +103,7 @@ If you prefer to clone manually, here's how to wire it up for each tool:
 | Agent Framework | Setup after cloning |
 |----------------|---------------------|
 | **Claude Code** | Add to `CLAUDE.md`: `Read AGENT_CONTEXT.md from ecological-agent-skills/ before any ecology task` |
-| **Gemini CLI** | Move to `~/.gemini/ecological-agent-skills/skills/` — auto-discovered |
+| **Gemini CLI** | Copy each folder of `skills/` to `~/.gemini/skills/` — Gemini CLI finds them by itself |
 | **Cursor** | Add to `.cursor/rules/`: `Read AGENT_CONTEXT.md from ecological-agent-skills/ before any ecology task` |
 | **GitHub Copilot** | Reference in `.github/copilot-instructions.md` |
 | **Windsurf** | Reference in `.windsurfrules` |
@@ -112,12 +112,12 @@ If you prefer to clone manually, here's how to wire it up for each tool:
 ### Environment setup (for running R/Python scripts)
 
 ```bash
-# Python + R environment via conda
+# Python + R environment via conda (after npx, the file is in the install folder)
 conda env create -f environment.yaml
 conda activate ecological-agent-skills
 
-# R packages via renv (inside R session)
-renv::restore()
+# R packages that conda-forge does not have
+Rscript -e "install.packages(c('CoordinateCleaner', 'blockCV', 'rinat', 'auk'), repos = 'https://cloud.r-project.org')"
 ```
 
 ---

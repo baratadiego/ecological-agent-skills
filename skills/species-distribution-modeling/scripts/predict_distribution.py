@@ -56,7 +56,7 @@ except ImportError:
     logger.error("rasterio not installed. Run: pip install rasterio")
     sys.exit(1)
 
-from sdm_common import THRESHOLD_METHODS, mess, predict_ensemble, suitable_area
+from sdm_common import THRESHOLD_METHODS, cell_areas_km2, mess, predict_ensemble, suitable_area
 
 
 def main() -> None:
@@ -124,7 +124,7 @@ def main() -> None:
     weights = model_obj.get("weights") or {a: 1 / len(models) for a in models}
     method = args.threshold or model_obj.get("threshold_method", "P10")
     thresh = float(thresholds[method])
-    log_decision("threshold", f"{thresh:.4f}", f"{method} at the training presences")
+    log_decision("threshold", f"{thresh:.4f}", f"{method} saved with the model")
 
     # ── Step 2: Load predictor stack ──────────────────────────────────────────
     log_step(2, "Loading predictor raster stack")
@@ -137,6 +137,11 @@ def main() -> None:
         # Read by name, so the order of the layers does not matter
         cube = src.read([names.index(n) + 1 for n in feat_names], masked=True).astype("float64").filled(np.nan)
         profile, transform, crs = src.profile, src.transform, src.crs
+    try:
+        cell_areas_km2(transform, crs, cube.shape[1:])
+    except ValueError as e:
+        logger.error("%s: %s", args.predictor_tif, e)
+        sys.exit(1)
     X = cube.reshape(len(feat_names), -1).T
     shape = cube.shape[1:]
     valid = np.isfinite(X).all(axis=1)
@@ -166,7 +171,9 @@ def main() -> None:
     if model_obj.get("training_data") is not None:
         similarity = mess(X[valid], model_obj["training_data"])
         write_raster("mess", similarity, "float32", -9999)
-        pct_novel = round(float((similarity < 0).mean() * 100), 2)
+        novel = np.zeros(len(X), bool)
+        novel[valid] = similarity < 0
+        pct_novel = round(suitable_area(novel.reshape(shape), valid.reshape(shape), transform, crs)["pct"], 2)
         (logger.warning if pct_novel > 20 else logger.info)(
             "%.1f%% of the area is outside the training conditions (MESS < 0).", pct_novel)
     else:

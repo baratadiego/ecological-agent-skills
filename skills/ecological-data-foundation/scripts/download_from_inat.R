@@ -30,6 +30,9 @@ dir.create("logs", recursive=TRUE, showWarnings=FALSE)
 #   species, decimalLatitude, decimalLongitude, eventDate, countryCode,
 #   basisOfRecord, coordinateUncertaintyInMeters, datasetName, occurrenceID,
 #   source, download_doi
+# Extra iNaturalist column:
+#   obscured (TRUE when iNaturalist hides the exact place; the uncertainty is then that of the public point)
+# Exit code 1 when no species was downloaded.
 
 suppressPackageStartupMessages(library(rinat))
 suppressPackageStartupMessages(library(dplyr))
@@ -112,12 +115,10 @@ download_inat_species <- function(sp_name) {
   occ_raw <- tryCatch({
     rinat::get_inat_obs(
       taxon_name  = sp_name,
-      quality     = quality_grade,
+      quality     = if (quality_grade != "any") quality_grade,
       geo         = TRUE,
-      captive     = FALSE,
-      year        = NULL,          # date range used instead via d1/d2 in extra_params
       maxresults  = 10000,
-      meta        = FALSE
+      meta        = TRUE
     )
   }, error = function(e) {
     log_error(
@@ -127,13 +128,29 @@ download_inat_species <- function(sp_name) {
     stop(e)
   })
 
-  if (is.null(occ_raw) || nrow(occ_raw) == 0) {
+  n_found <- occ_raw$meta$found
+  occ_raw <- occ_raw$data
+  if (is.null(occ_raw) || NROW(occ_raw) == 0 || !is.data.frame(occ_raw)) {
     log_warn("No records found for '%s' in iNaturalist.", sp_name)
     return(invisible(NULL))
   }
 
   n_raw <- nrow(occ_raw)
   log_info("Raw records recuperados: %d", n_raw)
+  completeness <- "all the observations found"
+  if (n_raw < n_found) {
+    completeness <- sprintf("PARTIAL: %d of %d observations", n_raw, as.integer(n_found))
+    log_warn("%s. rinat gives at most 10000, and the filters below come after that.", completeness)
+  }
+
+  # ── Remove captive and cultivated organisms ────────────────────────────────
+  # get_inat_obs() has no argument for this; the answer has a column with "true" or "false"
+  is_true <- function(x) tolower(as.character(x)) %in% "true"
+  if (!"captive_cultivated" %in% names(occ_raw)) {
+    stop("iNaturalist answer without the column 'captive_cultivated': captive organisms cannot be removed.")
+  }
+  occ_raw <- occ_raw[!is_true(occ_raw$captive_cultivated), ]
+  log_info("Records after removing captive or cultivated: %d", nrow(occ_raw))
 
   # ── Filter by year range ───────────────────────────────────────────────────
   if ("observed_on" %in% names(occ_raw)) {
@@ -144,6 +161,17 @@ download_inat_species <- function(sp_name) {
     log_info("Records after year filter (%d-%d): %d", year_from, year_to, nrow(occ_raw))
   }
 
+  if (nrow(occ_raw) == 0) {
+    log_warn("No records left for '%s' after the filters.", sp_name)
+    return(invisible(NULL))
+  }
+
+  # For an obscured place the public accuracy is the real one (the point is moved by kilometres)
+  accuracy <- as.numeric(occ_raw$positional_accuracy)
+  if ("public_positional_accuracy" %in% names(occ_raw)) {
+    accuracy <- dplyr::coalesce(as.numeric(occ_raw$public_positional_accuracy), accuracy)
+  }
+
   # ── Standardise to output schema ──────────────────────────────────────────
   std <- data.frame(
     species                        = sp_name,
@@ -152,11 +180,12 @@ download_inat_species <- function(sp_name) {
     eventDate                      = as.character(occ_raw$observed_on),
     countryCode                    = as.character(occ_raw$place_guess),   # iNat has no ISO code
     basisOfRecord                  = "HUMAN_OBSERVATION",
-    coordinateUncertaintyInMeters  = as.numeric(occ_raw$positional_accuracy),
+    coordinateUncertaintyInMeters  = accuracy,
     datasetName                    = "iNaturalist",
     occurrenceID                   = as.character(occ_raw$id),
     source                         = "iNaturalist",
     download_doi                   = NA_character_,
+    obscured                       = if ("coordinates_obscured" %in% names(occ_raw)) is_true(occ_raw$coordinates_obscured) else NA,
     stringsAsFactors               = FALSE
   )
 
@@ -169,6 +198,7 @@ download_inat_species <- function(sp_name) {
   }
 
   n_final <- nrow(std)
+  if (n_final == 0) stop("None of the ", n_before, " observations has readable coordinates")
   log_info("Records with valid coordinates: %d", n_final)
 
   if (n_final < 30) {
@@ -200,6 +230,7 @@ download_inat_species <- function(sp_name) {
     paste("Captive excluded: TRUE"),
     paste("Geo-referenced only: TRUE"),
     paste("n_records:", n_final),
+    paste("completeness:", completeness),
     paste("Download date:", Sys.Date()),
     paste("Citation: iNaturalist contributors and the California Academy of Sciences (", format(Sys.Date(), "%Y"),
           "). iNaturalist Research-grade Observations. iNaturalist.org. Accessed ", Sys.Date(), ".", sep = ""),
@@ -223,16 +254,27 @@ download_inat_species <- function(sp_name) {
 
 # ── 5. Run for all species ───────────────────────────────────────────────────
 log_step(4, "Run iNaturalist download for all species")
+missing_species <- character(0)
 for (sp in species_list) {
-  tryCatch(
+  csv_written <- tryCatch(
     download_inat_species(sp),
     error = function(e) {
       log_error(
         "Failed to download '%s' from iNaturalist: %s\nProbable cause: network error or species not found.\nCheck logs above.\nPrevious skill: ecological-data-foundation",
         sp, conditionMessage(e)
       )
+      NULL
     }
   )
+  if (is.null(csv_written)) missing_species <- c(missing_species, sp)
 }
 
-log_info("All iNaturalist downloads completed. Check: %s", output_dir)
+if (length(missing_species) > 0) {
+  log_warn("No records downloaded for %d of %d species: %s",
+           length(missing_species), length(species_list), paste(missing_species, collapse = ", "))
+}
+if (length(missing_species) == length(species_list)) {
+  log_error("Nothing was downloaded.")
+  quit(status = 1)
+}
+log_info("iNaturalist downloads completed. Check: %s", output_dir)

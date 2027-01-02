@@ -48,25 +48,26 @@ conda env create -f environment.yaml
 conda activate ecological-agent-skills
 ```
 
-Then install R packages that are not on conda-forge (see `renv.lock`):
-```r
-install.packages("renv")
-renv::restore()
+Then install the R packages that are not on conda-forge:
+```bash
+Rscript -e "install.packages(c('CoordinateCleaner', 'blockCV', 'rinat', 'auk'), repos = 'https://cloud.r-project.org')"
 ```
 
 ---
 
-## R-only packages (installed via renv)
+## R-only packages (installed from CRAN)
 
-These packages are not in `environment.yaml`, because conda-forge does not have them. `renv`, or `Rscript setup/install_packages.R --missing`, installs them:
+These packages are not in `environment.yaml`, because conda-forge does not have them. The command above, or `Rscript setup/install_packages.R --missing` in a clone, installs them:
 
 - CoordinateCleaner, blockCV, rinat, auk
+
+Without conda, `renv.lock` has the exact versions of all R packages: run `install.packages("renv")`, then `renv::restore()`, in the folder of that file.
 
 ---
 
 ## GBIF credentials (optional but recommended)
 
-Large downloads (> 100,000 records) require async GBIF download, which needs a free GBIF account.
+A free GBIF account is needed for downloads with a citable DOI: more than 50,000 records, or any size with `--doi`. Without one, the scripts use the search, which is slower and stops at 100,000 records.
 
 See [docs/GBIF_SETUP.md](docs/GBIF_SETUP.md) for step-by-step instructions.
 

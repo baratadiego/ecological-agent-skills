@@ -79,16 +79,16 @@ Each entry lists:
 
 | Term | PT | ES | Definition | Skill |
 |------|----|----|------------|-------|
-| **AUC** | AUC (área sob a curva ROC) | AUC (área bajo la curva ROC) | Area Under the ROC Curve; ranges 0.5 (random) to 1.0 (perfect discrimination) | model-validation-and-uncertainty |
-| **TSS** | TSS (true skill statistic) | TSS (estadístico de habilidad verdadera) | True Skill Statistic = sensitivity + specificity - 1; ranges -1 to 1, threshold-independent | model-validation-and-uncertainty |
-| **partial ROC** | ROC parcial | ROC parcial | ROC analysis restricted to ecologically relevant omission rates (OR10 < 0.1) | model-validation-and-uncertainty |
+| **AUC** | AUC (área sob a curva ROC) | AUC (área bajo la curva ROC) | Area Under the ROC Curve; 0 to 1, where 0.5 is random and 1 is perfect discrimination | model-validation-and-uncertainty |
+| **TSS** | TSS (true skill statistic) | TSS (estadístico de habilidad verdadera) | True Skill Statistic = sensitivity + specificity - 1; ranges -1 to 1; its value depends on the threshold, so report which one was used | model-validation-and-uncertainty |
+| **partial ROC** | ROC parcial | ROC parcial | ROC analysis restricted to low omission rates, up to a chosen tolerance E (e.g. 5%) | model-validation-and-uncertainty |
 | **omission rate** | taxa de omissão | tasa de omisión | Proportion of presence records incorrectly predicted as unsuitable; OR10 uses 10th percentile threshold | model-validation-and-uncertainty |
 | **calibration** | calibração | calibración | Assessment of whether predicted probabilities match observed occurrence rates | model-validation-and-uncertainty |
 | **cross-validation** | validação cruzada | validación cruzada | Model evaluation using multiple train/test splits to estimate generalisation performance | predictive-modeling-best-practices |
 | **spatial cross-validation** | validação cruzada espacial | validación cruzada espacial | Cross-validation where folds are spatially blocked to avoid overly optimistic AUC estimates | predictive-modeling-best-practices |
 | **k-fold** | k-fold | k-fold | Cross-validation strategy dividing data into k equally sized subsets | predictive-modeling-best-practices |
 | **uncertainty map** | mapa de incerteza | mapa de incertidumbre | Raster showing the standard deviation of ensemble model predictions across pixels | model-validation-and-uncertainty |
-| **MOP** | MOP (análise de mobilidade de preditores) | MOP (análisis de movilidad de predictores) | Multivariate Overlap Procedure; identifies where transfer conditions are outside training range | model-validation-and-uncertainty |
+| **MOP** | MOP (paridade orientada à mobilidade) | MOP (paridad orientada a la movilidad) | Mobility-Oriented Parity; identifies where transfer conditions are outside training range | model-validation-and-uncertainty |
 | **extrapolation risk** | risco de extrapolação | riesgo de extrapolación | Uncertainty arising when a model is applied to conditions outside its calibration range | model-validation-and-uncertainty |
 
 ---
@@ -136,7 +136,7 @@ Each entry lists:
 | **dPC** | dPC | dPC | Node removal importance metric based on Probability of Connectivity (PC); used to rank patches | ecological-impact-assessment |
 | **Circuitscape** | Circuitscape | Circuitscape | Circuit theory-based tool for modelling landscape connectivity; identifies pinchpoints | not covered |
 | **fragmentation** | fragmentação | fragmentación | Process by which a habitat is divided into smaller, more isolated patches | ecological-impact-assessment |
-| **MESH** | MESH (habitat efetivo de malha) | MESH (hábitat efectivo de malla) | Effective Mesh Size; fragmentation metric inversely proportional to isolation | ecological-impact-assessment |
+| **MESH** | MESH (tamanho efetivo da malha) | MESH (tamaño efectivo de malla) | Effective Mesh Size: chance that two random points lie in the same patch, times the landscape area | ecological-impact-assessment |
 
 ---
 

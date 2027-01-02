@@ -13,7 +13,7 @@ The calibration area (M, accessible area, or training region) defines the geogra
 ### 1. Biotic Region / Biome
 Use biogeographic boundaries (biome, ecoregion) that match the species' known biogeographic history.
 - **Best for:** Continental or regional studies with well-known biogeographic context
-- **R:** IBGE biome polygons, WWF Ecoregions (rnaturalearth)
+- **R:** `geobr::read_biomes()` for the IBGE biomes; WWF/RESOLVE ecoregions as a file downloaded from their site
 
 ### 2. Minimum Convex Hull (MCP) + Buffer
 Convex hull around all occurrence points, expanded by a fixed buffer distance (e.g., 200–500 km).
@@ -27,7 +27,7 @@ hull   <- st_convex_hull(st_union(occ_sf))
 M_area <- st_buffer(hull, dist = 200000)  # 200 km buffer
 ```
 
-### 3. Dispersal Simulation (Circuitscape / BioModelos)
+### 3. Dispersal Simulation
 Model the area reachable by the species over a defined time period given dispersal rate and landscape permeability.
 - **Best for:** Species with known dispersal capacity; connectivity studies
 

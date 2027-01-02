@@ -126,12 +126,15 @@ are written by the agent, not by a script.
 |---|---|---|
 | `python scripts/clean_occurrences.py <input_csv> <output_dir> [--thin-km KM] [--thin-reps 10] [--seed 42]` | Removes missing, invalid and repeated records; thins by distance in km if asked | `data_clean.csv`, `flagged_records.csv`, `thinned_records.csv`, `qa_report.md` |
 | `Rscript scripts/clean_occurrences.R <raw_occurrences_csv> <output_dir> [thin_km] [seed]` | Same, plus the CoordinateCleaner tests (capitals, centroids, institutions) | `data_clean.csv`, `flagged_records.csv`, `thinned_records.csv`, `qa_report.md` |
-| `Rscript scripts/download_from_gbif.R <species_name_or_list_csv> <output_dir> [country_code] [year_from] [year_to]`<br>`python scripts/download_from_gbif.py <species_name_or_list_csv> <output_dir> [country_code] [year_from] [year_to]` | GBIF records | `occurrences_raw_GBIF_{species}_{date}.csv`, `download_metadata_{species}.txt` |
+| `Rscript scripts/download_from_gbif.R <species_name_or_list_csv> <output_dir> [country_code] [year_from] [year_to] [--doi]`<br>`python scripts/download_from_gbif.py <species_name_or_list_csv> <output_dir> [country_code] [year_from] [year_to] [--doi]` | GBIF records. `--doi` gives a citable DOI for any number of records (needs GBIF credentials); without it, only above 50,000 | `occurrences_raw_GBIF_{species}_{date}.csv`, `download_metadata_{species}.txt` |
 | `Rscript scripts/download_from_inat.R <species_name_or_list_csv> <output_dir> [year_from] [year_to] [quality_grade]`<br>`python scripts/download_from_inat.py <species_name_or_list_csv> <output_dir> [year_from] [year_to] [quality_grade]` | iNaturalist records | `occurrences_raw_iNat_{species}_{date}.csv`, `download_metadata_iNat_{species}.txt` |
 | `Rscript scripts/download_from_obis.R <species_name_or_list_csv> <output_dir> [year_from] [year_to] [wkt_geometry]`<br>`python scripts/download_from_obis.py <species_name_or_list_csv> <output_dir> [year_from] [year_to] [wkt_geometry]` | OBIS marine records | `occurrences_raw_OBIS_{species}_{date}.csv`, `download_metadata_OBIS_{species}.txt` |
 | `Rscript scripts/download_from_ebird.R <ebd_file> <species_name_or_list_csv> <output_dir> [year_from] [year_to] [country_code]`<br>`python scripts/download_from_ebird.py <ebd_file> <species_name_or_list_csv> <output_dir> [year_from] [year_to] [country_code]` | Records from an eBird Basic Dataset file already on disk | `occurrences_raw_eBird_{species}_{date}.csv`, `download_metadata_eBird_{species}.txt` |
 | `Rscript scripts/download_from_iucn.R <species_name_or_list_csv> <output_dir> [include_range_maps]`<br>`python scripts/download_from_iucn.py <species_name_or_list_csv> <output_dir> [include_range_maps]` | IUCN Red List status; needs an API key. Uses version 3 of the IUCN API, which was retired: expect it to fail (`KNOWN_ISSUES.md`) | `iucn_status_{species}.csv`, `iucn_habitats_{species}.csv`, `download_metadata_IUCN_{species}.txt` |
 | `Rscript scripts/export_session.R <commands_file> <results_dir> <report_dir> [title]` | Packs a finished analysis so that anyone can run it again and compare the numbers. Reads the `run_metadata.json` of the SDM and occupancy scripts | `analysis.Rmd`, `commands.sh`, `metadata.csv`, `packages.bib`, `checksums.csv`, `checksums.md5`, `recorded/` |
+
+The download scripts end with exit code 1 when no species was downloaded; with a list, the log names the species without
+records. The GBIF scripts remove records with uncertainty above 10 km and keep those that state none.
 
 ---
 
@@ -139,9 +142,11 @@ are written by the agent, not by a script.
 
 | Condition | Diagnosis | Recommended Action |
 |-----------|-----------|-------------------|
-| n_records_clean < 30 | Insufficient records for SDM or occupancy modelling | Warn user; suggest removing country/taxon filters; proceed only with explicit user confirmation |
+| n_records_clean < 30 | Few records for an SDM (recommended 30, minimum 10) | Warn user; suggest removing country/taxon filters. Below 10 do not fit an SDM; from 10 to 29 proceed only with explicit user confirmation |
 | Duplicate records > 20% of raw dataset | Strong collection bias or data ingestion error | Investigate source before proceeding; document deduplication method in `qa_report.md` |
 | Coordinate uncertainty > threshold (e.g., > 10 km) | Spatial precision too low for fine-scale analysis | Flag records; exclude from spatial modelling; keep for range-map validation only |
+| Most GBIF records state no uncertainty (counts in `download_metadata_*.txt`; `coordinateUncertaintyStated` is `False`) | Precision unknown, not proved good | Tell the user the three counts; ask whether to keep these records; log the decision |
+| `completeness: PARTIAL` in `download_metadata_*.txt` | The service has more records than the download gave, and those obtained are not a random sample | Split the download by country or years, or use `--doi` for GBIF; do not report the number as the total |
 | Taxonomic name match fails (0 results from backbone) | Synonym or spelling error in species name | Resolve synonym via GBIF backbone; halt if species identity cannot be confirmed |
 | `rerun_check.csv` has `NOT RECOMPUTED` | File made by hand or by a command that is not in `commands.sh` | Add the command, or move the file out of the results folder; export again |
 | `rerun_check.csv` has `DIFFERENT` | Input changed (see the files table of the rendering), random numbers without a seed, or other package versions | Find the cause and log it; do not raise the tolerance or edit the recorded tables |

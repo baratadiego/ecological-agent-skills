@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   structural-check:
     name: Structural integrity
@@ -13,7 +16,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Run ci_check.sh
         run: bash tests/ci_check.sh
@@ -24,10 +27,10 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: ">=3.11 <3.14"  # the versions this repository is tested with
 
@@ -61,10 +64,10 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: ">=3.11 <3.14"  # the versions this repository is tested with
 
@@ -73,7 +76,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install pytest pytest-cov
           pip install pandas numpy scipy scikit-learn statsmodels
-          pip install 'pygbif>=0.6.3' requests pyyaml
+          pip install 'pygbif>=0.6.6' requests pyyaml
           # geospatial — wheels available on GH Actions ubuntu (no system libs needed)
           pip install geopandas rasterio shapely matplotlib
           # optional — skip if the build fails (e.g. elapid on Python 3.12+)
@@ -87,13 +90,8 @@ jobs:
         env:
           PYTHONPATH: ${{ github.workspace }}/skills
 
-      - name: Run integration tests
-        working-directory: tests/python
-        continue-on-error: true
-        run: |
-          pytest test_integration.py -v --tb=short -p no:warnings
-        env:
-          PYTHONPATH: ${{ github.workspace }}/skills
+      - name: Compare the outputs with the references
+        run: bash tests/regression/run_regression_tests.sh
 
   r-tests:
     name: R unit tests (testthat)
@@ -101,7 +99,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up R
         uses: r-lib/actions/setup-r@v2
@@ -121,7 +119,7 @@ jobs:
           Rscript -e "install.packages(c('terra', 'sf', 'units', 'maxnet', 'gbm', 'randomForest', 'dismo', 'blockCV', 'yaml', 'ggplot2', 'scales', 'unmarked', 'pwr', 'janitor', 'CoordinateCleaner', 'ENMeval', 'jsonlite', 'knitr', 'rmarkdown', 'glmmTMB', 'patchwork'))"
 
       - name: Set up Python and pandoc (examples)
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - uses: r-lib/actions/setup-pandoc@v2
@@ -146,7 +144,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Check name and description in all SKILL.md files
         run: |

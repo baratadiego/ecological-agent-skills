@@ -104,6 +104,11 @@ tryCatch({
     )
     stop("Missing required columns: ", paste(missing_req, collapse = ", "))
   }
+  n_unnamed <- sum(is.na(raw$species))
+  if (n_unnamed > 0 && n_unnamed < nrow(raw)) {
+    log_warn("Records without a name in the column species: %d of %d. They are kept as a group of their own. Check scientificName.",
+             n_unnamed, nrow(raw))
+  }
   log_info("All required columns present: %s", paste(required_cols, collapse = ", "))
 }, error = function(e) {
   log_error("Failed in column validation: %s", conditionMessage(e))
@@ -180,12 +185,12 @@ tryCatch({
 log_step(5, "Remove exact duplicates")
 tryCatch({
   n_before <- nrow(clean)
-  clean <- clean |> distinct(species, decimal_latitude, decimal_longitude,
-                              event_date, .keep_all = TRUE)
+  dedup_cols <- intersect(c("species", "decimal_latitude", "decimal_longitude", "event_date"), names(clean))
+  clean <- clean |> distinct(across(all_of(dedup_cols)), .keep_all = TRUE)
   n_dup <- n_before - nrow(clean)
   log_decision(
     "dedup_cols",
-    "species,decimal_latitude,decimal_longitude,event_date",
+    paste(dedup_cols, collapse = ","),
     "combinacao padrao para identificar duplicatas espaciotemporais"
   )
   if (n_dup > 0) {
@@ -195,7 +200,7 @@ tryCatch({
   }
 }, error = function(e) {
   log_error(
-    "Failed to remover duplicatas: %s\nProbable cause: coluna event_date missing ou mal formatada.\nCheck o schema do CSV.\nPrevious skill: ecological-data-foundation",
+    "Failed to remover duplicatas: %s\nProbable cause: columns with unexpected types.\nCheck o schema do CSV.\nPrevious skill: ecological-data-foundation",
     conditionMessage(e)
   )
   stop(e)
@@ -214,7 +219,7 @@ if (!is.null(thin_km)) {
   log_step(6, sprintf("Spatial thinning (%g km, seed %d)", thin_km, thin_seed))
   log_decision("thin_km", thin_km, "minimum distance between records; reduces sampling bias in SDMs")
   set.seed(thin_seed)
-  kept <- unlist(lapply(split(seq_len(nrow(clean)), clean$species), function(i) {
+  kept <- unlist(lapply(split(seq_len(nrow(clean)), ifelse(is.na(clean$species), "", clean$species)), function(i) {
     i[spatial_thin(clean$decimal_longitude[i], clean$decimal_latitude[i], thin_km)]
   }))
   thinned <- clean[setdiff(seq_len(nrow(clean)), kept), ]

@@ -36,6 +36,7 @@ dir.create("logs", recursive=TRUE, showWarnings=FALSE)
 #   source, download_doi
 # Extra eBird columns:
 #   effort_distance_km, duration_minutes, observer_id
+# Exit code 1 when no species has records.
 
 suppressPackageStartupMessages(library(auk))
 suppressPackageStartupMessages(library(dplyr))
@@ -157,6 +158,8 @@ ebd_filtered <- tryCatch({
 n_filtered <- nrow(ebd_filtered)
 log_info("Records after EBD filtering: %d", n_filtered)
 
+missing_species <- character(0)
+
 if (n_filtered == 0) {
   log_warn("No records found after filtering. Check species names and date range.")
 }
@@ -173,6 +176,7 @@ for (sp in species_list) {
 
   if (n_sp == 0) {
     log_warn("No records for '%s'. Skipping.", sp)
+    missing_species <- c(missing_species, sp)
     next
   }
 
@@ -246,6 +250,14 @@ for (sp in species_list) {
 }
 
 # Clean up temp file
-if (file.exists(tmp_filtered)) file.remove(tmp_filtered)
+if (file.exists(tmp_filtered)) invisible(file.remove(tmp_filtered))
 
-log_info("All eBird downloads completed. Check: %s", output_dir)
+if (length(missing_species) > 0) {
+  log_warn("No records downloaded for %d of %d species: %s",
+           length(missing_species), length(species_list), paste(missing_species, collapse = ", "))
+}
+if (length(missing_species) == length(species_list)) {
+  log_error("Nothing was downloaded.")
+  quit(status = 1)
+}
+log_info("eBird downloads completed. Check: %s", output_dir)

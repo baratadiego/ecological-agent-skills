@@ -47,6 +47,7 @@ from scipy import stats
 MISSING = ["", "NA", "N/A", "NaN", "nan", "NULL", "null"]
 MIN_VALUES, MIN_YEARS = 10, 4
 SHORT, FEW_EFFECTIVE = 60, 8                   # below these, false positives can exceed 5% (resources/trend-rules.md)
+PERSISTENT = 0.9                               # from this AR(1) coefficient too
 PHI = np.arange(0, 0.991, 0.01)                # AR(1) coefficients tried
 MAX_PANELS = 12
 
@@ -65,6 +66,8 @@ def read_series(path, value: str, site, period: int) -> pd.DataFrame:
         raise InputError(f"{path} has characters that are not UTF-8. Save the file as CSV UTF-8.") from None
     except (pd.errors.EmptyDataError, pd.errors.ParserError) as e:
         raise InputError(f"{path} is empty or is not a regular table: {e}") from None
+    if not isinstance(raw.index, pd.RangeIndex):                                   # the first column became row names
+        raise InputError(f"{path}: the rows have more values than the header. Correct the commas.")
     raw.columns = raw.columns.str.strip()
     wanted = ["date", value] + ([site] if site else [])
     unknown = [c for c in wanted if c not in raw.columns]
@@ -136,7 +139,15 @@ def variance_inflation(step, season, x, weight, unit: int):
             expected = np.maximum.accumulate(by_lag(M @ L @ M) / by_lag(M))
             phi = max(phi, float(np.interp(r @ L @ r / (r @ r), expected, PHI)))
     ranks = 6 / np.pi * np.arcsin(phi ** lag / 2)                                  # correlation between ranks
-    return phi, max(1.0, float(weight @ ranks @ weight / (weight @ weight)))
+    # A strongly autocorrelated series varies little inside the period, so its ranks are spread as if the values were
+    # further apart: each season is divided by the SD expected within it. Without this, the inflation falls to 1 near phi = 1.
+    w = weight.copy()
+    for s in np.unique(season):
+        inside = season == s
+        m = inside.sum()
+        if m > 1:
+            w[inside] /= np.sqrt(1 - (ranks[np.ix_(inside, inside)].sum() - m) / (m * (m - 1)))
+    return phi, max(1.0, float(w @ ranks @ w / (weight @ weight)))
 
 
 def kendall(d: pd.DataFrame, period: int, unit: int) -> dict:
@@ -169,6 +180,8 @@ def kendall(d: pd.DataFrame, period: int, unit: int) -> dict:
         notes.append("constant, or no season seen twice")
     if n < SHORT or n / inflation < FEW_EFFECTIVE:
         notes.append("short for the correction: false positives can exceed 5%")
+    if phi >= PERSISTENT:
+        notes.append("autocorrelation of 0.9 or more: a trend cannot be told from slow random change")
     gaps = (step[-1] - step[0]) // unit + 1 - n
     if gaps > n or (np.diff(step) == unit).sum() < n / 2:
         notes.append("many gaps: autocorrelation poorly known")

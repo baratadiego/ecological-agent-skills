@@ -101,8 +101,8 @@ background, not from places where the species is absent (Peterson et al. 2008).
 **How.**
 - Report AUC and TSS per fold with their spread (`cv_performance.csv`), never the training values alone.
 - With presence and background data, add a measure that needs no absences: the omission rate at a stated threshold or
-  the Boyce index (Boyce et al. 2002; Hirzel et al. 2006). The scripts do not compute the Boyce index;
-  `ecospat::ecospat.boyce()` does, from the columns of `cv_predictions.csv`.
+  the Boyce index (Boyce et al. 2002; Hirzel et al. 2006). `validate_sdm` of
+  `model-validation-and-uncertainty` computes the Boyce index from `cv_predictions.csv`.
 - A low AUC does not prove that a model is bad, nor a high one that it is good. Check the map and the curves.
 
 **References.** Boyce et al. 2002; Hirzel et al. 2006; Lobo et al. 2008; Peterson et al. 2008.
@@ -122,10 +122,13 @@ Merow et al. 2013). Records gathered from databases seldom meet them (Yackulic e
 
 | `threshold_method` | Rule | When |
 |---|---|---|
-| `P10` (default) | Leaves out the 10% of training presences with the lowest suitability | Records with some doubtful locations |
-| `MTP` | Lowest suitability at any training presence | Few, carefully checked records |
+| `P10` (default) | Leaves out the 10% of presences with the lowest suitability | Records with some doubtful locations |
+| `MTP` | Lowest suitability at any presence | Few, carefully checked records |
 | `MaxTSS` | Highest sensitivity + specificity | Comparison with studies that used it; with background data its value depends on the area |
 
+- The scripts take the three values from the presences left out of each cross-validation fold. Random forest and BRT
+  memorise the training presences: a threshold from those leaves out far more than 10% of new presences, and the map is
+  too small.
 - Report the threshold with the area, and show the area under a second threshold.
 
 **References.** Merow et al. 2013; Yackulic et al. 2013; Phillips et al. 2017.

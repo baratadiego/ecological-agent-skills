@@ -42,7 +42,7 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
@@ -60,7 +60,7 @@ jobs:
         run: |
           Rscript -e "p <- c('dplyr', 'readr', 'terra', 'sf', 'maxnet', 'gbm', 'randomForest', 'dismo', 'blockCV', 'yaml', 'ggplot2', 'tidyr', 'corrplot', 'unmarked', 'janitor', 'usdm', 'CoordinateCleaner', 'ENMeval', 'jsonlite', 'knitr', 'rmarkdown'); install.packages(p); stopifnot(all(p %in% rownames(installed.packages())))"
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Install Python packages
@@ -68,7 +68,7 @@ jobs:
           pip install numpy pandas scipy scikit-learn statsmodels pyyaml matplotlib
           pip install geopandas rasterio shapely pyproj elapid
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
       - run: npm install -g @anthropic-ai/claude-code
@@ -89,7 +89,7 @@ jobs:
 
       - name: Keep the results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: benchmark-${{ github.run_id }}
           path: ${{ runner.temp }}/benchmark

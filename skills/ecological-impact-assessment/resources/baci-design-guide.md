@@ -11,8 +11,8 @@ BACI (Before-After-Control-Impact) is the gold standard for ecological impact as
 - **Impact:** ≥ 1 site affected by the disturbance
 
 ### Recommended design (for inference):
-- Multiple control sites (≥ 3 preferred)
-- Multiple impact sites (≥ 3 preferred)
+- Multiple control sites (≥ 5; see `study-design-guide.md` for the power)
+- Multiple impact sites (≥ 5)
 - ≥ 3 time points before and after
 - Sites monitored for the same duration before and after
 
@@ -40,8 +40,8 @@ The BACI effect = difference in before-after change between impact and control s
 
 | Pitfall | Consequence | Fix |
 |---------|------------|-----|
-| Only one control site | Cannot distinguish site effect from treatment effect | Use ≥ 3 control sites |
-| No pre-disturbance data | Cannot implement BACI; only Before-After | Document limitation explicitly |
+| Only one control site | Cannot distinguish site effect from treatment effect | Use ≥ 5 control sites |
+| No pre-disturbance data | Cannot implement BACI; only Control-Impact | State that earlier differences cannot be told apart from the impact |
 | Control site affected by disturbance | BACI estimate biased toward zero | Verify spatial separation |
 | Very short pre-disturbance baseline | Parallel trend assumption unverifiable | Report as limitation |
 | Pseudoreplication (subsamples as sites) | Inflated degrees of freedom, false significance | Use random effects or aggregate |
@@ -53,4 +53,5 @@ For the BACI interaction (β_BACI):
 
 - **Linear scale (Gaussian):** Report β and its 95% CI, in units of the indicator
 - **Log scale (Poisson/lognormal):** Back-transform: exp(β) = multiplicative factor
-- **Example:** β_BACI = -0.48 on log scale → impact sites had exp(−0.48) = 0.62× the abundance of control sites after disturbance, i.e. a 38% reduction
+- **Example:** β_BACI = -0.48 on log scale → the before-to-after change in impact sites was exp(−0.48) = 0.62× the change in control sites, i.e. abundance 38% lower than expected if impact sites had changed like the controls. It is not the ratio of impact to control abundance after the disturbance
+- **No individuals in a whole group (e.g. impact/after):** the effect on the log scale is not finite. The scripts give NA and a warning. This is complete absence, not lack of effect: report the counts of each group and period

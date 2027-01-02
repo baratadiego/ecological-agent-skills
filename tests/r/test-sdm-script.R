@@ -67,12 +67,17 @@ test_that("fitting recovers the simulated distribution and projection reuses the
   for (a in unique(vi$algorithm)) {
     v <- vi[vi$algorithm == a, ]; expect_equal(v$variable[which.max(v$importance)], "driver", info = a)
   }
+  expect_setequal(vi$algorithm, c("MaxEnt", "BRT", "RandomForest"))       # one measure for all: loss of AUC
+  expect_true(all(abs(vi$importance) < 1))
   expect_gt(mean(read.csv(file.path(res$out, "cv_performance.csv"))$auc_ensemble), 0.6)
 
   # About 773,000 km2 for 8 x 8 degrees at 7-15 S; ignoring latitude gives 793,000
   s1 <- read.csv(file.path(res$out, "prediction_summary.csv"))
   expect_equal(s1$total_area_km2, sum(terra::expanse(suit, unit = "km")$area), tolerance = 1e-4)
   expect_equal(s1$threshold_method, "P10")
+  # From the presences left out of each fold: the models memorise the ones they were fitted to
+  cv <- read.csv(file.path(res$out, "cv_predictions.csv"))
+  expect_equal(s1$threshold_value, unname(quantile(cv$predicted[cv$observed == 1], 0.1)), tolerance = 1e-3)
 
   report <- readLines(file.path(res$out, "sdm_report.md"), encoding = "UTF-8")
   expect_true(any(grepl("Cross-validation:.*spatial block CV", report)))
@@ -94,12 +99,18 @@ test_that("fitting recovers the simulated distribution and projection reuses the
   terra::writeRaster(sim$stack, file.path(sim$dir, "scen", "a_current.tif"))
   warm <- sim$stack; warm[["driver"]] <- warm[["driver"]] + 20
   terra::writeRaster(warm, file.path(sim$dir, "scen", "ssp585_2070.tif"))
+  north <- terra::init(warm[[1]], "y") > -11                  # half of the cells, but more than half of the area
+  half <- sim$stack * 0; half[["driver"]] <- 20 * north
+  terra::writeRaster(half, file.path(sim$dir, "scen", "ssp585_half.tif"))
   sc <- file.path(sim$dir, "scen_out")
   expect_success(run_script("project_scenarios.R",
     c(file.path(res$out, "ensemble_models.rds"), file.path(sim$dir, "scen"), sc), sim$dir))
   cmp <- read.csv(file.path(sc, "scenario_comparison.csv"))
   expect_equal(cmp$suitable_area_km2[1], s1$suitable_area_km2, tolerance = 1e-4)
-  expect_equal(cmp$pct_novel_climate[2], 100)
+  expect_equal(cmp$pct_novel_climate[cmp$scenario == "ssp585_2070"], 100)
+  area <- terra::values(terra::cellSize(north, unit = "km"))[, 1]
+  expect_equal(cmp$pct_novel_climate[cmp$scenario == "ssp585_half"],
+               100 * sum(area[terra::values(north)[, 1] == 1]) / sum(area), tolerance = 1e-3)
 })
 
 test_that("a projected raster works with longitude/latitude points, and settings are obeyed", {
@@ -133,6 +144,50 @@ test_that("cv_blocks decides who makes the folds, whatever is installed", {
   }
 })
 
+test_that("only one species is modelled when the file has several", {
+  need_sdm_packages()
+  sim <- simulate_species()
+  occ <- read.csv(file.path(sim$dir, "occ.csv")); other <- read.csv(file.path(sim$dir, "bg.csv"))[1:40, ]
+  write.csv(rbind(cbind(occ, species = "Aa bb"), cbind(other, species = "Cc dd")), file.path(sim$dir, "two.csv"), row.names = FALSE)
+  with_species <- function(name) function(p) {
+    p$data$occurrences <- file.path(sim$dir, "two.csv"); p$species <- name
+    p$modeling$algorithms <- list("random_forest"); p }
+  res <- fit(sim, with_species("Aa bb"))
+  expect_success(res$log)
+  expect_true(any(grepl("150 rows used, 40 ignored", res$log)))
+  report <- readLines(file.path(res$out, "sdm_report.md"), encoding = "UTF-8")
+  expect_true(any(grepl("Occurrence records \\| 150 ", report)))
+  for (name in list(NULL, "Ee ff")) {
+    res <- fit(sim, with_species(name))
+    expect_false(is.null(attr(res$log, "status")))
+    expect_true(any(grepl("Aa bb.*Cc dd", res$log)))
+  }
+})
+
+test_that("the species is chosen by the same rules as in Python", {
+  h <- new.env(); sys.source(file.path(sdm_dir, "sdm_common.R"), h)
+  h$log_info <- h$log_warn <- function(...) invisible(said <<- sprintf(...))
+  rows <- function(names, wanted = NULL, column = "species") {
+    d <- setNames(data.frame(names, seq_along(names)), c(column, "row"))
+    h$select_species(d, wanted)$row
+  }
+  said <- ""
+  sci <- c("Aa bb (L., 1758)", "Aa bb cc Author, 1900", "Aa bb", NA)
+  expect_equal(rows(sci, column = "scientificName"), 1:4)
+  expect_equal(rows(sci, "Aa bb cc", "scientificName"), 2)
+  expect_error(rows(c("Aa sp. A", "Aa sp. B"), column = "scientificName"), "Aa sp. A")
+  expect_equal(rows(c("Aa sp A", "Aa sp B"), "Aa sp A"), 1)
+  expect_equal(rows(c("Aa bb", "Aa bbc"), "aa_bb"), 1)
+  expect_error(rows(c("Aa bb", "Cc dd"), c("Aa bb", "Cc dd")), "one species")
+  expect_error(rows(c("Aa bb", "Aa cc"), "Aa"), "not found")             # a genus would pool its species
+  expect_equal(rows(c("Aa", "Aa bb"), "Aa"), 1)
+  expect_equal(rows(c("Aa bb", "Cc dd"), list("Aa bb")), 1)
+  for (column in c("Species", "scientific_name")) expect_equal(rows(c("Aa bb", "Cc dd"), "Aa bb", column), 1)
+  expect_equal(rows(c("Aa bb", "Aa bb"), "Ee ff"), 1:2)                 # one species: used, with a warning
+  expect_match(said, "is not the species of the file")
+  expect_equal(nrow(h$select_species(data.frame(x = 1:3, y = 1), "Aa bb")), 3)   # no species column
+})
+
 test_that("an unknown threshold method stops the script", {
   need_sdm_packages()
   res <- fit(simulate_species(), function(p) { p$modeling$threshold_method <- "bogus"; p })
@@ -161,4 +216,23 @@ test_that("background is shared between folds when presences sit in one corner",
   pa <- rep(1:0, c(100, 1000))
   n <- table(h$own_spatial_blocks(x, y, pa, 5, 300), pa)
   expect_gt(min(n[, "0"]), 120); expect_lt(max(n[, "0"]), 280); expect_gte(min(n[, "1"]), 10)
+})
+
+test_that("layer names that R formulas do not accept are changed in every script", {
+  need_sdm_packages()
+  sim <- simulate_species()
+  names(sim$stack) <- c("CHELSA_bio1_1981-2010_V.2.1", "CHELSA_bio12_1981-2010_V.2.1", "2nd layer")
+  terra::writeRaster(sim$stack, file.path(sim$dir, "stack.tif"), overwrite = TRUE)
+  writeLines(names(sim$stack)[1:2], file.path(sim$dir, "sel.txt"))
+  res <- fit(sim, function(p) {
+    p$modeling$algorithms <- list("maxent"); p$data$selected_predictors <- file.path(sim$dir, "sel.txt"); p })
+  expect_success(res$log)
+  expect_true(any(grepl("CHELSA_bio1_1981-2010_V.2.1 -> CHELSA_bio1_1981.2010_V.2.1", res$log, fixed = TRUE)))
+  # MaxEnt alone also gets a table of importance
+  vi <- read.csv(file.path(res$out, "variable_importance.csv"))
+  expect_equal(vi$variable[which.max(vi$importance)], "CHELSA_bio1_1981.2010_V.2.1")
+  expect_success(run_script("predict_distribution.R",
+    c(file.path(res$out, "ensemble_models.rds"), file.path(sim$dir, "stack.tif"), file.path(sim$dir, "proj")), sim$dir))
+  expect_equal(read.csv(file.path(sim$dir, "proj/prediction_summary.csv"))$suitable_area_km2,
+               read.csv(file.path(res$out, "prediction_summary.csv"))$suitable_area_km2, tolerance = 1e-4)
 })

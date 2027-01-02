@@ -431,7 +431,7 @@
         "site occupancy",
         "dynamic occupancy",
         "colonisation",
-        "extinction probability",
+        "local extinction probability",
         "goodness of fit",
         "MacKenzie-Bailey",
         "c-hat",
@@ -676,7 +676,14 @@
         "sensitivity",
         "stochastic PVA",
         "MVP",
-        "minimum viable population"
+        "minimum viable population",
+        "extinction risk",
+        "vital rates",
+        "survival rate",
+        "fecundity",
+        "population projection",
+        "demographic analysis",
+        "stochastic simulation"
       ],
       "min_inputs": {
         "vital_rates_csv": "required",

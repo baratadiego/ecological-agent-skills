@@ -185,3 +185,13 @@ test_that("the files go into occupancy_analysis.R unchanged and give each specie
   ran(run_r(d, occ_script, "out/detection_history_common.csv", "only_sites.csv", "null", "--nsim=3"))
   expect_equal(read.csv(file.path(d, "null/model_selection_table.csv"))$name, "null")
 })
+
+test_that("photos of every day are detections in every occasion, whatever the independence rule", {
+  # One photo each 20 minutes for 28 days: with last_photo, a single event
+  times <- format(seq(as.POSIXct("2024-06-01 12:00:00", tz = "UTC"), by = "20 min", length.out = 27 * 72), "%Y-%m-%d %H:%M:%S")
+  d <- survey(c("station,camera,species,datetime", paste0("A,c1,Aguti,", times)), stations[1:2])
+  for (rule in c("last_photo", "last_event")) {
+    ran(run_cam(d, "--occasion_days=7", paste0("--rule=", rule)))
+    expect_equal(history(d, "Aguti")[1, 1:4], c(1, 1, 1, 1), info = rule)
+  }
+})

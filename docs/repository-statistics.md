@@ -1,6 +1,6 @@
 # Repository Statistics
 
-Generated: 2027-01-01
+Generated: 2027-01-02
 Version: 4.0.0
 
 ---
@@ -45,6 +45,6 @@ Version: 4.0.0
 | Test type | Count |
 |-----------|-------|
 | CI structural checks | 506 |
-| Python unit tests (pytest) | 26 files |
+| Python unit tests (pytest) | 27 files |
 | R unit tests (testthat) | 21 files |
 | Agent smoke test cases | 16 |

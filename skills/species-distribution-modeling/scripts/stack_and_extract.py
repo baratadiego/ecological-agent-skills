@@ -15,11 +15,15 @@ Requires: rasterio, geopandas, shapely (2.0 or later), numpy, pandas
 """
 import csv
 import logging
+import os
 import shutil
 import sys
 import tempfile
 from datetime import datetime
 from pathlib import Path
+
+# No datum grids from the internet: the coordinates would depend on the connection
+os.environ["PROJ_NETWORK"] = "OFF"
 
 SKILL_NAME = "species-distribution-modeling"
 _LOG_DIR   = Path("logs")

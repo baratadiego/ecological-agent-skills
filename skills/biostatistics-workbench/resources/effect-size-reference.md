@@ -37,8 +37,8 @@ Effect sizes quantify the **magnitude** of an effect independently of sample siz
 | Test | Effect size | Measure | Range |
 |------|------------|---------|-------|
 | Mann-Whitney U | Rank-biserial r | r = 1 − 2U/(n₁×n₂) | -1 to 1 |
-| Wilcoxon signed-rank | r = Z/√N | | -1 to 1 |
-| Kruskal-Wallis | η²_H = (H − k + 1) / (n − k) | | 0 to 1 |
+| Wilcoxon signed-rank | r = Z/√N | | about -0.87 to 0.87 |
+| Kruskal-Wallis | η²_H = (H − k + 1) / (n − k) | | 0 to 1; slightly negative when H < k − 1 |
 | Spearman | ρ (rho) | | -1 to 1 |
 
 ## Multivariate (PERMANOVA)
@@ -53,13 +53,14 @@ Effect sizes quantify the **magnitude** of an effect independently of sample siz
 ## Benchmarks Summary
 
 These limits are conventions, not ecological thresholds. The OR of a numeric predictor depends on its unit.
+The OR column converts d, by OR = exp(πd/√3); the r column is a separate convention, not a conversion of d.
 
 | Size | d | r | R² | OR |
 |------|---|---|----|----|
-| Negligible | < 0.2 | < 0.10 | < 0.01 | < 1.5 |
-| Small | 0.2–0.5 | 0.10–0.30 | 0.01–0.09 | 1.5–3.0 |
-| Medium | 0.5–0.8 | 0.30–0.50 | 0.09–0.25 | 3.0–6.0 |
-| Large | > 0.8 | > 0.50 | > 0.25 | > 6.0 |
+| Negligible | < 0.2 | < 0.10 | < 0.01 | < 1.4 |
+| Small | 0.2–0.5 | 0.10–0.30 | 0.01–0.09 | 1.4–2.5 |
+| Medium | 0.5–0.8 | 0.30–0.50 | 0.09–0.25 | 2.5–4.3 |
+| Large | > 0.8 | > 0.50 | > 0.25 | > 4.3 |
 
 ## R Package: effectsize
 
