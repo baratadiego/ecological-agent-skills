@@ -3,6 +3,11 @@
 All notable changes to this repository are documented here.
 Format: [version] — date — description
 
+## [Unreleased]
+
+### Added
+- **`benchmark/simulated`** — Four tasks closer to practice (WorldClim files as delivered, Web Mercator, records with errors, impact with repeated surveys), repeats to measure how much an answer varies, and a plan with its decision rules, fixed before running. Not run yet.
+
 ## [4.0.0] — 2027-01-02 — Nine tested skills
 
 **From 17 skills to 9, all tested against known answers.** Eight skills and three workflows were merged or removed (next section).

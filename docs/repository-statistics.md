@@ -1,7 +1,7 @@
 # Repository Statistics
 
 Generated: 2027-01-02
-Version: 4.0.0
+Version: Unreleased
 
 ---
 

@@ -17,6 +17,10 @@ on:
         description: "Seeds, separated by spaces (1 2 5 is the full pilot)"
         default: "1"
         required: true
+      repeats:
+        description: "Runs of each analysis with the first seed, to see how much the answer varies"
+        default: "1"
+        required: true
       max_usd:
         description: "Most that one run may use, in USD at API prices"
         default: "3"
@@ -80,11 +84,13 @@ jobs:
           MODEL: ${{ inputs.model }}
           TASKS: ${{ inputs.tasks }}
           SEEDS: ${{ inputs.seeds }}
+          REPEATS: ${{ inputs.repeats }}
           MAX_USD: ${{ inputs.max_usd }}
         run: |
           read -ra tasks <<< "$TASKS"
           read -ra seeds <<< "$SEEDS"
           python benchmark/simulated/run.py --model "$MODEL" --max-usd "$MAX_USD" --tasks "${tasks[@]}" --seeds "${seeds[@]}" \
+            --repeats "$REPEATS" \
             --out "$RUNNER_TEMP/benchmark" --execute | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Keep the results
